@@ -199,7 +199,7 @@ CI、GitHub Pages 部署与 npm 发布所需的配置和步骤见[发布与部�
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。Copyright (c) 2026 AI Coding Universe contributors。
+MIT，见 [LICENSE](LICENSE)。Copyright (c) 2026 ZhimolaoG。
 
 ## 致谢与灵感来源
 

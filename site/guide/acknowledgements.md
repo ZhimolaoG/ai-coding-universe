@@ -28,4 +28,4 @@ ACU 的文本、模板、技能与代码是为中文工作流**原创中文重�
 
 ## 许可证
 
-ACU 以 MIT 许可证发布，Copyright (c) 2026 AI Coding Universe contributors。许可证全文见仓库根目录的 `LICENSE` 文件。
+ACU 以 MIT 许可证发布，Copyright (c) 2026 ZhimolaoG。许可证全文见仓库根目录的 `LICENSE` 文件。

@@ -491,10 +491,10 @@ describe('文档契约：工作流、产物与示例', () => {
 });
 
 describe('文档契约：许可证、致谢与第一版边界', () => {
-  it('LICENSE 为 MIT，版权人为 AI Coding Universe contributors', () => {
+  it('LICENSE 为 MIT，版权人为 ZhimolaoG', () => {
     const license = read('LICENSE');
     assert.match(license, /^MIT License\r?\n/u);
-    assert.match(license, /Copyright \(c\) 2026 AI Coding Universe contributors/u);
+    assert.match(license, /Copyright \(c\) 2026 ZhimolaoG/u);
     assert.match(license, /Permission is hereby granted, free of charge/u);
     assert.match(license, /THE SOFTWARE IS PROVIDED "AS IS"/u);
   });
