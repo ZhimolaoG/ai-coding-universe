@@ -1,0 +1,36 @@
+import { COMMANDS } from './commands.js';
+
+/** 生成 `acu --help` 的中文命令概览；版本号来自 package.json。 */
+export function renderHelp(version: string): string {
+  const padding = Math.max(...COMMANDS.map((command) => command.name.length)) + 2;
+  const commandLines = COMMANDS.map(
+    (command) => `  ${command.name.padEnd(padding)}${command.summary}`,
+  );
+  const lines = [
+    `AI Coding Universe（acu）${version}`,
+    '',
+    '中文优先、跨 Agent 平台的 AI 编程工作流命令行工具。',
+    '',
+    '用法：',
+    '  acu <命令> [选项]',
+    '  acu --help',
+    '  acu --version',
+    '',
+    '可用命令：',
+    ...commandLines,
+    '',
+    '获取帮助：',
+    '  acu --help    显示本帮助',
+    '  acu help      同上',
+    '  acu --version 显示版本号',
+    '',
+    '退出码：',
+    '  0  成功',
+    '  1  校验失败或操作被拒绝',
+    '  2  用法错误',
+    '',
+    '提示：当前版本仅提供帮助、版本与命令占位；各子命令的具体行为将在后续版本提供。',
+    '',
+  ];
+  return lines.join('\n');
+}

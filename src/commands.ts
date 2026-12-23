@@ -1,0 +1,24 @@
+/** 一个子命令在帮助概览中的名称与中文说明。 */
+export interface CommandSummary {
+  readonly name: string;
+  readonly summary: string;
+}
+
+/** CLI 对外承诺的全部子命令（具体行为由后续票据实现）。 */
+export const COMMANDS: readonly CommandSummary[] = [
+  { name: 'init', summary: '安装 ACU 技能、创建数据目录并写入受管入口指引' },
+  { name: 'update', summary: '更新已安装的 ACU 技能与受管入口指引' },
+  { name: 'validate', summary: '校验 ACU 配置、规范增量、任务与审核报告' },
+  { name: 'status', summary: '查看活跃变更、任务进度与下一步建议' },
+  { name: 'archive', summary: '归档审核通过的变更并把规范增量合并到主规格' },
+];
+
+/** 以中文顿号连接的命令名列表，用于错误提示里的“可用命令”。 */
+export function commandNames(): string {
+  return COMMANDS.map((command) => command.name).join('、');
+}
+
+/** 判断一个词是否是我们认识的子命令。 */
+export function isKnownCommand(name: string): boolean {
+  return COMMANDS.some((command) => command.name === name);
+}
