@@ -1,5 +1,6 @@
 import { makeIssue, type ValidationIssue } from './issues.js';
 import { scanMarkdown } from './markdown.js';
+import { isValidSlug } from './slug.js';
 
 import {
   parseRequirementHeading,
@@ -21,16 +22,9 @@ export interface SpecDelta {
   readonly removed: readonly RequirementBlock[];
 }
 
-/** 能力目录名：与变更 ID 相同的小写 kebab-case，最长 64 字符。 */
-export const CAPABILITY_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-export const MAX_CAPABILITY_NAME_LENGTH = 64;
-
+/** 能力目录名：与变更 ID 共用同一条小写 kebab-case 规则。 */
 export function isValidCapabilityName(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.length <= MAX_CAPABILITY_NAME_LENGTH &&
-    CAPABILITY_NAME_PATTERN.test(value)
-  );
+  return isValidSlug(value);
 }
 
 export interface SpecTextContext {
@@ -285,10 +279,16 @@ export function validateMainSpecText(text: string, context: SpecTextContext): Va
   }
 
   const firstById = new Map<string, number>();
+  const blockRanges: Array<{ start: number; end: number }> = [];
+  const headingIndexes = new Set<number>();
   for (const heading of scan.headings) {
+    if (heading.level <= 3) {
+      headingIndexes.add(heading.index);
+    }
     if (heading.level !== 3) {
       continue;
     }
+    blockRanges.push({ start: heading.index, end: requirementBlockEndIndex(scan, heading) });
     const inspection = inspectRequirement(scan, heading, { file: context.file });
     issues.push(...inspection.issues);
     if (inspection.id !== null) {
@@ -303,6 +303,28 @@ export function validateMainSpecText(text: string, context: SpecTextContext): Va
         firstById.set(inspection.id, heading.line);
       }
     }
+  }
+
+  // 需求块之外只允许一级标题、空行以及已被报错的二级小节标题行；
+  // 其它内容（散文、列表、孤立的 H4–H6 等）在合并时会被丢弃，必须明确拒绝。
+  for (let index = 0; index < scan.lines.length; index += 1) {
+    const line = scan.lines[index] ?? '';
+    if (line.trim().length === 0) {
+      continue;
+    }
+    if (headingIndexes.has(index)) {
+      // 一级、二级与三级标题各有自己的规则；孤立在需求块之外的 H4–H6 不算合法内容。
+      continue;
+    }
+    if (blockRanges.some((range) => index >= range.start && index < range.end)) {
+      continue;
+    }
+    push(
+      'spec.main-content-outside-requirement',
+      '主规格在需求块之外只能有一级标题与空行；这行内容无法归入任何 `### REQ-...` 需求块，合并时会被丢弃。',
+      index + 1,
+    );
+    break;
   }
 
   return sortByLine(issues);
@@ -326,6 +348,8 @@ export interface SpecTargetsContext {
   /** 对应能力的主规格；不存在时为 null（允许以新增需求创建新能力）。 */
   readonly mainSpec: MainSpecSummary | null;
   readonly allMainSpecs: readonly MainSpecSummary[];
+  /** 已归档历史中出现过的全部需求编号；新增需求的编号不得复用它们。 */
+  readonly archivedIds?: readonly string[];
 }
 
 /** 校验增量操作与主规格的对应关系：新增不得已存在，修改/删除必须存在于对应主规格。 */
@@ -342,17 +366,23 @@ export function validateSpecDeltaTargets(
 
   for (const block of delta.added) {
     const existing = context.allMainSpecs.find((spec) => spec.ids.includes(block.id));
-    if (existing === undefined) {
-      continue;
+    if (existing !== undefined) {
+      const sameCapability = existing.capability === context.capability;
+      push(
+        'spec.added-already-exists',
+        sameCapability
+          ? `新增需求 ${block.id} 已存在于主规格 ${existing.file}；新增需求的编号不得已存在，如需修改请放到「## 修改需求」。`
+          : `新增需求 ${block.id} 已存在于主规格 ${existing.file}；需求编号必须在全仓库唯一，不能新增已存在的编号。`,
+        block.line,
+      );
     }
-    const sameCapability = existing.capability === context.capability;
-    push(
-      'spec.added-already-exists',
-      sameCapability
-        ? `新增需求 ${block.id} 已存在于主规格 ${existing.file}；新增需求的编号不得已存在，如需修改请放到「## 修改需求」。`
-        : `新增需求 ${block.id} 已存在于主规格 ${existing.file}；需求编号必须在全仓库唯一，不能新增已存在的编号。`,
-      block.line,
-    );
+    if (context.archivedIds?.includes(block.id)) {
+      push(
+        'spec.reused-requirement-id',
+        `新增需求 ${block.id} 的编号已在归档历史中使用过（acu/archive/）；需求编号不得被复用，即使旧需求已被删除，也必须改用新编号。`,
+        block.line,
+      );
+    }
   }
 
   for (const block of delta.modified) {
@@ -392,15 +422,4 @@ export function validateSpecDeltaTargets(
 
 function sortByLine(issues: readonly ValidationIssue[]): ValidationIssue[] {
   return [...issues].sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
-}
-
-/** 收集规范增量中所有合法需求块（含三类操作），供跨文件唯一性检查使用。 */
-export function collectDeltaRequirementLocations(
-  delta: SpecDelta,
-): Array<{ id: string; line: number; title: string }> {
-  const occurrences: Array<{ id: string; line: number; title: string }> = [];
-  for (const block of [...delta.added, ...delta.modified, ...delta.removed]) {
-    occurrences.push({ id: block.id, line: block.line, title: block.title });
-  }
-  return occurrences.sort((a, b) => a.line - b.line);
 }

@@ -824,6 +824,29 @@ describe('acu archive：前置条件、合并失败与原子性', () => {
     }
   });
 
+  it('已归档历史中用过的编号不得再次新增：归档拒绝、零修改并指出复用的编号', () => {
+    const project = createArchiveProject({
+      delta: deltaText({
+        added: [requirementBlock({ id: 'REQ-AUTH-002', title: '重新使用旧编号' })],
+      }),
+    });
+    try {
+      project.write(
+        'acu/archive/remove-old/specs/auth/spec.md',
+        deltaText({ removed: ['### REQ-AUTH-002 旧需求\n'] }),
+      );
+      expectArchiveRejected(project, 'add-login', [
+        /spec\.reused-requirement-id/,
+        /REQ-AUTH-002/,
+        /归档/,
+        /复用/,
+      ]);
+      assert.equal(project.exists('acu/specs/auth/spec.md'), false, '拒绝归档不得创建主规格');
+    } finally {
+      project.cleanup();
+    }
+  });
+
   it('写入后移动归档目录失败时回滚已写入的已有主规格，不留部分合并结果', () => {
     const main = mainSpec([requirementBlock({ id: 'REQ-AUTH-001' })]);
     const project = createArchiveProject({

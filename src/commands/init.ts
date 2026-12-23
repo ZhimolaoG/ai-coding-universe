@@ -4,17 +4,20 @@ import { renderEntryBlock } from '../core/entry-block.js';
 import { applyEntryGuides, planEntryGuides, type EntryGuidePlan } from '../core/entry-guides.js';
 import { inspectSkillAt, installSkill, type InstallMode } from '../core/installer.js';
 import {
-  isPlatformId,
   PLATFORMS,
-  PLATFORM_IDS,
   resolveTargets,
-  type InstallTarget,
   type PlatformId,
 } from '../core/platforms.js';
 import { listPackagedSkills, type PackagedSkill } from '../core/skills.js';
 import type { CliIo } from '../io.js';
 import { isAffirmative, ask, type CliRuntime } from '../runtime.js';
 import { failure, reasonOf, usageError } from '../usage.js';
+import {
+  formatTarget,
+  parseAgentArgs,
+  resolveAgentValues,
+  type ParseResult,
+} from './options.js';
 
 interface InitOptions {
   readonly agents: readonly string[];
@@ -23,80 +26,28 @@ interface InitOptions {
   readonly yes: boolean;
 }
 
-type ParseResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };
-
-function agentHint(): string {
-  return `可用平台：${PLATFORM_IDS.join('、')}；或使用 --agent all 选择全部平台。`;
-}
-
-/** 把多个 --agent 值（支持逗号分隔）解析并去重成平台标识列表。 */
-export function resolveAgentValues(values: readonly string[]): ParseResult<PlatformId[]> {
-  const parts = values
-    .flatMap((value) => value.split(','))
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-  if (parts.length === 0) {
-    return { ok: false, message: `缺少 --agent 的平台标识。${agentHint()}` };
+function parseInitArgs(argv: readonly string[]): ParseResult<InitOptions> {
+  const parsed = parseAgentArgs('init', argv, ['yes', 'link', 'copy']);
+  if (!parsed.ok) {
+    return parsed;
   }
-
-  const wanted = new Set<PlatformId>();
-  for (const part of parts) {
-    if (part === 'all') {
-      for (const id of PLATFORM_IDS) {
-        wanted.add(id);
-      }
-      continue;
+  let link = false;
+  for (const flag of parsed.value.flags) {
+    if (flag === 'link') {
+      link = true;
+    } else if (flag === 'copy') {
+      link = false;
     }
-    if (!isPlatformId(part)) {
-      return { ok: false, message: `未知平台：${part}。${agentHint()}` };
-    }
-    wanted.add(part);
   }
   return {
     ok: true,
-    value: PLATFORMS.filter((platform) => wanted.has(platform.id)).map((platform) => platform.id),
+    value: {
+      agents: parsed.value.values.get('agent') ?? [],
+      global: parsed.value.flags.includes('global'),
+      link,
+      yes: parsed.value.flags.includes('yes'),
+    },
   };
-}
-
-function parseInitArgs(argv: readonly string[]): ParseResult<InitOptions> {
-  const agents: string[] = [];
-  let global = false;
-  let link = false;
-  let yes = false;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === undefined) {
-      continue;
-    }
-    if (argument === '--agent') {
-      const value = argv[index + 1];
-      if (value === undefined || value.startsWith('-')) {
-        return { ok: false, message: `选项 --agent 缺少平台标识。${agentHint()}` };
-      }
-      agents.push(value);
-      index += 1;
-    } else if (argument.startsWith('--agent=')) {
-      const value = argument.slice('--agent='.length);
-      if (value.length === 0) {
-        return { ok: false, message: `选项 --agent 缺少平台标识。${agentHint()}` };
-      }
-      agents.push(value);
-    } else if (argument === '--global') {
-      global = true;
-    } else if (argument === '--yes') {
-      yes = true;
-    } else if (argument === '--link') {
-      link = true;
-    } else if (argument === '--copy') {
-      link = false;
-    } else if (argument.startsWith('-')) {
-      return { ok: false, message: `未知选项：${argument}。` };
-    } else {
-      return { ok: false, message: `init 不接受位置参数：${argument}。` };
-    }
-  }
-  return { ok: true, value: { agents, global, link, yes } };
 }
 
 /** 交互式终端中没有 --agent 时，让用户选择平台（支持编号、标识、all）。 */
@@ -130,11 +81,6 @@ async function promptForPlatforms(io: CliIo): Promise<PlatformId[] | null> {
   return null;
 }
 
-function formatTarget(target: InstallTarget): string {
-  const platformList = target.platforms.map((platform) => platform.id).join('、');
-  return `  - ${target.display}（${platformList}）`;
-}
-
 function ensureDataSkeleton(cwd: string): void {
   for (const directory of ['specs', 'changes', 'archive']) {
     const absolute = join(cwd, 'acu', directory);
@@ -165,7 +111,7 @@ export async function runInit(
     if (!runtime.interactive) {
       return usageError(
         io,
-        `缺少必填选项 --agent。非交互环境必须指定要安装的平台，例如 --agent dsh；或使用 --agent all 安装到全部平台。${agentHint()}`,
+        `缺少必填选项 --agent。非交互环境必须指定要安装的平台，例如 --agent dsh；或使用 --agent all 安装到全部平台。可用平台：${PLATFORMS.map((platform) => platform.id).join('、')}。`,
       );
     }
     const chosen = await promptForPlatforms(io);

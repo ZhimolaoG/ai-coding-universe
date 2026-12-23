@@ -1,4 +1,4 @@
-import type { ConfiguredCheck, CheckKey } from './config.js';
+import { CHECK_KEYS, type ConfiguredCheck, type CheckKey } from './checks.js';
 import { makeIssue, type ValidationIssue } from './issues.js';
 import { scanMarkdown, sectionEndIndex } from './markdown.js';
 
@@ -50,14 +50,11 @@ const LIST_ITEM_PATTERN = /^\s*(?:[-*+]|\d+[.)])\s+(.+?)\s*$/u;
 const EM_OR_CODE_MARKERS = /\*\*|__|`/gu;
 const RESULT_EVIDENCE_PATTERN =
   /(?:通过|成功|失败|不通过|未通过|退出码|exit\s*code|exit\s+\d+|\bPASS\b|\bFAIL\b|✓|✗|✅|❌|超时)/iu;
-const UNCONFIGURED_PATTERN = /(?:未配置|未设置|没有配置|未提供)/u;
 const ACCEPTANCE_ID_PATTERN = /REQ-[A-Z][A-Z0-9]*-\d{3}/u;
-const CHECK_KEYWORDS: readonly CheckKey[] = ['test', 'typecheck', 'lint', 'build'];
 const CHECK_TEXT_KEYWORDS = ['测试', '类型检查', '构建'] as const;
 
 const FAILURE_MARKERS = ['失败', '未通过', '不通过', '超时'] as const;
 const SUCCESS_MARKERS = ['通过', '成功'] as const;
-const ALL_KEYS: readonly CheckKey[] = ['test', 'typecheck', 'lint', 'build'];
 
 /** 把“无”及其标点/强调变体归一化；其它文本保持原样。 */
 function normalizeNone(value: string): string {
@@ -77,11 +74,20 @@ function normalizeVerdict(raw: string): ReviewVerdict | null {
   return value === '通过' || value === '阻塞' ? value : null;
 }
 
+interface ParsedEntries {
+  readonly entries: string[];
+  /** 章节是否明确写为“无”（包括只含一个列表项 `- 无` 的写法）。 */
+  readonly declaredNone: boolean;
+}
+
 /** 解析列表项（含续行）；没有列表项时退回按非空行切分。 */
-function parseEntries(content: string): string[] {
+function parseEntries(content: string): ParsedEntries {
   const trimmed = content.trim();
-  if (trimmed.length === 0 || isNoneText(trimmed)) {
-    return [];
+  if (trimmed.length === 0) {
+    return { entries: [], declaredNone: false };
+  }
+  if (isNoneText(trimmed)) {
+    return { entries: [], declaredNone: true };
   }
   const lines = trimmed.split(/\r?\n/u);
   const entries: string[] = [];
@@ -102,10 +108,13 @@ function parseEntries(content: string): string[] {
     }
     currentIsList = false;
   }
-  if (sawList) {
-    return entries;
+  const result = sawList
+    ? entries
+    : lines.map((line) => line.trim()).filter((line) => line.length > 0);
+  if (result.length === 1 && isNoneText(result[0] ?? '')) {
+    return { entries: [], declaredNone: true };
   }
-  return lines.map((line) => line.trim()).filter((line) => line.length > 0);
+  return { entries: result, declaredNone: false };
 }
 
 type LineOutcome = 'pass' | 'fail' | 'none';
@@ -275,10 +284,16 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
 
   const blockersContent = sectionContent('阻塞项');
   const suggestionsContent = sectionContent('建议项');
-  const blockersDeclaredNone = blockersContent !== undefined && isNoneText(blockersContent);
-  const suggestionsDeclaredNone = suggestionsContent !== undefined && isNoneText(suggestionsContent);
-  const blockers = blockersContent === undefined ? [] : parseEntries(blockersContent);
-  const suggestions = suggestionsContent === undefined ? [] : parseEntries(suggestionsContent);
+  const parsedBlockers =
+    blockersContent === undefined ? { entries: [], declaredNone: false } : parseEntries(blockersContent);
+  const parsedSuggestions =
+    suggestionsContent === undefined
+      ? { entries: [], declaredNone: false }
+      : parseEntries(suggestionsContent);
+  const blockersDeclaredNone = parsedBlockers.declaredNone;
+  const suggestionsDeclaredNone = parsedSuggestions.declaredNone;
+  const blockers = parsedBlockers.entries;
+  const suggestions = parsedSuggestions.entries;
 
   // ── 结论与阻塞项的一致性 ──────────────────────────────────────────────
   const blockersSection = sectionInfo.get('阻塞项');
@@ -304,7 +319,6 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
   // ── 自动检查证据 ──────────────────────────────────────────────────────
   const autoSection = sectionInfo.get('自动检查');
   if (autoSection !== undefined && autoSection.content.length > 0) {
-    const content = autoSection.content;
     const endIndex = sectionEndIndex(scan, {
       index: autoSection.headingIndex,
       line: autoSection.line,
@@ -313,62 +327,104 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
     });
     const configured = context.checks ?? [];
     const configuredCommands = configured.map((check) => check.command);
+    const entries = collectEvidenceEntries(scan, autoSection.headingIndex + 1, endIndex);
+    const entryOutcome = (entry: EvidenceEntry): LineOutcome => {
+      let sawPass = false;
+      for (const line of entry.lines) {
+        const outcome = lineOutcome(line.text);
+        if (outcome === 'fail') {
+          return 'fail';
+        }
+        if (outcome === 'pass') {
+          sawPass = true;
+        }
+      }
+      return sawPass ? 'pass' : 'none';
+    };
+    const mentionsKey = (text: string, key: CheckKey): boolean => {
+      switch (key) {
+        case 'test':
+          return /\btest\b/iu.test(text) || text.includes('测试');
+        case 'typecheck':
+          return /\btypecheck\b/iu.test(text) || text.includes('类型检查');
+        case 'lint':
+          return /\blint\b/iu.test(text);
+        case 'build':
+          return /\bbuild\b/iu.test(text) || text.includes('构建');
+      }
+    };
 
     // 没有传入配置上下文时（例如只做纯结构解析）不判断“命令是否齐全”，
     // 但仍会检查“失败却写通过”的自相矛盾证据。
     if (context.checks !== undefined) {
       for (const check of configured) {
-        const lineIndex = findCommandLine(
-          scan,
-          autoSection.headingIndex + 1,
-          endIndex,
-          check.command,
-        );
-        if (lineIndex === undefined) {
+        const mentionsCommand = (entry: EvidenceEntry): EvidenceLine | undefined =>
+          entry.lines.find((line) => line.text.includes(check.command));
+        const candidates = entries.filter((entry) => mentionsCommand(entry) !== undefined);
+        if (candidates.length === 0) {
           issue(
             'review.missing-check-evidence',
-            `「## 自动检查」没有记录已配置的检查命令「${check.command}」（acu/config.yaml 的 checks.${check.key}）；必须实际运行并记录命令与结果，未配置的检查才可写「未配置」。`,
+            `「## 自动检查」没有记录已配置的检查命令「${check.command}」（acu/config.yaml 的 checks.${check.key}）；必须实际运行并记录命令与结果。`,
             autoSection.line,
           );
           continue;
         }
-        const block = collectEvidenceBlock(scan, lineIndex, endIndex);
-        if (!RESULT_EVIDENCE_PATTERN.test(block)) {
+        const firstCandidate = candidates[0];
+        if (firstCandidate === undefined) {
+          continue;
+        }
+        const withEvidence = candidates.find((entry) => RESULT_EVIDENCE_PATTERN.test(entry.text));
+        if (withEvidence === undefined) {
+          const commandLine = mentionsCommand(firstCandidate);
           issue(
             'review.missing-check-evidence',
             `「## 自动检查」记录了已配置的检查命令「${check.command}」（checks.${check.key}），但没有写出结果证据（例如「通过（退出码 0）」或「失败（退出码 1）」）；未运行不能算检查证据。`,
-            lineIndex + 1,
+            (commandLine?.index ?? firstCandidate.start) + 1,
           );
         }
       }
 
-      const missingKeys = ALL_KEYS.filter((key) => !configured.some((check) => check.key === key));
-      if (missingKeys.length > 0 && !UNCONFIGURED_PATTERN.test(content)) {
-        issue(
-          'review.missing-check-evidence',
-          `「## 自动检查」没有如实说明未配置的检查项（checks.${missingKeys.join('、checks.')}）；配置中没有的命令必须在报告中写明「未配置」，不得省略或编造通过结果。`,
-          autoSection.line,
-        );
+      // 未配置的检查项可以省略，也可以注明“未配置”；但不得为它们编造通过结果。
+      for (const entry of entries) {
+        if (entryOutcome(entry) !== 'pass') {
+          continue;
+        }
+        for (const key of CHECK_KEYS) {
+          if (configured.some((check) => check.key === key)) {
+            continue;
+          }
+          const mentioned = entry.lines.find((line) => mentionsKey(line.text, key));
+          if (mentioned === undefined) {
+            continue;
+          }
+          issue(
+            'review.unconfigured-check-result',
+            `「## 自动检查」记录了未配置的检查「${key}」（checks.${key}）的通过结果；acu/config.yaml 没有配置该命令，不得为未提供的检查编造通过结果。`,
+            mentioned.index + 1,
+          );
+        }
       }
     }
 
-    for (let index = autoSection.headingIndex + 1; index < endIndex; index += 1) {
-      if (scan.fenced[index] === true) {
+    for (const entry of entries) {
+      if (verdict !== '通过') {
         continue;
       }
-      const line = lines[index] ?? '';
-      const looksLikeCheck =
-        configuredCommands.some((command) => line.includes(command)) ||
-        CHECK_KEYWORDS.some((keyword) => new RegExp(`\\b${keyword}\\b`, 'iu').test(line)) ||
-        CHECK_TEXT_KEYWORDS.some((keyword) => line.includes(keyword));
-      if (!looksLikeCheck || verdict !== '通过') {
+      const looksLikeCheck = entry.lines.some(
+        (line) =>
+          configuredCommands.some((command) => line.text.includes(command)) ||
+          CHECK_KEYS.some((keyword) => new RegExp(`\\b${keyword}\\b`, 'iu').test(line.text)) ||
+          CHECK_TEXT_KEYWORDS.some((keyword) => line.text.includes(keyword)),
+      );
+      if (!looksLikeCheck) {
         continue;
       }
-      if (lineOutcome(line) === 'fail') {
+      const failed = entry.lines.find((line) => lineOutcome(line.text) === 'fail');
+      if (failed !== undefined) {
         issue(
           'review.passed-with-failed-check',
           '「## 自动检查」记录了失败的检查结果，但审核结论为「通过」；自动检查失败时结论必须为「阻塞」，修复并复审后才能改为通过。',
-          index + 1,
+          failed.index + 1,
         );
       }
     }
@@ -406,42 +462,60 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
   return { report, issues };
 }
 
-function findCommandLine(
+interface EvidenceLine {
+  readonly index: number;
+  readonly text: string;
+}
+
+/** 一条自动检查证据：列表项或段落及其续行，围栏代码块整体属于所在证据。 */
+interface EvidenceEntry {
+  readonly start: number;
+  readonly lines: readonly EvidenceLine[];
+  readonly text: string;
+}
+
+/**
+ * 把「## 自动检查」正文切成证据条目：空行（围栏之外）与下一个列表项分隔条目；
+ * 缩进续行与围栏代码块（含围栏内的空行与看起来像列表项的行）都属于所在条目。
+ */
+function collectEvidenceEntries(
   scan: ReturnType<typeof scanMarkdown>,
   start: number,
   end: number,
-  command: string,
-): number | undefined {
-  for (let index = start; index < end; index += 1) {
-    if (scan.fenced[index] === true) {
+): EvidenceEntry[] {
+  const entries: EvidenceEntry[] = [];
+  let index = start;
+  while (index < end) {
+    const first = scan.lines[index] ?? '';
+    if (scan.fenced[index] !== true && first.trim().length === 0) {
+      index += 1;
       continue;
     }
-    if ((scan.lines[index] ?? '').includes(command)) {
-      return index;
+    const entryStart = index;
+    const entryIndent = (/^\s*/u.exec(first)?.[0].length ?? 0);
+    const entryLines: EvidenceLine[] = [];
+    while (index < end) {
+      const line = scan.lines[index] ?? '';
+      const fenced = scan.fenced[index] === true;
+      if (!fenced && line.trim().length === 0) {
+        break;
+      }
+      if (index > entryStart && !fenced && LIST_ITEM_PATTERN.test(line)) {
+        const indent = /^\s*/u.exec(line)?.[0].length ?? 0;
+        if (indent <= entryIndent) {
+          break;
+        }
+      }
+      entryLines.push({ index, text: line });
+      index += 1;
     }
+    entries.push({
+      start: entryStart,
+      lines: entryLines,
+      text: entryLines.map((line) => line.text).join('\n'),
+    });
   }
-  return undefined;
-}
-
-/** 命令所在行及其续行（直到空行或下一个列表项）构成一条检查证据。 */
-function collectEvidenceBlock(
-  scan: ReturnType<typeof scanMarkdown>,
-  lineIndex: number,
-  end: number,
-): string {
-  const parts: string[] = [scan.lines[lineIndex] ?? ''];
-  for (let index = lineIndex + 1; index < end; index += 1) {
-    if (scan.fenced[index] === true) {
-      parts.push(scan.lines[index] ?? '');
-      continue;
-    }
-    const line = scan.lines[index] ?? '';
-    if (line.trim().length === 0 || LIST_ITEM_PATTERN.test(line)) {
-      break;
-    }
-    parts.push(line);
-  }
-  return parts.join('\n');
+  return entries;
 }
 
 /** 校验审核报告文本，返回全部问题；不抛出异常。 */

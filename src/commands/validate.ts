@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   readConfiguredChecks,
@@ -8,73 +8,23 @@ import {
 } from '../core/config.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import { isValidChangeId, validateProposalText } from '../core/proposal.js';
-import { parseRequirementBlocks } from '../core/requirement.js';
 import {
-  isValidCapabilityName,
-  mainSpecRelativePath,
-  parseSpecDelta,
-  validateMainSpecText,
-  validateSpecDeltaTargets,
-  validateSpecDeltaText,
-  type MainSpecSummary,
-  type SpecDelta,
-} from '../core/spec-delta.js';
+  analyzeDeltaDocuments,
+  inspectDeltaSpecTree,
+  inspectMainSpecTree,
+  requirementIdsByChange,
+  validateMainSpecDocuments,
+  type DeltaDocument,
+} from '../core/spec-files.js';
 import { validateTasksText } from '../core/tasks.js';
 import { validateReviewText } from '../core/review.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
+import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { usageError } from '../usage.js';
-
-interface ValidateOptions {
-  readonly json: boolean;
-  readonly changeId?: string;
-}
-
-type ParseResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string };
+import { formatIssue, parseJsonChangeArgs } from './options.js';
 
 const CONFIG_FILE = 'acu/config.yaml';
-
-function parseValidateArgs(argv: readonly string[]): ParseResult<ValidateOptions> {
-  let json = false;
-  let changeId: string | undefined;
-  let changeSeen = false;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index] ?? '';
-    if (argument === '--json') {
-      json = true;
-    } else if (argument === '--change' || argument.startsWith('--change=')) {
-      if (changeSeen) {
-        return { ok: false, message: '--change 只能指定一次。' };
-      }
-      let value: string;
-      if (argument === '--change') {
-        const next = argv[index + 1];
-        if (next === undefined || next.startsWith('-')) {
-          return { ok: false, message: '--change 需要一个变更 ID，例如 --change add-login。' };
-        }
-        value = next;
-        index += 1;
-      } else {
-        value = argument.slice('--change='.length);
-      }
-      value = value.trim();
-      if (value.length === 0) {
-        return { ok: false, message: '--change 需要一个变更 ID，例如 --change add-login。' };
-      }
-      changeSeen = true;
-      changeId = value;
-    } else if (argument.startsWith('-')) {
-      return { ok: false, message: `未知选项：${argument}。` };
-    } else {
-      return { ok: false, message: `validate 不接受位置参数：${argument}。` };
-    }
-  }
-
-  return { ok: true, value: changeId === undefined ? { json } : { json, changeId } };
-}
 
 interface ConfigState {
   readonly issues: ConfigIssue[];
@@ -204,391 +154,6 @@ function readProposalIssues(
   }).map((issue) => ({ ...issue, changeId }));
 }
 
-function readDirectory(directory: string): Dirent[] | null {
-  try {
-    return readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return null;
-  }
-}
-
-function sortedEntries(entries: readonly Dirent[]): Dirent[] {
-  return [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-}
-
-function isRealDirectory(directory: string): boolean {
-  try {
-    return statSync(directory).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-interface MainSpecState {
-  readonly summaries: readonly MainSpecSummary[];
-}
-
-/**
- * 读取 acu/specs/ 下全部主规格并做基本语法校验，返回编号摘要供增量目标检查使用。
- * 不存在 acu/specs/ 时视为还没有主规格。
- */
-function readMainSpecs(cwd: string, issues: ValidationIssue[]): MainSpecState {
-  const specsDirectory = join(cwd, 'acu', 'specs');
-  if (!existsSync(specsDirectory)) {
-    return { summaries: [] };
-  }
-  if (!isRealDirectory(specsDirectory)) {
-    issues.push(
-      makeIssue({
-        code: 'spec.unreadable',
-        file: 'acu/specs',
-        message: '无法读取 acu/specs：它必须是存放主规格的目录。',
-      }),
-    );
-    return { summaries: [] };
-  }
-  const entries = readDirectory(specsDirectory);
-  if (entries === null) {
-    issues.push(
-      makeIssue({
-        code: 'spec.unreadable',
-        file: 'acu/specs',
-        message: '无法读取 acu/specs：它必须是可读的目录。',
-      }),
-    );
-    return { summaries: [] };
-  }
-
-  const summaries: MainSpecSummary[] = [];
-  /** 编号 -> 各主规格文件中的首次出现位置；用于跨主规格的全局唯一性检查。 */
-  const idLocations = new Map<string, Array<{ file: string; line: number }>>();
-
-  for (const entry of sortedEntries(entries)) {
-    if (entry.name.startsWith('.')) {
-      continue;
-    }
-    const capabilityPath = `acu/specs/${entry.name}`;
-    if (!entry.isDirectory()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-main-path',
-          file: capabilityPath,
-          message: `acu/specs/ 下只能包含 <capability>/spec.md 形式的主规格；发现文件「${capabilityPath}」。`,
-        }),
-      );
-      continue;
-    }
-    if (!isValidCapabilityName(entry.name)) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-capability',
-          file: capabilityPath,
-          message: `能力目录名「${entry.name}」不合法：能力名必须是小写 kebab-case（仅小写字母、数字与连字符），最长 64 个字符。`,
-        }),
-      );
-      continue;
-    }
-
-    const directory = join(specsDirectory, entry.name);
-    const file = mainSpecRelativePath(entry.name);
-    const inner = readDirectory(directory);
-    if (inner === null) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          message: `无法读取主规格目录 ${capabilityPath}/：它必须是可读的目录。`,
-        }),
-      );
-      continue;
-    }
-
-    let specEntry: Dirent | undefined;
-    for (const child of sortedEntries(inner)) {
-      if (child.name.startsWith('.')) {
-        continue;
-      }
-      if (child.name === 'spec.md') {
-        specEntry = child;
-        continue;
-      }
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-main-path',
-          file: `${capabilityPath}/${child.name}`,
-          message: `主规格目录中只能有 spec.md；发现「${capabilityPath}/${child.name}」。`,
-        }),
-      );
-    }
-    if (specEntry === undefined) {
-      issues.push(
-        makeIssue({
-          code: 'spec.missing-main-file',
-          file,
-          message: `能力目录 ${capabilityPath}/ 缺少 spec.md；主规格必须位于 ${file}。`,
-        }),
-      );
-      continue;
-    }
-    if (!specEntry.isFile()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          message: `无法读取主规格 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-
-    let text: string;
-    try {
-      text = readFileSync(join(directory, 'spec.md'), 'utf8');
-    } catch {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          message: `无法读取主规格 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-
-    issues.push(...validateMainSpecText(text, { file }));
-    const blocks = parseRequirementBlocks(text);
-    summaries.push({ capability: entry.name, file, ids: [...new Set(blocks.map((block) => block.id))] });
-    for (const block of blocks) {
-      const locations = idLocations.get(block.id) ?? [];
-      if (!locations.some((location) => location.file === file)) {
-        locations.push({ file, line: block.line });
-      }
-      idLocations.set(block.id, locations);
-    }
-  }
-
-  for (const [id, locations] of idLocations) {
-    if (locations.length <= 1) {
-      continue;
-    }
-    const files = locations
-      .map((location) => location.file)
-      .sort()
-      .join('、');
-    for (const location of locations) {
-      issues.push(
-        makeIssue({
-          code: 'spec.duplicate-requirement-id',
-          file: location.file,
-          line: location.line,
-          message: `需求编号 ${id} 在多个主规格中重复出现：${files}；需求编号必须在全仓库唯一。`,
-        }),
-      );
-    }
-  }
-
-  return { summaries };
-}
-
-interface DeltaOccurrence {
-  readonly id: string;
-  readonly changeId: string;
-  readonly file: string;
-  readonly line: number;
-}
-
-interface DeltaInspection {
-  readonly issues: ValidationIssue[];
-  readonly occurrences: DeltaOccurrence[];
-  readonly activeRequirementIds: readonly string[];
-  readonly removedRequirementIds: readonly string[];
-}
-
-/** 读取一个活跃变更的 acu/changes/<id>/specs/ 下全部增量并做语法、目标与唯一性校验。 */
-function inspectChangeSpecs(
-  cwd: string,
-  changeId: string,
-  mainSpecs: readonly MainSpecSummary[],
-): DeltaInspection {
-  const issues: ValidationIssue[] = [];
-  const occurrences: DeltaOccurrence[] = [];
-  const activeRequirementIds = new Set<string>();
-  const removedRequirementIds = new Set<string>();
-  const specsDirectory = join(cwd, 'acu', 'changes', changeId, 'specs');
-  if (!existsSync(specsDirectory)) {
-    return {
-      issues,
-      occurrences,
-      activeRequirementIds: [],
-      removedRequirementIds: [],
-    };
-  }
-  if (!isValidChangeId(changeId)) {
-    issues.push(
-      makeIssue({
-        code: 'spec.invalid-change-id',
-        file: `acu/changes/${changeId}/specs`,
-        message: `规范增量所在的变更目录名「${changeId}」不合法：变更 ID 必须是小写 kebab-case（仅小写字母、数字与连字符），最长 64 个字符。`,
-        changeId,
-      }),
-    );
-    return { issues, occurrences, activeRequirementIds: [], removedRequirementIds: [] };
-  }
-  if (!isRealDirectory(specsDirectory)) {
-    issues.push(
-      makeIssue({
-        code: 'spec.invalid-delta-path',
-        file: `acu/changes/${changeId}/specs`,
-        changeId,
-        message: '规范增量必须位于 acu/changes/<change-id>/specs/<capability>/spec.md；acu/changes/<change-id>/specs 必须是目录。',
-      }),
-    );
-    return { issues, occurrences, activeRequirementIds: [], removedRequirementIds: [] };
-  }
-  const entries = readDirectory(specsDirectory);
-  if (entries === null) {
-    issues.push(
-      makeIssue({
-        code: 'spec.unreadable',
-        file: `acu/changes/${changeId}/specs`,
-        changeId,
-        message: `无法读取 acu/changes/${changeId}/specs：它必须是可读的目录。`,
-      }),
-    );
-    return { issues, occurrences, activeRequirementIds: [], removedRequirementIds: [] };
-  }
-
-  for (const entry of sortedEntries(entries)) {
-    if (entry.name.startsWith('.')) {
-      continue;
-    }
-    const capabilityPath = `acu/changes/${changeId}/specs/${entry.name}`;
-    if (!entry.isDirectory()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-delta-path',
-          file: capabilityPath,
-          changeId,
-          message: `规范增量必须位于 acu/changes/<change-id>/specs/<capability>/spec.md；发现不合法路径「${capabilityPath}」。`,
-        }),
-      );
-      continue;
-    }
-    if (!isValidCapabilityName(entry.name)) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-capability',
-          file: capabilityPath,
-          changeId,
-          message: `能力目录名「${entry.name}」不合法：能力名必须是小写 kebab-case（仅小写字母、数字与连字符），最长 64 个字符。`,
-        }),
-      );
-      continue;
-    }
-
-    const directory = join(specsDirectory, entry.name);
-    const inner = readDirectory(directory);
-    if (inner === null) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file: capabilityPath,
-          changeId,
-          message: `无法读取能力目录 ${capabilityPath}/：它必须是可读的目录。`,
-        }),
-      );
-      continue;
-    }
-
-    let specEntry: Dirent | undefined;
-    for (const child of sortedEntries(inner)) {
-      if (child.name.startsWith('.')) {
-        continue;
-      }
-      if (child.name === 'spec.md') {
-        specEntry = child;
-        continue;
-      }
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-delta-path',
-          file: `${capabilityPath}/${child.name}`,
-          changeId,
-          message: `规范增量只能是 acu/changes/<change-id>/specs/<capability>/spec.md；发现不合法路径「${capabilityPath}/${child.name}」。`,
-        }),
-      );
-    }
-
-    const file = `${capabilityPath}/spec.md`;
-    if (specEntry === undefined) {
-      issues.push(
-        makeIssue({
-          code: 'spec.missing-delta-file',
-          file,
-          changeId,
-          message: `能力目录 ${capabilityPath}/ 缺少 spec.md；规范增量必须位于 ${file}。`,
-        }),
-      );
-      continue;
-    }
-    if (!specEntry.isFile()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          changeId,
-          message: `无法读取规范增量 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-
-    let text: string;
-    try {
-      text = readFileSync(join(directory, 'spec.md'), 'utf8');
-    } catch {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          changeId,
-          message: `无法读取规范增量 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-
-    issues.push(...validateSpecDeltaText(text, { file, changeId }));
-    const delta: SpecDelta = parseSpecDelta(text);
-    const mainSpec = mainSpecs.find((spec) => spec.capability === entry.name) ?? null;
-    issues.push(
-      ...validateSpecDeltaTargets(delta, {
-        file,
-        changeId,
-        capability: entry.name,
-        mainSpec,
-        allMainSpecs: mainSpecs,
-      }),
-    );
-    for (const block of [...delta.added, ...delta.modified, ...delta.removed]) {
-      occurrences.push({ id: block.id, changeId, file, line: block.line });
-    }
-    for (const block of [...delta.added, ...delta.modified]) {
-      activeRequirementIds.add(block.id);
-    }
-    for (const block of delta.removed) {
-      removedRequirementIds.add(block.id);
-    }
-  }
-
-  return {
-    issues,
-    occurrences,
-    activeRequirementIds: [...activeRequirementIds],
-    removedRequirementIds: [...removedRequirementIds],
-  };
-}
-
 /** 读取一个活跃变更的 tasks.md 并校验；文件不存在时视为尚未进入任务阶段。 */
 function readTaskIssues(
   cwd: string,
@@ -638,56 +203,6 @@ function readTaskIssues(
   });
 }
 
-/** 不同活跃变更的增量之间不得重复同一编号；同一文件内的重复已由增量文本校验报告。 */
-function duplicateAcrossActiveChanges(
-  inspections: ReadonlyMap<string, DeltaInspection>,
-  targetIds: readonly string[],
-): ValidationIssue[] {
-  const occurrencesById = new Map<string, DeltaOccurrence[]>();
-  for (const inspection of inspections.values()) {
-    for (const occurrence of inspection.occurrences) {
-      const list = occurrencesById.get(occurrence.id) ?? [];
-      list.push(occurrence);
-      occurrencesById.set(occurrence.id, list);
-    }
-  }
-
-  const issues: ValidationIssue[] = [];
-  for (const [id, occurrences] of occurrencesById) {
-    const byFile = new Map<string, DeltaOccurrence>();
-    for (const occurrence of occurrences) {
-      if (!byFile.has(occurrence.file)) {
-        byFile.set(occurrence.file, occurrence);
-      }
-    }
-    if (byFile.size <= 1) {
-      continue;
-    }
-    const files = [...byFile.keys()].sort().join('、');
-    for (const occurrence of byFile.values()) {
-      if (!targetIds.includes(occurrence.changeId)) {
-        continue;
-      }
-      issues.push(
-        makeIssue({
-          code: 'spec.duplicate-requirement-id',
-          file: occurrence.file,
-          line: occurrence.line,
-          changeId: occurrence.changeId,
-          message: `需求编号 ${id} 在多个活跃变更的规范增量中重复出现：${files}；同一编号在同一时间只能被一个变更操作。`,
-        }),
-      );
-    }
-  }
-  return issues;
-}
-
-function formatIssue(issue: ValidationIssue): string {
-  const location = issue.line === undefined ? issue.file : `${issue.file}:${issue.line}`;
-  const scope = issue.changeId === undefined ? '' : `[变更 ${issue.changeId}] `;
-  return `  ${scope}${location} [${issue.code}] ${issue.message}`;
-}
-
 /** 读取一个活跃变更的 review.md 并校验；文件不存在时视为尚未进入审核阶段。 */
 function readReviewIssues(
   cwd: string,
@@ -732,7 +247,7 @@ function readReviewIssues(
 }
 
 export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {
-  const parsed = parseValidateArgs(argv);
+  const parsed = parseJsonChangeArgs('validate', argv);
   if (!parsed.ok) {
     return usageError(io, parsed.message);
   }
@@ -774,29 +289,43 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
   // 第三阶段：主规格基本语法与所有活跃变更的规范增量。main spec 与 config 一样
   // 属于全仓库状态，始终校验；增量问题只报告 --change 选中的变更（未指定则全部）。
   const specIssues: ValidationIssue[] = [];
-  const mainSpecs = readMainSpecs(cwd, specIssues);
-  const inspections = new Map<string, DeltaInspection>();
+  const mainTree = inspectMainSpecTree(snapshotSpecDirectory(join(cwd, 'acu', 'specs')));
+  specIssues.push(...mainTree.issues);
+  const mainValidation = validateMainSpecDocuments(mainTree.documents);
+  specIssues.push(...mainValidation.issues);
+
+  const deltaDocuments: DeltaDocument[] = [];
+  const deltaPathIssues = new Map<string, readonly ValidationIssue[]>();
   for (const id of activeIds) {
-    inspections.set(id, inspectChangeSpecs(cwd, id, mainSpecs.summaries));
+    const inspection = inspectDeltaSpecTree(
+      id,
+      snapshotSpecDirectory(join(cwd, 'acu', 'changes', id, 'specs')),
+    );
+    deltaPathIssues.set(id, inspection.issues);
+    deltaDocuments.push(...inspection.documents);
   }
   for (const id of targetIds) {
-    const inspection = inspections.get(id);
-    if (inspection !== undefined) {
-      specIssues.push(...inspection.issues);
-    }
+    specIssues.push(...(deltaPathIssues.get(id) ?? []));
   }
-  specIssues.push(...duplicateAcrossActiveChanges(inspections, targetIds));
+  const deltaAnalysis = analyzeDeltaDocuments(deltaDocuments, {
+    mainSpecs: mainValidation.summaries,
+    archivedIds: readArchivedRequirementIds(cwd),
+    reportIssuesFor: targetIds,
+    reportDuplicatesFor: targetIds,
+  });
+  specIssues.push(...deltaAnalysis.issues);
   issues.push(...specIssues);
 
   // 第四阶段：任务清单只在文件存在时校验；缺少 tasks.md 是尚未到达任务阶段的正常状态。
+  const requirementIds = requirementIdsByChange(deltaAnalysis.documents);
   for (const id of targetIds) {
-    const inspection = inspections.get(id);
+    const ids = requirementIds.get(id);
     issues.push(
       ...readTaskIssues(
         cwd,
         id,
-        inspection?.activeRequirementIds ?? [],
-        inspection?.removedRequirementIds ?? [],
+        ids?.active ?? [],
+        ids?.removed ?? [],
       ),
     );
   }

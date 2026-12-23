@@ -190,6 +190,36 @@ describe('acu validate：变更提案', () => {
     }
   });
 
+  it('围栏代码块中的标题不算提案章节，也不能在头部冒充字段或章节边界', () => {
+    const hiddenSection = VALID_PROPOSAL.replace(
+      '## 目标\n\n提供邮箱密码登录。\n\n',
+      '```markdown\n## 目标\n\n提供邮箱密码登录。\n```\n\n',
+    );
+    const missing = createProposalProject('add-login', hiddenSection);
+    try {
+      const result = missing.run(['validate']);
+      assert.equal(result.status, 1, '只在围栏里的「## 目标」不应满足必需章节');
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('[proposal.missing-section]'), result.stderr);
+      assert.match(result.stderr, /缺少必需章节「目标」/);
+    } finally {
+      missing.cleanup();
+    }
+
+    const fencedHeader = VALID_PROPOSAL.replace(
+      '- 变更 ID：add-login\n',
+      '```markdown\n## 示例片段\n\n- 规模：超大\n```\n\n- 变更 ID：add-login\n',
+    );
+    const header = createProposalProject('add-login', fencedHeader);
+    try {
+      const result = header.run(['validate']);
+      assert.equal(result.status, 0, `围栏中的标题与字段不应干扰头部解析：${result.stderr}`);
+      assert.equal(result.stderr, '');
+    } finally {
+      header.cleanup();
+    }
+  });
+
   it('没有活跃变更时只校验配置并成功；活跃变更但不含提案也会被校验', () => {
     const empty = createTempProject();
     try {

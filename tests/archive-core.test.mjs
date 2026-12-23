@@ -140,3 +140,65 @@ describe('归档合并核心 API（纯函数接缝）', () => {
     assert.deepEqual(empty.writes, []);
   });
 });
+
+describe('规范目录快照纯函数（core 接缝）', () => {
+  it('inspectMainSpecTree / inspectDeltaSpecTree 只凭目录项与已读文本给出文档，共享校验在 core 完成', async () => {
+    const {
+      analyzeDeltaDocuments,
+      inspectDeltaSpecTree,
+      inspectMainSpecTree,
+      validateMainSpecDocuments,
+    } = await importCoreModule('src/core/spec-files.ts');
+
+    const mainText = ['# 登录', '', requirementBlock('REQ-AUTH-001', '登录入口', '登录页必须接受邮箱与密码。'), ''].join('\n');
+    const okMain = inspectMainSpecTree({
+      state: 'directory',
+      entries: [
+        { name: '.gitkeep', kind: 'file', text: '' },
+        { name: 'auth', kind: 'directory', children: [{ name: 'spec.md', kind: 'file', text: mainText }] },
+      ],
+    });
+    assert.deepEqual(okMain.issues, []);
+    assert.deepEqual(okMain.documents, [
+      { capability: 'auth', file: 'acu/specs/auth/spec.md', text: mainText },
+    ]);
+    const mainValidation = validateMainSpecDocuments(okMain.documents);
+    assert.deepEqual(mainValidation.issues, []);
+    assert.deepEqual(mainValidation.summaries, [
+      { capability: 'auth', file: 'acu/specs/auth/spec.md', ids: ['REQ-AUTH-001'] },
+    ]);
+
+    const badMain = inspectMainSpecTree({
+      state: 'directory',
+      entries: [
+        { name: 'Auth', kind: 'directory', children: [{ name: 'spec.md', kind: 'file', text: mainText }] },
+        { name: 'extra.md', kind: 'file', text: '' },
+        { name: 'billing', kind: 'directory', children: [{ name: 'notes.md', kind: 'file', text: '' }] },
+        { name: 'broken', kind: 'directory', children: null },
+      ],
+    });
+    assert.deepEqual(badMain.documents, []);
+    const mainCodes = badMain.issues.map((issue) => `${issue.code}:${issue.file}`);
+    assert.ok(mainCodes.includes('spec.invalid-capability:acu/specs/Auth'));
+    assert.ok(mainCodes.includes('spec.invalid-main-path:acu/specs/extra.md'));
+    assert.ok(mainCodes.includes('spec.missing-main-file:acu/specs/billing/spec.md'));
+    assert.ok(mainCodes.includes('spec.unreadable:acu/specs/broken/spec.md'));
+
+    const onlyDelta = deltaText({
+      added: [requirementBlock('REQ-AUTH-002', '新需求', '系统必须记录登录结果。')],
+    });
+    const okDelta = inspectDeltaSpecTree('add-login', {
+      state: 'directory',
+      entries: [{ name: 'auth', kind: 'directory', children: [{ name: 'spec.md', kind: 'file', text: onlyDelta }] }],
+    });
+    assert.deepEqual(okDelta.issues, []);
+    assert.equal(okDelta.documents[0].changeId, 'add-login');
+    const analysis = analyzeDeltaDocuments(okDelta.documents, {
+      mainSpecs: mainValidation.summaries,
+      archivedIds: ['REQ-AUTH-002'],
+    });
+    assert.ok(analysis.issues.some((issue) => issue.code === 'spec.reused-requirement-id'));
+    assert.deepEqual(inspectDeltaSpecTree('add-login', { state: 'missing' }).documents, []);
+    assert.equal(inspectMainSpecTree({ state: 'unreadable' }).issues[0].code, 'spec.unreadable');
+  });
+});

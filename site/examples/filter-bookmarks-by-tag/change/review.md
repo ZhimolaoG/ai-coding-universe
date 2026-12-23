@@ -4,7 +4,7 @@
 
 ## 审核范围与基线
 
-- 比较基线：无（示例项目未使用 Git）；审核范围为 `acu/changes/filter-bookmarks-by-tag/` 的全部产物，以及本次改动的 `src/cli.ts`、`src/commands/list.ts`、`src/core/bookmarks.ts`、`test/filter.test.js`、`test/cli.test.js`。
+- 比较基线：Git 提交 `c62fe5d`（示例项目的基线提交）；审核范围为 `acu/changes/filter-bookmarks-by-tag/` 的全部产物，以及相对基线本次改动的 `src/cli.ts`、`src/commands/list.ts`、`src/core/bookmarks.ts`、`test/filter.test.js`、`test/cli.test.js`。
 - 不计入：与本次变更无关的既有代码、用户未提交改动。
 
 ## 规范轴

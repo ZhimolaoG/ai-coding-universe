@@ -28,7 +28,7 @@
 
 ## 自动检查
 
-> 逐项记录 `acu/config.yaml` 中 `checks.test`、`checks.typecheck`、`checks.lint`、`checks.build` 的**实际运行**命令与结果；没有配置的写「未配置」，不得编造通过。失败项必须同时列入「阻塞项」。每行只写最新一次实际运行的结果。
+> 逐项记录 `acu/config.yaml` 中 `checks.test`、`checks.typecheck`、`checks.lint`、`checks.build` 里**实际配置了的**命令与结果；没有配置的项可以省略，也可以如实写「未配置」，但不得写成通过或编造结果。失败项必须同时列入「阻塞项」。每行只写最新一次实际运行的结果；结果可以写在同一列表项的缩进续行中。
 
 - `npm test`：通过（退出码 0）。
 - `npm run typecheck`：通过（退出码 0）。

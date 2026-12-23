@@ -1,29 +1,19 @@
-import { makeIssue, type ValidationIssue } from './issues.js';
+import type { ValidationIssue } from './issues.js';
 import { scanMarkdown } from './markdown.js';
 import { parseRequirementBlocks, type RequirementBlock } from './requirement.js';
 import {
+  analyzeDeltaDocuments,
+  validateMainSpecDocuments,
+  type DeltaDocument,
+  type MainSpecDocument,
+} from './spec-files.js';
+import {
   mainSpecRelativePath,
-  parseSpecDelta,
   validateMainSpecText,
-  validateSpecDeltaTargets,
-  validateSpecDeltaText,
-  type MainSpecSummary,
   type SpecDelta,
 } from './spec-delta.js';
 
-/** 一份已读取到内存的主规格文本（路径为相对项目根目录的 POSIX 路径）。 */
-export interface MainSpecDocument {
-  readonly capability: string;
-  readonly file: string;
-  readonly text: string;
-}
-
-/** 一份已读取到内存的规范增量文本。 */
-export interface DeltaDocument {
-  readonly capability: string;
-  readonly file: string;
-  readonly text: string;
-}
+export type { DeltaDocument, MainSpecDocument };
 
 /** 归档合并时，一份需要写入的主规格：原内容（新能力为 null）与合并后的全文。 */
 export interface PlannedSpecWrite {
@@ -45,6 +35,8 @@ export interface SpecMergeInput {
   readonly changeId?: string;
   readonly mainSpecs: readonly MainSpecDocument[];
   readonly deltas: readonly DeltaDocument[];
+  /** 已归档历史中出现过的需求编号；新增需求不得复用。 */
+  readonly archivedIds?: readonly string[];
 }
 
 const DELTA_HEADING_SUFFIX_PATTERN = /\s+规范增量$/u;
@@ -110,100 +102,27 @@ function hasOperations(delta: SpecDelta): boolean {
 export function planSpecMerge(input: SpecMergeInput): SpecMergePlan {
   const issues: ValidationIssue[] = [];
   const changeId = input.changeId;
-  const withChange = (issue: ValidationIssue): ValidationIssue =>
-    changeId === undefined || issue.changeId !== undefined ? issue : { ...issue, changeId };
-
-  // ── 主规格：基本语法与编号唯一性 ────────────────────────────────────
-  const summaries: MainSpecSummary[] = [];
   const mainById = new Map<string, MainSpecDocument>();
-  const mainLocations = new Map<string, Array<{ file: string; line: number }>>();
   for (const document of input.mainSpecs) {
     mainById.set(document.capability, document);
-    issues.push(...validateMainSpecText(document.text, { file: document.file }));
-    const blocks = parseRequirementBlocks(document.text);
-    summaries.push({
-      capability: document.capability,
-      file: document.file,
-      ids: [...new Set(blocks.map((block) => block.id))],
-    });
-    for (const block of blocks) {
-      const locations = mainLocations.get(block.id) ?? [];
-      if (!locations.some((location) => location.file === document.file)) {
-        locations.push({ file: document.file, line: block.line });
-      }
-      mainLocations.set(block.id, locations);
-    }
-  }
-  for (const [id, locations] of mainLocations) {
-    if (locations.length <= 1) {
-      continue;
-    }
-    const files = locations
-      .map((location) => location.file)
-      .sort()
-      .join('、');
-    for (const location of locations) {
-      issues.push(
-        makeIssue({
-          code: 'spec.duplicate-requirement-id',
-          file: location.file,
-          line: location.line,
-          message: `需求编号 ${id} 在多个主规格中重复出现：${files}；需求编号必须在全仓库唯一。`,
-        }),
-      );
-    }
   }
 
-  // ── 增量：语法、目标与跨能力编号唯一性 ──────────────────────────────
+  // ── 主规格：基本语法与跨主规格编号唯一性（core 共享校验） ──────────────
+  const mainValidation = validateMainSpecDocuments(input.mainSpecs);
+  issues.push(...mainValidation.issues);
+
+  // ── 增量：语法、目标、归档编号复用与跨能力编号唯一性（同一套 core 校验） ──
+  const analysis = analyzeDeltaDocuments(input.deltas, {
+    mainSpecs: mainValidation.summaries,
+    ...(changeId === undefined ? {} : { defaultChangeId: changeId }),
+    ...(input.archivedIds === undefined ? {} : { archivedIds: input.archivedIds }),
+    duplicateMessage: (id, files) =>
+      `需求编号 ${id} 在多个规范增量文件中重复出现：${files}；同一编号在同一变更中只能被一个能力操作。`,
+  });
+  issues.push(...analysis.issues);
   const parsedDeltas = new Map<DeltaDocument, SpecDelta>();
-  const deltaLocations = new Map<
-    string,
-    Array<{ file: string; line: number; changeId?: string }>
-  >();
-  for (const document of input.deltas) {
-    const context = changeId === undefined
-      ? { file: document.file }
-      : { file: document.file, changeId };
-    issues.push(...validateSpecDeltaText(document.text, context).map(withChange));
-    const delta = parseSpecDelta(document.text);
-    parsedDeltas.set(document, delta);
-    const mainSpec = summaries.find((summary) => summary.capability === document.capability) ?? null;
-    issues.push(
-      ...validateSpecDeltaTargets(delta, {
-        ...context,
-        capability: document.capability,
-        mainSpec,
-        allMainSpecs: summaries,
-      }).map(withChange),
-    );
-    for (const block of [...delta.added, ...delta.modified, ...delta.removed]) {
-      const locations = deltaLocations.get(block.id) ?? [];
-      if (!locations.some((location) => location.file === document.file)) {
-        locations.push({ file: document.file, line: block.line });
-      }
-      deltaLocations.set(block.id, locations);
-    }
-  }
-  for (const [id, locations] of deltaLocations) {
-    if (locations.length <= 1) {
-      continue;
-    }
-    const files = locations
-      .map((location) => location.file)
-      .sort()
-      .join('、');
-    for (const location of locations) {
-      issues.push(
-        withChange(
-          makeIssue({
-            code: 'spec.duplicate-requirement-id',
-            file: location.file,
-            line: location.line,
-            message: `需求编号 ${id} 在多个规范增量文件中重复出现：${files}；同一编号在同一变更中只能被一个能力操作。`,
-          }),
-        ),
-      );
-    }
+  for (const analyzed of analysis.documents) {
+    parsedDeltas.set(analyzed.document, analyzed.delta);
   }
 
   const capabilities = [...new Set(input.deltas.map((document) => document.capability))].sort();

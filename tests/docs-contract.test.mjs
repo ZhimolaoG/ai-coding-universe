@@ -403,6 +403,26 @@ describe('文档契约：工作流、产物与示例', () => {
     }
   });
 
+  it('完整示例走查是 Git 示例：提案与审核报告使用同一基线提交，不再声称示例项目不是 Git 仓库', () => {
+    const proposal = readChinese(`site/examples/${CHANGE_ID}/change/proposal.md`);
+    const review = readChinese(`site/examples/${CHANGE_ID}/change/review.md`);
+    const baseline = /^- 基线提交：([0-9a-f]{7,40})$/mu.exec(proposal)?.[1];
+    assert.ok(baseline, '示例提案应记录 Git 基线 SHA');
+    assert.ok(
+      review.includes(`比较基线：Git 提交 \`${baseline}\``),
+      '示例审核报告的比较基线应与提案的基线提交一致',
+    );
+    assert.ok(EXAMPLE.includes(`\`${baseline}\``), '走查正文应说明示例的基线提交');
+    assert.match(EXAMPLE, /git init/, '走查应说明非 Git 项目如何满足提交前置条件');
+    for (const text of [proposal, review, EXAMPLE]) {
+      assert.equal(
+        /不使用 Git|未使用 Git|未初始化 Git/.test(text),
+        false,
+        '示例不应再声称不使用 Git',
+      );
+    }
+  });
+
   it('示例产物能被当前 CLI 校验、推断状态并归档，归档后主规格与示例一致', () => {
     const project = createTempProject();
     try {

@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
+import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
 import { isValidChangeId, parseProposalText } from '../core/proposal.js';
-import { inspectReviewText } from '../core/review.js';
+import { inspectReviewText, type ReviewVerdict } from '../core/review.js';
 import {
   inferChangeStatus,
-  type StatusReviewVerdict,
   type StatusSkill,
   type StatusStage,
   type StatusTaskProgress,
@@ -13,15 +13,7 @@ import { parseTasks } from '../core/tasks.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
-
-interface StatusOptions {
-  readonly json: boolean;
-  readonly changeId?: string;
-}
-
-type ParseResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string };
+import { parseJsonChangeArgs } from './options.js';
 
 /** 一个活跃变更在 `acu status` 中的稳定字段（`--json` 直接输出这些字段）。 */
 export interface ChangeStatus {
@@ -34,46 +26,6 @@ export interface ChangeStatus {
   readonly tasks: StatusTaskProgress | null;
   readonly next: StatusSkill;
   readonly reason: string;
-}
-
-function parseStatusArgs(argv: readonly string[]): ParseResult<StatusOptions> {
-  let json = false;
-  let changeId: string | undefined;
-  let changeSeen = false;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index] ?? '';
-    if (argument === '--json') {
-      json = true;
-    } else if (argument === '--change' || argument.startsWith('--change=')) {
-      if (changeSeen) {
-        return { ok: false, message: '--change 只能指定一次。' };
-      }
-      let value: string;
-      if (argument === '--change') {
-        const next = argv[index + 1];
-        if (next === undefined || next.startsWith('-')) {
-          return { ok: false, message: '--change 需要一个变更 ID，例如 --change add-login。' };
-        }
-        value = next;
-        index += 1;
-      } else {
-        value = argument.slice('--change='.length);
-      }
-      value = value.trim();
-      if (value.length === 0) {
-        return { ok: false, message: '--change 需要一个变更 ID，例如 --change add-login。' };
-      }
-      changeSeen = true;
-      changeId = value;
-    } else if (argument.startsWith('-')) {
-      return { ok: false, message: `未知选项：${argument}。` };
-    } else {
-      return { ok: false, message: `status 不接受位置参数：${argument}。` };
-    }
-  }
-
-  return { ok: true, value: changeId === undefined ? { json } : { json, changeId } };
 }
 
 /** 读取普通文本文件；不存在、不是普通文件或读取失败时返回 null。 */
@@ -181,22 +133,32 @@ function readTaskProgress(changeDirectory: string): StatusTaskProgress | null {
 
 interface ReviewInfo {
   readonly exists: boolean;
-  readonly verdict: StatusReviewVerdict | null;
+  readonly verdict: ReviewVerdict | null;
+  readonly valid: boolean;
 }
 
-function readReview(changeDirectory: string, changeId: string): ReviewInfo {
+function readReview(
+  changeDirectory: string,
+  changeId: string,
+  checks: readonly ConfiguredCheck[],
+): ReviewInfo {
   const text = readRegularText(join(changeDirectory, 'review.md'));
   if (text === null) {
-    return { exists: false, verdict: null };
+    return { exists: false, verdict: null, valid: false };
   }
   try {
     const inspection = inspectReviewText(text, {
       file: `acu/changes/${changeId}/review.md`,
       changeId,
+      checks,
     });
-    return { exists: true, verdict: inspection.report.verdict };
+    return {
+      exists: true,
+      verdict: inspection.report.verdict,
+      valid: inspection.issues.length === 0,
+    };
   } catch {
-    return { exists: true, verdict: null };
+    return { exists: true, verdict: null, valid: false };
   }
 }
 
@@ -204,10 +166,20 @@ function readConfigured(cwd: string): boolean {
   return readRegularText(join(cwd, 'acu', 'config.yaml')) !== null;
 }
 
-function inspectChange(cwd: string, changeId: string, configured: boolean): ChangeStatus {
+function readConfigChecks(cwd: string): readonly ConfiguredCheck[] {
+  const text = readRegularText(join(cwd, 'acu', 'config.yaml'));
+  return text === null ? [] : readConfiguredChecks(text);
+}
+
+function inspectChange(
+  cwd: string,
+  changeId: string,
+  configured: boolean,
+  checks: readonly ConfiguredCheck[],
+): ChangeStatus {
   const changeDirectory = join(cwd, 'acu', 'changes', changeId);
   const proposal = readProposal(changeDirectory);
-  const review = readReview(changeDirectory, changeId);
+  const review = readReview(changeDirectory, changeId, checks);
   const tasks = readTaskProgress(changeDirectory);
   const inference = inferChangeStatus({
     configured,
@@ -217,6 +189,7 @@ function inspectChange(cwd: string, changeId: string, configured: boolean): Chan
     tasks,
     reviewExists: review.exists,
     reviewVerdict: review.verdict,
+    reviewValid: review.valid,
   });
   return {
     id: changeId,
@@ -243,13 +216,14 @@ function renderChange(change: ChangeStatus): string {
 }
 
 export function runStatus(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {
-  const parsed = parseStatusArgs(argv);
+  const parsed = parseJsonChangeArgs('status', argv);
   if (!parsed.ok) {
     return usageError(io, parsed.message);
   }
   const options = parsed.value;
   const cwd = runtime.cwd;
   const configured = readConfigured(cwd);
+  const checks = readConfigChecks(cwd);
   const activeIds = listChangeIds(join(cwd, 'acu', 'changes'));
 
   const reject = (code: string, message: string): number => {
@@ -278,7 +252,7 @@ export function runStatus(argv: readonly string[], io: CliIo, runtime: CliRuntim
     targetIds = [options.changeId];
   }
 
-  const changes = targetIds.map((id) => inspectChange(cwd, id, configured));
+  const changes = targetIds.map((id) => inspectChange(cwd, id, configured, checks));
 
   if (options.json) {
     io.out(`${JSON.stringify({ version: 1, ok: true, configured, changes }, null, 2)}\n`);
