@@ -1,13 +1,10 @@
 import type { ValidationIssue } from './issues.js';
+import { scanMarkdown, sectionEndIndex } from './markdown.js';
+import { isValidSlug } from './slug.js';
 
 /** 变更 ID：英文小写 kebab-case（仅小写字母、数字与单个连字符）。 */
-export const CHANGE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export const MAX_CHANGE_ID_LENGTH = 64;
-
 export function isValidChangeId(value: string): boolean {
-  return (
-    value.length > 0 && value.length <= MAX_CHANGE_ID_LENGTH && CHANGE_ID_PATTERN.test(value)
-  );
+  return isValidSlug(value);
 }
 
 /** 提案允许的三档规模（design 4.1）。 */
@@ -59,8 +56,6 @@ export interface ParsedProposal {
 
 const FIELD_LINE_PATTERN =
   /^\s*[-*]\s*(变更 ID|规模|适用流程|跳过阶段|跳过原因|基线提交)\s*[：:]\s*(.*?)\s*$/u;
-const HEADING_PATTERN = /^(#{2,6})\s+(.+?)\s*#*\s*$/u;
-const LEVEL_TWO_HEADING_PATTERN = /^##\s/u;
 const TRAILING_ANNOTATION_PATTERN = /\s*[（(][^（）()]*[）)]\s*$/u;
 
 /**
@@ -68,22 +63,25 @@ const TRAILING_ANNOTATION_PATTERN = /\s*[（(][^（）()]*[）)]\s*$/u;
  * 一行一个，冒号可使用全角或半角。这里只做解析，不判断合法性。
  */
 export function parseProposalText(text: string): ParsedProposal {
-  const lines = text.split(/\r?\n/u);
-  const firstSectionIndex = lines.findIndex((line) => LEVEL_TWO_HEADING_PATTERN.test(line));
+  const scan = scanMarkdown(text);
+  const lines = scan.lines;
+  const firstSectionIndex = scan.headings.find((heading) => heading.level === 2)?.index ?? -1;
   const headerEnd = firstSectionIndex === -1 ? lines.length : firstSectionIndex;
 
   let title: string | null = null;
-  for (const line of lines.slice(0, headerEnd)) {
-    const match = /^#\s+(.+?)\s*#*\s*$/u.exec(line);
-    if (match?.[1] !== undefined) {
-      title = match[1];
-      break;
-    }
+  const titleHeading = scan.headings.find(
+    (heading) => heading.level === 1 && heading.index < headerEnd,
+  );
+  if (titleHeading !== undefined) {
+    title = titleHeading.text;
   }
 
   const fields: Partial<Record<ProposalField, string>> = {};
   const fieldLines: Partial<Record<ProposalField, number>> = {};
   for (let index = 0; index < headerEnd; index += 1) {
+    if (scan.fenced[index] === true) {
+      continue;
+    }
     const line = lines[index] ?? '';
     const match = FIELD_LINE_PATTERN.exec(line);
     const label = match?.[1] as ProposalField | undefined;
@@ -100,24 +98,6 @@ export function parseProposalText(text: string): ParsedProposal {
 /** 去掉字段值末尾的括号注记，例如“无（当前目录尚未初始化 Git）”。 */
 function withoutAnnotation(value: string): string {
   return value.replace(TRAILING_ANNOTATION_PATTERN, '').trim();
-}
-
-interface SectionHeading {
-  readonly index: number;
-  readonly level: number;
-  readonly text: string;
-}
-
-function collectHeadings(lines: readonly string[]): SectionHeading[] {
-  const headings: SectionHeading[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const match = HEADING_PATTERN.exec(lines[index] ?? '');
-    if (match?.[1] === undefined || match[2] === undefined) {
-      continue;
-    }
-    headings.push({ index, level: match[1].length, text: match[2] });
-  }
-  return headings;
 }
 
 /** 判断章节标题是否对应某个必需章节；`非目标` 不算作 `目标`。 */
@@ -311,10 +291,11 @@ export function validateProposalText(
   }
 
   // 必需章节：存在且正文非空。
-  const lines = text.split(/\r?\n/u);
-  const headings = collectHeadings(lines);
+  const scan = scanMarkdown(text);
   for (const keyword of REQUIRED_PROPOSAL_SECTIONS) {
-    const heading = headings.find((candidate) => headingMatches(candidate.text, keyword));
+    const heading = scan.headings.find(
+      (candidate) => candidate.level >= 2 && headingMatches(candidate.text, keyword),
+    );
     if (heading === undefined) {
       add(
         'proposal.missing-section',
@@ -322,11 +303,8 @@ export function validateProposalText(
       );
       continue;
     }
-    const next = headings.find(
-      (candidate) => candidate.index > heading.index && candidate.level <= heading.level,
-    );
-    const end = next === undefined ? lines.length : next.index;
-    const content = lines
+    const end = sectionEndIndex(scan, heading);
+    const content = scan.lines
       .slice(heading.index + 1, end)
       .join('\n')
       .trim();

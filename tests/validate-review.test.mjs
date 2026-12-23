@@ -350,7 +350,7 @@ describe('acu validate：审核报告', () => {
     }
   });
 
-  it('自动检查必须记录已配置命令的实际结果；没配置的检查要如实写“未配置”', () => {
+  it('自动检查必须记录已配置命令的实际结果；未配置项可以省略或注明“未配置”，但不得编造', () => {
     // (a) 只写“已检查通过”，没有记录任何命令。
     const noCommands = createReviewProject({
       review: reviewText({ sections: { 自动检查: '已运行相关检查，全部通过。' } }),
@@ -392,18 +392,17 @@ describe('acu validate：审核报告', () => {
       noResult.cleanup();
     }
 
-    // (c) 配置里没有 checks，报告却没有如实说明“未配置”。
+    // (c) 配置里没有 checks：不强制列出“未配置”，如实说明没有可运行的检查即可。
     const noChecks = createReviewProject({
-      review: reviewText({ sections: { 自动检查: '已运行相关检查，未发现问题。' } }),
+      review: reviewText({
+        sections: { 自动检查: 'acu/config.yaml 未配置检查命令，本轮没有可运行的自动检查。' },
+      }),
       checks: null,
     });
     try {
       const result = noChecks.run(['validate']);
-      assert.equal(result.status, 1);
-      assert.equal(result.stdout, '');
-      assert.ok(result.stderr.includes('[review.missing-check-evidence]'), result.stderr);
-      assert.match(result.stderr, /未配置/);
-      assert.match(result.stderr, /checks\.lint/);
+      assert.equal(result.status, 0, `没有配置检查时不应强制列出未配置项：${result.stderr}`);
+      assert.equal(result.stderr, '');
     } finally {
       noChecks.cleanup();
     }
@@ -426,19 +425,36 @@ describe('acu validate：审核报告', () => {
       declared.cleanup();
     }
 
-    // (e) 只配置了部分检查：已配置的有结果，其余必须写明“未配置”。
+    // 未配置的检查不得写成通过结果：那等于编造没有运行过的证据。
+    const fabricated = createReviewProject({
+      review: reviewText({
+        sections: {
+          自动检查: '- `npm test`：通过（退出码 0）。\n- lint：通过（退出码 0）。',
+        },
+      }),
+      checks: { test: 'npm test' },
+    });
+    try {
+      const result = fabricated.run(['validate']);
+      assert.equal(result.status, 1, '未配置的 lint 被写成通过应校验失败');
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('[review.unconfigured-check-result]'), result.stderr);
+      assert.match(result.stderr, /lint/);
+      assert.match(result.stderr, /checks\.lint/);
+      assert.match(result.stderr, /acu\/changes\/add-login\/review\.md:\d+/);
+    } finally {
+      fabricated.cleanup();
+    }
+
+    // (e) 只配置了部分检查：已配置的有结果即可，其余未配置项可以省略。
     const partial = createReviewProject({
       review: reviewText({ sections: { 自动检查: '- `npm test`：通过（退出码 0）。' } }),
       checks: { test: 'npm test' },
     });
     try {
       const result = partial.run(['validate']);
-      assert.equal(result.status, 1, '省略未配置的检查说明应失败');
-      assert.ok(result.stderr.includes('[review.missing-check-evidence]'), result.stderr);
-      assert.match(result.stderr, /checks\.typecheck/);
-      assert.match(result.stderr, /checks\.lint/);
-      assert.match(result.stderr, /checks\.build/);
-      assert.equal(result.stderr.includes('checks.test'), false, result.stderr);
+      assert.equal(result.status, 0, `未配置的检查可以省略：${result.stderr}`);
+      assert.equal(result.stderr, '');
     } finally {
       partial.cleanup();
     }
@@ -457,6 +473,145 @@ describe('acu validate：审核报告', () => {
       assert.equal(result.stderr, '');
     } finally {
       partialDeclared.cleanup();
+    }
+  });
+
+  it('自动检查证据把缩进续行视为同一条证据：失败写在续行里也阻止“通过”', () => {
+    const review = reviewText({
+      sections: {
+        自动检查: [
+          '- `npm test`',
+          '  结果：失败（退出码 1）。',
+          '- `npm run typecheck`：通过（退出码 0）。',
+          '- `npm run lint`：通过（退出码 0）。',
+          '- `npm run build`：通过（退出码 0）。',
+        ].join('\n'),
+      },
+    });
+    const project = createReviewProject({ review });
+    try {
+      const result = project.run(['validate']);
+      assert.equal(result.status, 1, '续行中的失败结果应令通过报告校验失败');
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('[review.passed-with-failed-check]'), result.stderr);
+      const line = review.split('\n').indexOf('  结果：失败（退出码 1）。') + 1;
+      assert.ok(
+        result.stderr.includes(`review.md:${line}`),
+        `错误应指向续行 ${line}：${result.stderr}`,
+      );
+    } finally {
+      project.cleanup();
+    }
+
+    // 续行里的通过结果同样是有效证据。
+    const passed = createReviewProject({
+      review: reviewText({
+        sections: {
+          自动检查: [
+            '- `npm test`',
+            '  通过（退出码 0）。',
+            '- `npm run typecheck`：通过（退出码 0）。',
+            '- `npm run lint`：通过（退出码 0）。',
+            '- `npm run build`：通过（退出码 0）。',
+          ].join('\n'),
+        },
+      }),
+    });
+    try {
+      const result = passed.run(['validate']);
+      assert.equal(result.status, 0, `续行证据应被接受：${result.stderr}`);
+      assert.equal(result.stderr, '');
+    } finally {
+      passed.cleanup();
+    }
+
+    // 列表项下再缩进一层的结果列表同样属于这一条证据。
+    const nested = createReviewProject({
+      review: reviewText({
+        sections: {
+          自动检查: [
+            '- `npm test`',
+            '  - 结果：失败（退出码 1）。',
+            '- `npm run typecheck`：通过（退出码 0）。',
+            '- `npm run lint`：通过（退出码 0）。',
+            '- `npm run build`：通过（退出码 0）。',
+          ].join('\n'),
+        },
+      }),
+    });
+    try {
+      const result = nested.run(['validate']);
+      assert.equal(result.status, 1, '嵌套列表里的失败结果也应令通过报告校验失败');
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('[review.passed-with-failed-check]'), result.stderr);
+    } finally {
+      nested.cleanup();
+    }
+  });
+
+  it('围栏代码块中的命令与结果同样算自动检查证据，既可证明通过也能揭示失败', () => {
+    const fence = (lines) => ['```text', ...lines, '```'].join('\n');
+    const passEvidence = [
+      fence(['$ npm test', 'PASS']),
+      fence(['$ npm run typecheck', 'PASS']),
+      fence(['$ npm run lint', 'PASS']),
+      fence(['$ npm run build', 'PASS']),
+    ].join('\n\n');
+    const passed = createReviewProject({
+      review: reviewText({ sections: { 自动检查: passEvidence } }),
+    });
+    try {
+      const result = passed.run(['validate']);
+      assert.equal(result.status, 0, `围栏中的通过证据应被接受：${result.stderr}`);
+      assert.equal(result.stderr, '');
+    } finally {
+      passed.cleanup();
+    }
+
+    const failing = createReviewProject({
+      review: reviewText({
+        sections: {
+          自动检查: [
+            fence(['$ npm test', 'FAIL']),
+            '- `npm run typecheck`：通过（退出码 0）。',
+            '- `npm run lint`：通过（退出码 0）。',
+            '- `npm run build`：通过（退出码 0）。',
+          ].join('\n'),
+        },
+      }),
+    });
+    try {
+      const result = failing.run(['validate']);
+      assert.equal(result.status, 1, '围栏中的失败结果应令通过报告校验失败');
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('[review.passed-with-failed-check]'), result.stderr);
+    } finally {
+      failing.cleanup();
+    }
+  });
+
+  it('“## 阻塞项”写成单个列表项“- 无”时视为零阻塞项，结论“阻塞”仍须列出具体阻塞项', () => {
+    for (const none of ['- 无', '* **无**。', '1. 无']) {
+      const project = createReviewProject({ review: reviewText({ sections: { 阻塞项: none } }) });
+      try {
+        const result = project.run(['validate']);
+        assert.equal(result.status, 0, `阻塞项「${none}」应被视为零阻塞：${result.stderr}`);
+        assert.equal(result.stderr, '');
+      } finally {
+        project.cleanup();
+      }
+    }
+
+    const blocked = createReviewProject({
+      review: reviewText({ verdict: '阻塞', sections: { 阻塞项: '- 无' } }),
+    });
+    try {
+      const result = blocked.run(['validate']);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.ok(result.stderr.includes('[review.blocked-without-blockers]'), result.stderr);
+    } finally {
+      blocked.cleanup();
     }
   });
 
@@ -663,6 +818,14 @@ describe('审核报告核心解析：供后续归档与提交闸门复用', () =
     assert.equal(passed.blockersDeclaredNone, true);
     assert.equal(passed.suggestionsDeclaredNone, true);
     assert.equal(passed.sections.阻塞项, '无');
+
+    const listedNone = parseReviewText(
+      reviewText({ sections: { 阻塞项: '- 无', 建议项: '* **无**。' } }),
+    );
+    assert.deepEqual(listedNone.blockers, []);
+    assert.deepEqual(listedNone.suggestions, []);
+    assert.equal(listedNone.blockersDeclaredNone, true);
+    assert.equal(listedNone.suggestionsDeclaredNone, true);
 
     const checks = Object.entries(DEFAULT_CHECKS).map(([key, command]) => ({ key, command }));
     assert.deepEqual(validateReviewText(reviewText(), { file: 'review.md', checks }), []);

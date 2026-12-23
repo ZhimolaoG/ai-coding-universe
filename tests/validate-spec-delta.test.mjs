@@ -277,6 +277,56 @@ describe('acu validate：规范增量与需求块', () => {
     }
   });
 
+  it('规范用语只看验收场景之前的陈述正文：场景里的“可以”不能替正文补上规范用语', () => {
+    const scenarioOnly = requirementBlock({
+      prose: '登录页接受邮箱与密码。',
+      scenarios: ['假如用户输入正确的邮箱与密码，那么用户可以进入工作台。'],
+    });
+    const project = createSpecProject({
+      delta: deltaText([['新增需求', [scenarioOnly]]]),
+    });
+    try {
+      expectFailure(project, {
+        code: 'spec.missing-normative-word',
+        patterns: [/REQ-AUTH-001/, /必须/, /应该/, /可以/],
+      });
+    } finally {
+      project.cleanup();
+    }
+
+    const wordAfterScenario = `${requirementBlock({
+      prose: '登录页接受邮箱与密码。',
+    })}\n补充说明：这里必须被拒绝，因为它写在验收场景之后。\n`;
+    const after = createSpecProject({
+      delta: deltaText([['新增需求', [wordAfterScenario]]]),
+    });
+    try {
+      expectFailure(after, { code: 'spec.missing-normative-word', patterns: [/REQ-AUTH-001/] });
+    } finally {
+      after.cleanup();
+    }
+
+    const proseWithWord = createSpecProject({
+      delta: deltaText([
+        [
+          '新增需求',
+          [
+            requirementBlock({
+              prose: '登录页应该接受邮箱与密码。',
+              scenarios: ['假如用户输入正确的邮箱与密码，那么进入工作台。'],
+            }),
+          ],
+        ],
+      ]),
+    });
+    try {
+      const result = proseWithWord.run(['validate']);
+      assert.equal(result.status, 0, `验收场景之前的规范用语应被接受：${result.stderr}`);
+    } finally {
+      proseWithWord.cleanup();
+    }
+  });
+
   it('修改需求必须给出完整替换全文：只写标题会被判为缺少规范用语与验收场景', () => {
     const main = mainSpec([
       requirementBlock({
@@ -826,6 +876,33 @@ describe('acu validate：规范增量与需求块', () => {
     }
   });
 
+  it('主规格拒绝需求块之外的散文、标题与列表，避免校验通过后合并时静默丢弃内容', () => {
+    const block = requirementBlock({ id: 'REQ-AUTH-001' });
+    const cases = [
+      ['一级标题与需求块之间的散文', `# 登录\n\n这里是需求块之外的说明文字。\n\n${block}\n`, '这里是需求块之外的说明文字。'],
+      ['需求块之外的列表', `# 登录\n\n- 一条游离在需求块之外的说明。\n\n${block}\n`, '- 一条游离在需求块之外的说明。'],
+      ['需求块之外的其它标题', `# 登录\n\n#### 杂项说明\n\n${block}\n`, '#### 杂项说明'],
+      ['只有一级标题与散文', '# 登录\n\n说明文字\n', '说明文字'],
+    ];
+    for (const [label, text, marker] of cases) {
+      const project = createMainProject({ auth: text });
+      try {
+        const result = expectFailure(project, {
+          code: 'spec.main-content-outside-requirement',
+          patterns: [/需求块之外/, /一级标题/, /acu\/specs\/auth\/spec\.md:\d+/],
+        });
+        const stray = text.split('\n').findIndex((line) => line.includes(marker));
+        assert.ok(stray >= 0, `${label}：夹具应包含「${marker}」`);
+        assert.ok(
+          result.stderr.includes(`acu/specs/auth/spec.md:${stray + 1}`),
+          `${label}：错误应指向第一处需求块之外的内容：${result.stderr}`,
+        );
+      } finally {
+        project.cleanup();
+      }
+    }
+  });
+
   it('跨活跃变更重复编号被拒；--change 只报告选中变更的问题，但选中变更与他人的编号冲突仍算错误', () => {
     const project = createTempProject();
     try {
@@ -892,6 +969,78 @@ describe('acu validate：规范增量与需求块', () => {
       assert.equal(onlyBad.stderr.includes('good-change'), false);
     } finally {
       project.cleanup();
+    }
+  });
+
+  it('已归档历史中用过的需求编号不得再次新增；修改仍在主规格中的原编号不受影响', () => {
+    const reused = createSpecProject({
+      delta: deltaText([
+        ['新增需求', [requirementBlock({ id: 'REQ-AUTH-002', title: '重新使用旧编号' })]],
+      ]),
+    });
+    try {
+      reused.write(
+        'acu/archive/remove-old/specs/auth/spec.md',
+        deltaText([['删除需求', ['### REQ-AUTH-002 旧需求']]]),
+      );
+      const result = expectFailure(reused, {
+        code: 'spec.reused-requirement-id',
+        patterns: [/REQ-AUTH-002/, /归档/, /复用/],
+      });
+      const line = deltaText([
+        ['新增需求', [requirementBlock({ id: 'REQ-AUTH-002', title: '重新使用旧编号' })]],
+      ])
+        .split('\n')
+        .indexOf('### REQ-AUTH-002 重新使用旧编号') + 1;
+      assert.ok(
+        result.stderr.includes(`acu/changes/add-login/specs/auth/spec.md:${line}`),
+        `应指向新增需求所在行 ${line}：${result.stderr}`,
+      );
+    } finally {
+      reused.cleanup();
+    }
+
+    const reusedAfterAdd = createSpecProject({
+      delta: deltaText([['新增需求', [requirementBlock({ id: 'REQ-AUTH-003' })]]]),
+    });
+    try {
+      reusedAfterAdd.write(
+        'acu/archive/add-old/specs/auth/spec.md',
+        deltaText([['新增需求', [requirementBlock({ id: 'REQ-AUTH-003' })]]]),
+      );
+      expectFailure(reusedAfterAdd, {
+        code: 'spec.reused-requirement-id',
+        patterns: [/REQ-AUTH-003/, /归档/],
+      });
+    } finally {
+      reusedAfterAdd.cleanup();
+    }
+
+    const stillInMain = mainSpec([requirementBlock({ id: 'REQ-AUTH-001' })]);
+    const modified = createSpecProject({
+      main: { auth: stillInMain },
+      delta: deltaText([
+        [
+          '修改需求',
+          [
+            requirementBlock({
+              id: 'REQ-AUTH-001',
+              prose: '登录页必须接受邮箱与密码，并应该提示输入错误。',
+            }),
+          ],
+        ],
+      ]),
+    });
+    try {
+      modified.write(
+        'acu/archive/add-old/specs/auth/spec.md',
+        deltaText([['新增需求', [requirementBlock({ id: 'REQ-AUTH-001' })]]]),
+      );
+      const result = modified.run(['validate']);
+      assert.equal(result.status, 0, `修改仍存在于主规格的编号不应被当作复用：${result.stderr}`);
+      assert.equal(result.stderr, '');
+    } finally {
+      modified.cleanup();
     }
   });
 });

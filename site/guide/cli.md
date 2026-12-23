@@ -123,7 +123,7 @@ acu status [--change <change-id>] [--json]
 }
 ```
 
-未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告或结论为阻塞 → `/acu-review`；审核通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。
+未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。
 
 ## `acu archive`
 

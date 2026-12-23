@@ -2,43 +2,30 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   renameSync,
   rmSync,
   rmdirSync,
   statSync,
-  writeFileSync, type Dirent,
+  writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
-import { makeIssue, type ValidationIssue } from '../core/issues.js';
-import {
-  planSpecMerge,
-  type DeltaDocument,
-  type MainSpecDocument,
-  type PlannedSpecWrite,
-} from '../core/main-spec.js';
+import type { ValidationIssue } from '../core/issues.js';
+import { planSpecMerge, type PlannedSpecWrite } from '../core/main-spec.js';
 import { scanMarkdown } from '../core/markdown.js';
 import { isValidChangeId, parseProposalText } from '../core/proposal.js';
 import { inspectReviewText } from '../core/review.js';
-import { isValidCapabilityName, mainSpecRelativePath } from '../core/spec-delta.js';
+import { inspectDeltaSpecTree, inspectMainSpecTree } from '../core/spec-files.js';
 import { parseTasks } from '../core/tasks.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
+import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { reasonOf, usageError } from '../usage.js';
+import { formatIssues, type ParseResult } from './options.js';
 
 interface ArchiveOptions {
   readonly json: boolean;
   readonly changeId: string;
-}
-
-type ParseResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string };
-
-interface DocumentsResult {
-  readonly documents: readonly MainSpecDocument[];
-  readonly issues: readonly ValidationIssue[];
 }
 
 const ARCHIVE_USAGE = '用法：acu archive <change-id> [--json]';
@@ -69,26 +56,12 @@ function parseArchiveArgs(argv: readonly string[]): ParseResult<ArchiveOptions> 
   return { ok: true, value: { json, changeId } };
 }
 
-function formatIssue(issue: ValidationIssue): string {
-  const location = issue.line === undefined ? issue.file : `${issue.file}:${issue.line}`;
-  const scope = issue.changeId === undefined ? '' : `[变更 ${issue.changeId}] `;
-  return `  ${scope}${location} [${issue.code}] ${issue.message}`;
-}
-
-function formatIssues(issues: readonly ValidationIssue[]): string {
-  return issues.map((issue) => `${formatIssue(issue)}\n`).join('');
-}
-
 function isRealDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory();
   } catch {
     return false;
   }
-}
-
-function sortedEntries(entries: readonly Dirent[]): Dirent[] {
-  return [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /** 读取普通文本文件；不存在、不是普通文件或读取失败时返回 null。 */
@@ -107,272 +80,6 @@ function readRegularText(path: string): string | null {
 function readChecks(cwd: string): readonly ConfiguredCheck[] {
   const text = readRegularText(join(cwd, 'acu', 'config.yaml'));
   return text === null ? [] : readConfiguredChecks(text);
-}
-
-/**
- * 读取 acu/specs/<capability>/spec.md。目录结构不合法时返回问题，绝不继续合并。
- * 文本语法、编号唯一性与目标存在性由 core 的 planSpecMerge 统一校验。
- */
-function readMainSpecDocuments(cwd: string): DocumentsResult {
-  const specsDirectory = join(cwd, 'acu', 'specs');
-  if (!existsSync(specsDirectory)) {
-    return { documents: [], issues: [] };
-  }
-  if (!isRealDirectory(specsDirectory)) {
-    return {
-      documents: [],
-      issues: [
-        makeIssue({
-          code: 'spec.unreadable',
-          file: 'acu/specs',
-          message: '无法读取 acu/specs：它必须是存放主规格的目录。',
-        }),
-      ],
-    };
-  }
-  const issues: ValidationIssue[] = [];
-  const documents: MainSpecDocument[] = [];
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(specsDirectory, { withFileTypes: true });
-  } catch {
-    return {
-      documents: [],
-      issues: [
-        makeIssue({
-          code: 'spec.unreadable',
-          file: 'acu/specs',
-          message: '无法读取 acu/specs：它必须是可读的目录。',
-        }),
-      ],
-    };
-  }
-  for (const entry of sortedEntries(entries)) {
-    if (entry.name.startsWith('.')) {
-      continue;
-    }
-    const capabilityPath = `acu/specs/${entry.name}`;
-    if (!entry.isDirectory()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-main-path',
-          file: capabilityPath,
-          message: `acu/specs/ 下只能包含 <capability>/spec.md 形式的主规格；发现文件「${capabilityPath}」。`,
-        }),
-      );
-      continue;
-    }
-    if (!isValidCapabilityName(entry.name)) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-capability',
-          file: capabilityPath,
-          message: `能力目录名「${entry.name}」不合法：能力名必须是小写 kebab-case（仅小写字母、数字与连字符），最长 64 个字符。`,
-        }),
-      );
-      continue;
-    }
-    let inner: Dirent[];
-    try {
-      inner = readdirSync(join(specsDirectory, entry.name), { withFileTypes: true });
-    } catch {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file: mainSpecRelativePath(entry.name),
-          message: `无法读取主规格目录 ${capabilityPath}/：它必须是可读的目录。`,
-        }),
-      );
-      continue;
-    }
-    let specEntry: Dirent | undefined;
-    for (const child of sortedEntries(inner)) {
-      if (child.name.startsWith('.')) {
-        continue;
-      }
-      if (child.name === 'spec.md') {
-        specEntry = child;
-        continue;
-      }
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-main-path',
-          file: `${capabilityPath}/${child.name}`,
-          message: `主规格目录中只能有 spec.md；发现「${capabilityPath}/${child.name}」。`,
-        }),
-      );
-    }
-    const file = mainSpecRelativePath(entry.name);
-    if (specEntry === undefined) {
-      issues.push(
-        makeIssue({
-          code: 'spec.missing-main-file',
-          file,
-          message: `能力目录 ${capabilityPath}/ 缺少 spec.md；主规格必须位于 ${file}。`,
-        }),
-      );
-      continue;
-    }
-    if (!specEntry.isFile()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          message: `无法读取主规格 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-    const text = readRegularText(join(specsDirectory, entry.name, 'spec.md'));
-    if (text === null) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          message: `无法读取主规格 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-    documents.push({ capability: entry.name, file, text });
-  }
-  return { documents, issues };
-}
-
-/** 读取 acu/changes/<id>/specs/<capability>/spec.md；没有 specs 目录视为无规范增量。 */
-function readDeltaDocuments(cwd: string, changeId: string): DocumentsResult {
-  const specsDirectory = join(cwd, 'acu', 'changes', changeId, 'specs');
-  if (!existsSync(specsDirectory)) {
-    return { documents: [], issues: [] };
-  }
-  const issues: ValidationIssue[] = [];
-  const documents: DeltaDocument[] = [];
-  if (!isRealDirectory(specsDirectory)) {
-    return {
-      documents: [],
-      issues: [
-        makeIssue({
-          code: 'spec.invalid-delta-path',
-          file: `acu/changes/${changeId}/specs`,
-          changeId,
-          message: '规范增量必须位于 acu/changes/<change-id>/specs/<capability>/spec.md；acu/changes/<change-id>/specs 必须是目录。',
-        }),
-      ],
-    };
-  }
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(specsDirectory, { withFileTypes: true });
-  } catch {
-    return {
-      documents: [],
-      issues: [
-        makeIssue({
-          code: 'spec.unreadable',
-          file: `acu/changes/${changeId}/specs`,
-          changeId,
-          message: `无法读取 acu/changes/${changeId}/specs：它必须是可读的目录。`,
-        }),
-      ],
-    };
-  }
-  for (const entry of sortedEntries(entries)) {
-    if (entry.name.startsWith('.')) {
-      continue;
-    }
-    const capabilityPath = `acu/changes/${changeId}/specs/${entry.name}`;
-    if (!entry.isDirectory()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-delta-path',
-          file: capabilityPath,
-          changeId,
-          message: `规范增量必须位于 acu/changes/<change-id>/specs/<capability>/spec.md；发现不合法路径「${capabilityPath}」。`,
-        }),
-      );
-      continue;
-    }
-    if (!isValidCapabilityName(entry.name)) {
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-capability',
-          file: capabilityPath,
-          changeId,
-          message: `能力目录名「${entry.name}」不合法：能力名必须是小写 kebab-case（仅小写字母、数字与连字符），最长 64 个字符。`,
-        }),
-      );
-      continue;
-    }
-    let inner: Dirent[];
-    try {
-      inner = readdirSync(join(specsDirectory, entry.name), { withFileTypes: true });
-    } catch {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file: `${capabilityPath}/spec.md`,
-          changeId,
-          message: `无法读取能力目录 ${capabilityPath}/：它必须是可读的目录。`,
-        }),
-      );
-      continue;
-    }
-    let specEntry: Dirent | undefined;
-    for (const child of sortedEntries(inner)) {
-      if (child.name.startsWith('.')) {
-        continue;
-      }
-      if (child.name === 'spec.md') {
-        specEntry = child;
-        continue;
-      }
-      issues.push(
-        makeIssue({
-          code: 'spec.invalid-delta-path',
-          file: `${capabilityPath}/${child.name}`,
-          changeId,
-          message: `规范增量只能是 acu/changes/<change-id>/specs/<capability>/spec.md；发现不合法路径「${capabilityPath}/${child.name}」。`,
-        }),
-      );
-    }
-    const file = `${capabilityPath}/spec.md`;
-    if (specEntry === undefined) {
-      issues.push(
-        makeIssue({
-          code: 'spec.missing-delta-file',
-          file,
-          changeId,
-          message: `能力目录 ${capabilityPath}/ 缺少 spec.md；规范增量必须位于 ${file}。`,
-        }),
-      );
-      continue;
-    }
-    if (!specEntry.isFile()) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          changeId,
-          message: `无法读取规范增量 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-    const text = readRegularText(join(specsDirectory, entry.name, 'spec.md'));
-    if (text === null) {
-      issues.push(
-        makeIssue({
-          code: 'spec.unreadable',
-          file,
-          changeId,
-          message: `无法读取规范增量 ${file}：它必须是可读的普通文件。`,
-        }),
-      );
-      continue;
-    }
-    documents.push({ capability: entry.name, file, text });
-  }
-  return { documents, issues };
 }
 
 const UNCHECKED_TASK_PATTERN = /^\s*[-*+]\s+\[\s\]/u;
@@ -635,19 +342,23 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
   }
 
   // ── 主规格与规范增量：读取后在内存中完成全部合并校验 ────────────────
-  const mainDocs = readMainSpecDocuments(cwd);
-  const deltaDocs = readDeltaDocuments(cwd, changeId);
-  if (mainDocs.issues.length > 0 || deltaDocs.issues.length > 0) {
+  const mainTree = inspectMainSpecTree(snapshotSpecDirectory(join(cwd, 'acu', 'specs')));
+  const deltaTree = inspectDeltaSpecTree(
+    changeId,
+    snapshotSpecDirectory(join(cwd, 'acu', 'changes', changeId, 'specs')),
+  );
+  if (mainTree.issues.length > 0 || deltaTree.issues.length > 0) {
     return reject(
       'archive.invalid-spec-paths',
       '主规格或规范增量的目录结构不合法，不能安全合并；未修改任何文件：',
-      [...mainDocs.issues, ...deltaDocs.issues],
+      [...mainTree.issues, ...deltaTree.issues],
     );
   }
   const plan = planSpecMerge({
     changeId,
-    mainSpecs: mainDocs.documents,
-    deltas: deltaDocs.documents,
+    mainSpecs: mainTree.documents,
+    deltas: deltaTree.documents,
+    archivedIds: readArchivedRequirementIds(cwd),
   });
   if (plan.issues.length > 0) {
     return reject(

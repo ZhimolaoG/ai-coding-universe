@@ -1,3 +1,5 @@
+import type { ReviewVerdict } from './review.js';
+
 /** `acu status` 能给出的下一阶段建议技能。 */
 export type StatusSkill =
   | '/acu-init'
@@ -17,8 +19,6 @@ export interface StatusTaskProgress {
   readonly total: number;
 }
 
-export type StatusReviewVerdict = '通过' | '阻塞';
-
 /** 推断一个活跃变更所处阶段所需的全部事实；这些事实由命令层从磁盘读取。 */
 export interface StatusInferenceInput {
   readonly configured: boolean;
@@ -27,7 +27,9 @@ export interface StatusInferenceInput {
   readonly hasSpecDelta: boolean;
   readonly tasks: StatusTaskProgress | null;
   readonly reviewExists: boolean;
-  readonly reviewVerdict: StatusReviewVerdict | null;
+  readonly reviewVerdict: ReviewVerdict | null;
+  /** review.md 的结构与语义校验是否全部通过；结构无效的“通过”不算通过。 */
+  readonly reviewValid: boolean;
 }
 
 export interface StatusInference {
@@ -108,7 +110,7 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
     };
   }
 
-  if (input.reviewVerdict === '通过') {
+  if (input.reviewVerdict === '通过' && input.reviewValid) {
     return {
       stage: '提交',
       next: '/acu-commit',
@@ -127,7 +129,9 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
     stage: '审核',
     next: '/acu-review',
     reason: input.reviewExists
-      ? 'review.md 中没有可用的审核结论；请运行 /acu-review 生成有效报告。'
+      ? input.reviewVerdict === '通过'
+        ? 'review.md 的结论为「通过」，但审核报告结构或证据不合法；请运行 /acu-review 重新生成有效报告。'
+        : 'review.md 中没有可用的审核结论；请运行 /acu-review 生成有效报告。'
       : '实现已完成，但还没有审核报告；请运行 /acu-review 审核并写入 review.md。',
   };
 }

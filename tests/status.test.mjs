@@ -636,6 +636,71 @@ describe('acu status', () => {
     }
   });
 
+  it('审核报告写了“通过”但结构或语义无效时仍建议 /acu-review，而不是 /acu-commit', () => {
+    const cases = [
+      ['缺少必需章节', REVIEW_PASS.replace('## 质量轴', '## 质量')],
+      [
+        '通过但列有阻塞项',
+        REVIEW_PASS.replace('## 阻塞项\n\n无', '## 阻塞项\n\n- 登录失败时没有提示。'),
+      ],
+      ['缺少验收依据', REVIEW_PASS.replace('已逐条核对验收场景。', '整体看起来没有问题。')],
+      ['结论没有问题但缺少结论行', REVIEW_PASS.replace('- 结论：通过\n\n', '')],
+    ];
+    for (const [label, content] of cases) {
+      const project = createTempProject();
+      try {
+        project.write('acu/config.yaml', CONFIG);
+        writeChange(project, {
+          id: 'add-login',
+          delta: true,
+          tasks: [true, true, true],
+        });
+        project.write('acu/changes/add-login/review.md', reviewText(content, 'add-login'));
+
+        const change = statusOf(project, 'add-login');
+        assert.equal(change.stage, '审核', `${label}：stage 应为审核`);
+        assert.equal(change.next, '/acu-review', `${label}：应建议重新审核`);
+        assert.match(change.reason, /审核/);
+
+        const text = project.run(['status']);
+        assert.equal(text.status, 0);
+        assert.match(text.stdout, /下一步：\/acu-review/);
+        assert.ok(!/下一步：\/acu-commit/.test(text.stdout), `${label}：不得建议提交`);
+      } finally {
+        project.cleanup();
+      }
+    }
+  });
+
+  it('配置了自动检查但审核报告缺少已配置命令的证据时，status 同样不给 /acu-commit', () => {
+    const project = createTempProject();
+    try {
+      project.write('acu/config.yaml', `${CONFIG}checks:\n  test: npm test\n`);
+      writeChange(project, {
+        id: 'add-login',
+        delta: true,
+        tasks: [true, true, true],
+      });
+      project.write(
+        'acu/changes/add-login/review.md',
+        reviewText(
+          REVIEW_PASS.replace('未配置任何检查。', '已运行相关检查，全部通过。'),
+          'add-login',
+        ),
+      );
+      assert.equal(project.run(['validate']).status, 1, 'validate 应拒绝缺少已配置检查证据的报告');
+
+      const change = statusOf(project, 'add-login');
+      assert.equal(change.stage, '审核');
+      assert.equal(change.next, '/acu-review');
+      const text = project.run(['status']);
+      assert.equal(text.status, 0);
+      assert.ok(!/下一步：\/acu-commit/.test(text.stdout), '缺证据的报告不得被导向提交');
+    } finally {
+      project.cleanup();
+    }
+  });
+
   it('小改动流程：提案后建议 /acu-implement，并在理由中提示实现完成后由用户运行 /acu-review', () => {
     const project = createTempProject();
     try {

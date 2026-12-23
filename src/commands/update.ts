@@ -13,54 +13,30 @@ import { listPackagedSkills } from '../core/skills.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { failure, reasonOf, usageError } from '../usage.js';
-import { resolveAgentValues } from './init.js';
+import {
+  formatTarget,
+  parseAgentArgs,
+  resolveAgentValues,
+  type ParseResult,
+} from './options.js';
 
 interface UpdateOptions {
   readonly agents: readonly string[];
   readonly global: boolean;
 }
 
-type ParseResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string };
-
 function parseUpdateArgs(argv: readonly string[]): ParseResult<UpdateOptions> {
-  const agents: string[] = [];
-  let global = false;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === undefined) {
-      continue;
-    }
-    if (argument === '--agent') {
-      const value = argv[index + 1];
-      if (value === undefined || value.startsWith('-')) {
-        return {
-          ok: false,
-          message: `选项 --agent 缺少平台标识。可用平台：${PLATFORM_IDS.join('、')}。`,
-        };
-      }
-      agents.push(value);
-      index += 1;
-    } else if (argument.startsWith('--agent=')) {
-      const value = argument.slice('--agent='.length);
-      if (value.length === 0) {
-        return {
-          ok: false,
-          message: `选项 --agent 缺少平台标识。可用平台：${PLATFORM_IDS.join('、')}。`,
-        };
-      }
-      agents.push(value);
-    } else if (argument === '--global') {
-      global = true;
-    } else if (argument.startsWith('-')) {
-      return { ok: false, message: `未知选项：${argument}。` };
-    } else {
-      return { ok: false, message: `update 不接受位置参数：${argument}。` };
-    }
+  const parsed = parseAgentArgs('update', argv);
+  if (!parsed.ok) {
+    return parsed;
   }
-  return { ok: true, value: { agents, global } };
+  return {
+    ok: true,
+    value: {
+      agents: parsed.value.values.get('agent') ?? [],
+      global: parsed.value.flags.includes('global'),
+    },
+  };
 }
 
 interface PendingUpdate {
@@ -68,11 +44,6 @@ interface PendingUpdate {
   readonly skillName: string;
   readonly sourceDir: string;
   readonly destination: string;
-}
-
-function formatTarget(target: InstallTarget): string {
-  const platforms = target.platforms.map((platform) => platform.id).join('、');
-  return `  - ${target.display}（${platforms}）`;
 }
 
 export function runUpdate(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {

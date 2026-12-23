@@ -3,22 +3,16 @@
  * ISC License — Copyright 2018-2025 Eemeli Aro <eemeli@gmail.com>。
  */
 import { LineCounter, parseDocument, type Document } from 'yaml';
+import { CHECK_KEYS, type CheckKey, type ConfiguredCheck } from './checks.js';
 import type { ValidationIssue } from './issues.js';
+
+export { CHECK_KEYS, type CheckKey, type ConfiguredCheck };
 
 /**
  * 配置校验问题与提案校验问题使用同一形状：稳定错误码、文件相对路径、
  * 可得时的行号与中文说明。保留原名 ConfigIssue 以兼容既有调用方。
  */
 export type ConfigIssue = ValidationIssue;
-
-export const CHECK_KEYS = ['test', 'typecheck', 'lint', 'build'] as const;
-export type CheckKey = (typeof CHECK_KEYS)[number];
-
-/** acu/config.yaml 中一条已配置的检查命令。 */
-export interface ConfiguredCheck {
-  readonly key: CheckKey;
-  readonly command: string;
-}
 
 /**
  * 读取配置文本中合法的检查命令（test/typecheck/lint/build）。

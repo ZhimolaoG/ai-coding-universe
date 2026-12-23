@@ -251,7 +251,18 @@ export function inspectRequirement(
 
   const block = makeBlock(scan, heading, id, parts.title, endIndex);
 
-  if (rules.requireNormativeWord !== false && !hasNormativeWord(block.body)) {
+  // 规范用语只约束“陈述正文”：`#### 验收场景` 及其后的场景/补充说明不算正文。
+  const firstAcceptanceHeading = scan.headings.find(
+    (candidate) =>
+      candidate.index > heading.index &&
+      candidate.index < endIndex &&
+      candidate.level === 4 &&
+      candidate.text === ACCEPTANCE_HEADING,
+  );
+  const declarativeBody = scan.lines
+    .slice(heading.index + 1, firstAcceptanceHeading?.index ?? endIndex)
+    .join('\n');
+  if (rules.requireNormativeWord !== false && !hasNormativeWord(declarativeBody)) {
     issues.push(
       issue(
         'spec.missing-normative-word',
