@@ -9,3 +9,14 @@ export interface ValidationIssue {
   readonly message: string;
   readonly changeId?: string;
 }
+
+/** 构造一条校验问题；省略的可选字段不会被写成 `undefined` 属性。 */
+export function makeIssue(input: ValidationIssue): ValidationIssue {
+  return {
+    code: input.code,
+    file: input.file,
+    message: input.message,
+    ...(input.line === undefined ? {} : { line: input.line }),
+    ...(input.changeId === undefined ? {} : { changeId: input.changeId }),
+  };
+}

@@ -189,4 +189,106 @@ describe('包内 acu-* 技能契约', () => {
       assert.ok(guidance.includes(phrase), `提问指南应说明“${phrase}”`);
     }
   });
+
+  it('acu-spec 覆盖必读上下文、未决问题、按能力的规范增量、独立设计与阶段闸门', () => {
+    const source = readFileSync(join(SKILLS_DIRECTORY, 'acu-spec', 'SKILL.md'), 'utf8');
+    const requiredPhrases = [
+      '/acu-spec',
+      'acu/config.yaml',
+      'acu/constitution.md',
+      'proposal.md',
+      'GLOSSARY.md',
+      'docs/adr/',
+      'acu/specs/',
+      'acu/changes/',
+      '多个活跃变更',
+      '规范增量',
+      'design.md',
+      'REQ-<AREA>-<NNN>',
+      '必须',
+      '应该',
+      '可以',
+      '#### 验收场景',
+      '假如',
+      '当',
+      '那么',
+      '新增需求',
+      '修改需求',
+      '删除需求',
+      '外部可观察行为',
+      '不写实现方式',
+      '按能力',
+      '未决问题',
+      '等待用户回答',
+      '不得猜测',
+      '模块边界',
+      '接口',
+      '数据流',
+      '测试接缝',
+      '备选方案',
+      '风险',
+      'acu validate',
+      'npx --yes ai-coding-universe validate',
+      '未运行 acu validate',
+      '阶段闸门摘要',
+      '等待用户确认',
+      '不要自动调用',
+      '/acu-tasks',
+      '/acu-prototype',
+      '/acu-discuss',
+      'references/spec-delta-template.md',
+      'references/design-template.md',
+    ];
+    for (const phrase of requiredPhrases) {
+      assert.ok(source.includes(phrase), `acu-spec 技能应明确包含“${phrase}”`);
+    }
+
+    for (const reference of ['references/spec-delta-template.md', 'references/design-template.md']) {
+      const referencePath = join(SKILLS_DIRECTORY, 'acu-spec', reference);
+      assert.ok(existsSync(referencePath), `acu-spec 应包含 ${reference}`);
+      assert.ok(readFileSync(referencePath, 'utf8').trim().length > 0, `${reference} 不能为空`);
+    }
+
+    const deltaTemplate = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-spec', 'references', 'spec-delta-template.md'),
+      'utf8',
+    );
+    for (const phrase of [
+      '# <能力中文名> 规范增量',
+      '## 新增需求',
+      '## 修改需求',
+      '## 删除需求',
+      '### REQ-<AREA>-001',
+      '#### 验收场景',
+      'REQ-<AREA>-<NNN>',
+      '假如',
+      '那么',
+      '必须',
+      '完整',
+      '同一编号',
+      'kebab-case',
+      'acu/specs/<capability>/spec.md',
+      'acu validate',
+    ]) {
+      assert.ok(deltaTemplate.includes(phrase), `规范增量模板应包含“${phrase}”`);
+    }
+
+    const designTemplate = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-spec', 'references', 'design-template.md'),
+      'utf8',
+    );
+    for (const phrase of [
+      '# 设计：',
+      'design.md',
+      '规范增量',
+      '## 模块边界',
+      '## 接口',
+      '## 数据流',
+      '## 测试接缝',
+      '## 备选方案',
+      '## 风险',
+    ]) {
+      assert.ok(designTemplate.includes(phrase), `设计模板应包含“${phrase}”`);
+    }
+  });
 });
