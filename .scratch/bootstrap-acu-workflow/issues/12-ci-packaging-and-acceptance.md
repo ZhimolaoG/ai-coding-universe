@@ -4,12 +4,13 @@
 
 **Blocked by:** 11 — 中文文档站与完整示例
 
-**Status:** ready-for-agent
+**Status:** resolved
+**Resolved in:** integration/acu-bootstrap @ a2ca2df（含 code review 修复）
 
-- [ ] GitHub Actions CI 在 push 与 pull request 时运行，覆盖 Ubuntu 与 Windows、Node.js 20 及以上，包含技能格式校验、类型检查、全部测试、CLI 构建与文档站构建；任一失败阻断发布。
-- [ ] npm 包 `ai-coding-universe` 的打包产物包含十个 `acu-*` 技能的 `SKILL.md` 与所需参考文件、CLI 构建产物、README 与 LICENSE，不包含测试临时文件或仓库自身的 `.scratch` 变更产物。
-- [ ] 打包后的 npm tarball 可在干净临时项目中安装并运行 `npx ai-coding-universe init`；包无第三方运行时依赖。
-- [ ] GitHub Pages 部署工作流可构建并发布文档站；README 中的文档站链接只在真实部署成功后指向有效 URL。
-- [ ] 十个入口技能的契约测试全部通过，README 与文档站列出全部入口。
-- [ ] 对已确认规范中的关键路径做端到端验收：安装 → `/acu-init` → `/acu-discuss` → `/acu-spec` → `/acu-tasks` → `/acu-implement` → `/acu-review` → `/acu-commit` → `/acu-push`，以及 `/acu-prototype` 与 `/acu-help`。
-- [ ] 用小型验证项目走通至少一个中等变更的完整流程，检查退出码、中文输出、归档合并、本地提交、推送与回滚路径；遗留阻塞问题清零后才可宣告 v1 可发布。
+- [x] GitHub Actions CI 在 push 与 pull request 时运行，覆盖 Ubuntu 与 Windows、Node.js 20 及以上，包含技能格式校验、类型检查、全部测试、CLI 构建与文档站构建；任一失败阻断发布。
+- [x] npm 包 `ai-coding-universe` 的打包产物包含十个 `acu-*` 技能的 `SKILL.md` 与所需参考文件、CLI 构建产物、README 与 LICENSE，不包含测试临时文件或仓库自身的 `.scratch` 变更产物。
+- [x] 打包后的 npm tarball 可在干净临时项目中安装并运行 `npx ai-coding-universe init`；包无第三方运行时依赖。
+- [x] GitHub Pages 部署工作流可构建并发布文档站；README 中的文档站链接只在真实部署成功后指向有效 URL。
+- [x] 十个入口技能的契约测试全部通过，README 与文档站列出全部入口。
+- [x] 对已确认规范中的关键路径做端到端验收：安装 → `/acu-init` → `/acu-discuss` → `/acu-spec` → `/acu-tasks` → `/acu-implement` → `/acu-review` → `/acu-commit` → `/acu-push`，以及 `/acu-prototype` 与 `/acu-help`。
+- [x] 用小型验证项目走通至少一个中等变更的完整流程，检查退出码、中文输出、归档合并、本地提交、推送与回滚路径；遗留阻塞问题清零后才可宣告 v1 可发布。

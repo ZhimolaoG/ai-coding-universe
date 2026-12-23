@@ -4,11 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
+**Resolved in:** integration/acu-bootstrap @ a2ca2df（含 code review 修复）
 
-- [ ] npm 包名为 `ai-coding-universe`，提供可执行文件 `acu`，要求 Node.js 20+，发布包没有第三方运行时依赖。
-- [ ] 可以完成构建，并通过测试、类型检查和 lint。
-- [ ] `acu --help` 输出中文命令概览（列出 init、update、validate、status、archive）；`acu --version` 输出版本号。
-- [ ] 未知子命令或用法错误输出中文提示，退出码为 2，且不修改任何文件。
-- [ ] 提供可复用的临时项目目录测试夹具，后续命令可以用同一最高接缝做行为测试。
-- [ ] 从构建产物运行 CLI 不需要网络，也不调用模型。
+- [x] npm 包名为 `ai-coding-universe`，提供可执行文件 `acu`，要求 Node.js 20+，发布包没有第三方运行时依赖。
+- [x] 可以完成构建，并通过测试、类型检查和 lint。
+- [x] `acu --help` 输出中文命令概览（列出 init、update、validate、status、archive）；`acu --version` 输出版本号。
+- [x] 未知子命令或用法错误输出中文提示，退出码为 2，且不修改任何文件。
+- [x] 提供可复用的临时项目目录测试夹具，后续命令可以用同一最高接缝做行为测试。
+- [x] 从构建产物运行 CLI 不需要网络，也不调用模型。
