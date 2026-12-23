@@ -156,7 +156,9 @@ acu archive <change-id>
 
 ## 文档站
 
-文档站源码在 `site/`，目前**尚未部署到公网**；可以本地构建和阅读：
+在线文档站：**<https://zhimolaog.github.io/ai-coding-universe/>**（GitHub Pages）。
+
+文档站源码在 `site/`，也可以本地构建和阅读：
 
 ```bash
 npm run docs:dev          # 本地预览
@@ -177,7 +179,7 @@ npm run check:docs-links  # 离线检查站内链接与导航
 - [第一版范围与后续计划](site/guide/scope.md)
 - [致谢与灵感来源](site/guide/acknowledgements.md)
 
-VitePress 默认使用 `base: /ai-coding-universe/` 以适配 GitHub Pages 子路径部署；本地也可以用环境变量 `DOCS_BASE=/` 覆盖。仓库提供 `.github/workflows/pages.yml`：在 `main` 推送或手动触发时先运行 CI，再以 `DOCS_BASE=/ai-coding-universe/` 构建并用 GitHub 官方 Pages actions 部署。当前还没有配置 GitHub 远程仓库，文档站**尚未部署到公网**；在真正部署成功前，本 README 不提供或声称任何线上文档地址。部署与发布步骤见[发布与部署说明](docs/releasing.md)。
+VitePress 默认使用 `base: /ai-coding-universe/` 以适配 GitHub Pages 子路径部署；本地也可以用环境变量 `DOCS_BASE=/` 覆盖。仓库提供 `.github/workflows/pages.yml`：在 `main` 推送或手动触发时先运行 CI，再以 `DOCS_BASE=/ai-coding-universe/` 构建并用 GitHub 官方 Pages actions 部署。文档站已通过 GitHub Pages 上线：<https://zhimolaog.github.io/ai-coding-universe/>。部署与发布步骤见[发布与部署说明](docs/releasing.md)。
 
 ## 开发
 
@@ -195,7 +197,7 @@ npm run ci               # 按 CI 顺序执行以上全部检查
 
 文档契约测试位于 `tests/docs-contract.test.mjs`，覆盖 README、文档结构、十个技能参考、安装映射、MIT 许可证、致谢、第一版边界、站内链接，以及示例产物经当前 CLI 校验与归档后的结果。
 
-CI、GitHub Pages 部署与 npm 发布所需的配置和步骤见[发布与部署说明](docs/releasing.md)。在尚未实际发布前，不要声称 npm 包或线上文档站可用。
+CI、GitHub Pages 部署与 npm 发布所需的配置和步骤见[发布与部署说明](docs/releasing.md)。文档站已上线；npm 包**尚未发布到 npm**，请勿在真实发布前声称可以用 npm 安装。
 
 ## 许可证
 

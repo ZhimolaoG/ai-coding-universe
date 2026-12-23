@@ -2,7 +2,7 @@
 
 本文说明如何把 ACU 0.1.0 发布到 npm、把文档站部署到 GitHub Pages，以及发布前必须通过的检查。它写给仓库维护者，不随 npm 包发布。
 
-> 当前状态：仓库还没有配置 GitHub remote，也没有 npm 凭据；**尚未发布到 npm，文档站也尚未部署**。本文中的命令需要维护者在自己配置好的仓库与账号下执行。在真实发布或部署成功前，README 不写线上 URL，也不声称已经在线可用。
+> 当前状态：文档站已部署到 GitHub Pages（<https://zhimolaog.github.io/ai-coding-universe/>），CI 已在 GitHub Actions 通过；npm 包**尚未发布到 npm**（仍需维护者提供 npm 发布凭据）。
 
 ## 发布前检查
 
@@ -74,12 +74,12 @@ npm 版本发布后不可覆盖：如需回滚，优先用 `npm deprecate` 标�
 
 ## 部署文档站到 GitHub Pages
 
-1. 在 GitHub 仓库的 Settings → Pages → Build and deployment 中，把 Source 选为 **GitHub Actions**。
+1. 在 GitHub 仓库的 Settings → Pages → Build and deployment 中，把 Source 选为 **GitHub Actions**（本仓库已完成）。
 2. `.github/workflows/pages.yml` 在推送到 `main` 或手动触发（`workflow_dispatch`）时运行：先通过 `ci.yml`，再用 `DOCS_BASE=/ai-coding-universe/` 执行 `npm run docs:build`，随后依次使用 `actions/configure-pages`、`actions/upload-pages-artifact`（上传 `site/.vitepress/dist`）与 `actions/deploy-pages`。
-3. 部署成功后，`deploy` job 的 `github-pages` 环境会给出页面地址。项目站点的形状是 `https://<owner>.github.io/ai-coding-universe/`，只有在这次部署真实成功后才能写进 README 或其它文档。
+3. 部署成功后，`deploy` job 的 `github-pages` 环境会给出页面地址。本仓库的实际文档站地址是 <https://zhimolaog.github.io/ai-coding-universe/>。
 4. 仓库改名时，同步修改 `site/.vitepress/config.mjs` 的默认 `base`、`pages.yml` 中的 `DOCS_BASE` 以及 README 的文档站链接。
 
-部署成功后，请把 README「文档站」一节的“尚未部署”说明替换为实际 URL，并确认首页与十个命令参考页可以打开。**在真实部署成功前不要提前修改。**
+README 的「文档站」一节已指向实际的 GitHub Pages URL。后续每次部署成功后，确认首页与十个命令参考页可以打开；若仓库改名，按上一条同步更新链接。
 
 ## 上线清单
 
@@ -91,6 +91,8 @@ npm 版本发布后不可覆盖：如需回滚，优先用 `npm deprecate` 标�
 - [ ] npm 的 `NPM_TOKEN` 仅保存在 GitHub Secrets 中，发布 workflow 全部检查通过后才执行发布；
 - [ ] 发布后在真实的 npm 与 Pages 地址上复核 `npx ai-coding-universe init --agent dsh --yes` 与文档链接。
 
-## 当前无法实际执行的部分
+## 当前状态
 
-本仓库当前没有 GitHub remote，也没有 npm 凭据，因此 CI、Pages 部署与 npm 发布工作流**没有在真实 GitHub 或 npm 上运行过**。工作流文件与包配置已经准备好，并经过本地静态检查与 `npm pack` 校验；真正发布、部署仍需维护者配置远程仓库、Pages 与 `NPM_TOKEN` 后触发。真实部署或发布成功后，按上面的说明补全实际 URL。
+- 文档站已通过 GitHub Actions 部署到 GitHub Pages：<https://zhimolaog.github.io/ai-coding-universe/>；
+- GitHub Actions CI 已在 `main` 上成功运行（Ubuntu 与 Windows、Node.js 20 / 24）；
+- npm 包**尚未发布到 npm**：本地与 CI 的打包、安装验收已通过，仍需维护者配置 npm 账号与 `NPM_TOKEN`，再运行 `Publish to npm` 工作流或推送 `v0.1.0` 标签。

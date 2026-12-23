@@ -249,14 +249,18 @@ describe('发布配置：npm 包清单与发布说明', () => {
     }
   });
 
-  it('README 仍如实说明尚未部署与尚未发布，并指向新的检查命令和发布说明', () => {
+  it('README 指向已部署的 GitHub Pages 文档站并如实说明 npm 尚未发布', () => {
     const readme = read('README.md');
-    assert.ok(readme.includes('尚未部署'), 'README 应继续说明文档站尚未部署');
-    assert.ok(readme.includes('还没有发布到 npm'), 'README 应继续说明尚未发布到 npm');
+    assert.ok(
+      readme.includes('https://zhimolaog.github.io/ai-coding-universe/'),
+      'README 应指向实际部署的文档站 URL',
+    );
+    assert.ok(!readme.includes('尚未部署'), '文档站已部署，README 不应再说尚未部署');
+    assert.ok(readme.includes('尚未发布到 npm'), 'README 应如实说明 npm 尚未发布');
     assert.ok(readme.includes('npm run ci'), 'README 的开发章节应提到 npm run ci');
     assert.ok(readme.includes('npm run check:pack'), 'README 的开发章节应提到 npm run check:pack');
     assert.ok(readme.includes('docs/releasing.md'), 'README 应链接发布说明');
-    assert.doesNotMatch(readme, /github\.io\/ai-coding-universe|npmjs\.com\/package\/ai-coding-universe/, 'README 不得出现尚未生效的线上 URL');
+    assert.doesNotMatch(readme, /npmjs\.com\/package\/ai-coding-universe/, 'npm 发布前 README 不得出现 npm 包页面 URL');
   });
 });
 
