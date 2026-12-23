@@ -1,0 +1,44 @@
+# /acu-help 帮助
+
+> 入口技能 `acu-help`，**仅由用户显式调用**。技能文件：`skills/acu-help/SKILL.md`。
+
+## 用途
+
+只读当前仓库状态，回答三个问题：有哪些活跃变更、最可能处于哪个阶段、下一步应显式调用哪个 `/acu-*` 入口技能以及为什么。它只给建议：不改任何文件，不写代码、规范、任务、审核或提交，不代替用户执行下一个技能，也不自动调用任何 `/acu-*`。
+
+## 前置条件
+
+- 用户显式调用 `/acu-help`，想了解当前进展或不知道该用哪个入口技能。
+- 适用于任何仓库状态：未初始化、已初始化但还没有活跃变更、一个或多个活跃变更。
+- 存在多个活跃变更时逐个说明，不替用户选择要操作哪一个。
+
+## 典型输入
+
+- 仓库状态：优先运行只读的 `acu status`（可加 `--json`），或 `acu status --change <change-id>`；`acu` 不可用时尝试 `npx --yes ai-coding-universe status`。
+- 当 CLI 也不可用时，直接只读检查 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/<change-id>/proposal.md`、`specs/`、`tasks.md` 与 `review.md`，并如实告诉用户“未运行 acu status”。
+- `GLOSSARY.md`、`docs/adr/`、`acu/specs/`、`acu/archive/` 可作为只读背景。
+
+## 典型输出
+
+- 不产生任何文件或提交。输出中文状态说明：每个活跃变更的 `<change-id>`、标题、规模、任务进度（例如 `2/5`；没有任务清单时写“无任务清单”）、最可能所处的阶段、下一步建议的入口技能与理由。
+- 存在多个活跃变更时逐个说明每个变更的下一步，提醒用户先选定 `<change-id>` 再显式调用入口技能。
+- 已初始化但没有活跃变更时，说明当前没有活跃变更，并建议用 `/acu-discuss` 讨论新需求、创建变更提案。
+
+## 流程要点
+
+按同一规则（`acu status` 或手工读取文件）给出路由建议：
+
+- 没有可读取的 `acu/config.yaml`：先运行 `npx ai-coding-universe init` 安装技能，再在 Agent 中运行 `/acu-init`。
+- 流程包含规范设计但还没有规范增量：建议 `/acu-spec`。
+- 流程包含任务清单但还没有 `tasks.md`：建议 `/acu-tasks`。
+- 有任务未完成：建议 `/acu-implement`。
+- 任务全部完成但无审核报告或结论为阻塞：建议 `/acu-review`；阻塞时先修复阻塞项，再重新运行 `/acu-review` 复审。
+- 审核结论为通过：建议 `/acu-commit`。
+- 小改动流程：提案后建议 `/acu-implement`；实现完成后由用户运行 `/acu-review`，之后按审核结论走 `/acu-commit`。
+- 提交之后：`/acu-push` 是用户可选的独立下一步，只有用户显式调用时才会推送；本技能不执行推送。
+- 需要先验证方案时，可按提案的适用流程建议可选的 `/acu-prototype`。
+- 未初始化时：先 `npx ai-coding-universe init` 安装，再 `/acu-init` 初始化。
+
+## 下一步
+
+无固定下一步：本技能只读且只给路由建议，是否调用、调用哪个 `/acu-*` 由你决定。它不会自动调用下一个技能，也不会修改任何文件。

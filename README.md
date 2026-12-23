@@ -1,0 +1,222 @@
+# AI Coding Universe（ACU）
+
+> 中文优先、跨 Agent 平台的 AI 编程工作流：把一次需求从讨论、规范、设计与任务，带到测试先行的实现、两轴审核、归档提交与推送。
+
+## 简介
+
+AI Coding Universe（ACU）0.1.0 是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。它不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
+
+- **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
+- **技能负责判断与对话，CLI 负责确定性操作**：十个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu archive` 负责校验、状态推断与规范合并。
+- **由你掌控节奏**：十个入口都只由用户显式调用；每个阶段结束展示摘要、关键决定、待确认事项与下一步建议，并等待你确认。
+- **默认安全**：不自动推进、不覆盖用户正文、不提交无关文件、不强制推送、不伪造检查结果。
+
+## 核心概念
+
+| 术语 | 含义 |
+|---|---|
+| 变更 | 一次有明确边界的需求或修改，位于 `acu/changes/<change-id>/`，有自己的提案、规范增量、设计、任务与审核。 |
+| 主规格 | 按能力长期记录系统应当做什么的规范，位于 `acu/specs/<capability>/spec.md`，只反映已归档变更的最终需求。 |
+| 能力 | 主规格中用于组织行为的一个可命名范围，不是代码模块或页面。 |
+| 变更提案 | 开启变更时记录的动机、范围、预期结果、约束、规模、流程、跳过原因与基线，文件为 `proposal.md`。 |
+| 规范增量 | 一次变更对主规格提出的新增、修改或删除，文件为 `acu/changes/<change-id>/specs/<capability>/spec.md`。 |
+| 需求 | 带全局唯一稳定编号 `REQ-<AREA>-<NNN>` 的可验证行为，只写外部可观察行为，并附“假如……那么……”验收场景。 |
+| 设计 | 说明如何满足规范增量的独立文档 `design.md`：模块边界、接口、数据流、测试接缝、备选方案与风险。 |
+| 任务清单 | 把规范与设计拆成带稳定编号 `T1`、`T2`……、对应需求、依赖与验证标准的 `tasks.md`。 |
+| 项目原则 | 项目级长期开发与协作准则，文件为 `acu/constitution.md`。 |
+| 原型 | 为验证尚未确定的需求或设计问题而做的可丢弃试验品，放在变更的 `prototype/`，结论回写规范或设计。 |
+| 阶段闸门 | 每个阶段结束时的确认点：展示摘要与待决项，用户明确确认后才能进入下一阶段。 |
+| 审核 | 从规范轴与质量轴检查本次变更差异，实际运行配置的检查，并在 `review.md` 给出“通过”或“阻塞”。 |
+| 归档 | 审核通过后把规范增量合并进主规格，并把整个变更目录移动到 `acu/archive/<change-id>/`。 |
+
+更完整的术语说明见仓库根目录的 `GLOSSARY.md`。
+
+## 三档流程
+
+`/acu-discuss` 在需求收敛后建议规模与流程，由你确认：
+
+| 规模 | 适用流程 |
+|---|---|
+| 小改动 | 需求讨论 → 实现 → 审核 → 提交 |
+| 中等变更 | 需求讨论 → 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
+| 大功能 | 需求讨论 → 原型（可选）→ 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
+
+除本来就可选的原型外，跳过任何阶段都必须得到你的明确同意，并把跳过阶段与原因写进提案。`需求讨论` 是必经阶段，不能跳过。
+
+## 十个入口技能
+
+在 Agent 中显式输入对应命令：
+
+| 入口 | 用途 | 主要产物 / 动作 |
+|---|---|---|
+| `/acu-init` | 初始化项目上下文：从仓库事实确认技术栈、检查命令与项目约定 | `acu/config.yaml`、`acu/constitution.md` |
+| `/acu-discuss` | 按设计树逐轮提问，确认规模、流程与需求共识 | `acu/changes/<change-id>/proposal.md` |
+| `/acu-spec` | 按能力编写带稳定编号与验收场景的规范增量，并写独立设计 | 规范增量、`design.md` |
+| `/acu-prototype` | 可选：用最便宜的可丢弃原型验证不确定需求 | `prototype/` 与 `prototype/NOTES.md`，结论回写 |
+| `/acu-tasks` | 把规范与设计拆成有依赖、可独立验证的垂直切片 | `tasks.md` |
+| `/acu-implement` | 按任务顺序实现，行为变更默认测试先行，更新复选框 | 代码、测试、更新后的 `tasks.md` |
+| `/acu-review` | 对本次变更差异做规范轴与质量轴审查，实际运行自动检查 | `review.md` |
+| `/acu-commit` | 归档并合并主规格，在你确认后创建一个本地提交 | `acu/specs/`、`acu/archive/`、本地 Git 提交 |
+| `/acu-push` | 推送已提交的分支；首次推送设置 upstream | 远程分支更新（不创建 PR/MR） |
+| `/acu-help` | 只读当前状态，说明活跃变更、可能阶段与下一步建议 | 无文件产物 |
+
+当前实现的行为边界：
+
+- `/acu-commit` **不自动推送**；需要用户另行显式运行 `/acu-push`。
+- `/acu-push` 只执行普通推送：**不创建 PR/MR**、不自动合并、不删除分支，绝不 force push。
+- 归档**没有独立的 `/acu-archive` 技能**：它由 `/acu-commit` 调用 `acu archive <change-id>` 完成。
+- 第一版**不对接外部 issue tracker**（例如 GitHub Issues、Linear）。
+- `disable-model-invocation: true` 只在支持该字段的平台被强制执行；其它平台依靠技能正文的最佳努力约束。
+
+## 安装
+
+前置条件：Node.js 20+、npm，以及一个能读取 `SKILL.md` 的 Agent 平台（见[跨平台安装指南](site/guide/installation.md)）。
+
+在项目根目录运行：
+
+```bash
+npx ai-coding-universe init --agent dsh --yes
+```
+
+> 当前仓库还没有发布到 npm。发布前请从源码构建，用等价的本地入口执行，参数与发布后的 `npx` 命令完全一致：
+
+```bash
+npm ci --ignore-scripts
+npm run build
+node dist/cli.js init --agent dsh --yes
+```
+
+常用选项：
+
+| 选项 | 说明 |
+|---|---|
+| `--agent <平台>` | 选择要安装的平台：`dsh`、`claude-code`、`codex`、`cursor`、`github-copilot`、`gemini-cli`、`opencode`，或 `all`。可重复指定或用逗号分隔。非交互环境必须提供。 |
+| `--global` | 安装到当前用户主目录下的用户级技能目录（`~/.agents/skills/` 等），不改当前项目的 `acu/` 目录与入口指引。 |
+| `--copy` | 默认行为：复制技能文件。 |
+| `--link` | 尝试使用符号链接；系统不支持时自动回退为复制。 |
+| `--yes` | 跳过“是否继续”的交互确认；不代替 `--agent`。 |
+
+`init` 会把十个 `acu-*` 技能安装到所选平台的标准技能目录，创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，并把 ACU 受管区块写入 `AGENTS.md`（选择 `claude-code` 或已有 `CLAUDE.md` 时也写入 `CLAUDE.md`）。它**不会**初始化 Git，也不会生成业务脚手架或业务配置；`acu/config.yaml` 与 `acu/constitution.md` 由你在 Agent 中运行 `/acu-init` 后生成。
+
+替代安装方式：`npx skills add <owner>/<repo>`（按开放 Agent Skills 布局发现 `skills/acu-*/SKILL.md`，具体平台支持取决于该安装器），或把仓库的 `skills/acu-*` 手动复制到平台的技能目录。完整目录映射与兼容边界见[跨平台安装指南](site/guide/installation.md)。
+
+升级已安装的技能：
+
+```bash
+acu update
+```
+
+它只刷新已安装的 ACU 技能与受管入口指引，不改 `acu/config.yaml`、`acu/constitution.md`、`acu/specs/`、`acu/changes/` 或 `acu/archive/`。
+
+## 快速开始
+
+1. 按上一节安装技能。
+2. 在 Agent 中运行 `/acu-init`：确认项目名称、技术栈、检查命令与项目约定，生成 `acu/config.yaml` 与 `acu/constitution.md`。
+3. 运行 `/acu-discuss`：回答带推荐答案的逐轮问题，确认规模、流程与 `proposal.md`。
+4. 按你确认的流程依次显式调用后续技能：例如中等变更为 `/acu-spec` → `/acu-tasks` → `/acu-implement` → `/acu-review` → `/acu-commit`；需要时再用 `/acu-push`。大功能可先 `/acu-prototype`，小改动从 `/acu-implement` 开始。不确定下一步时运行 `/acu-help`。
+
+在终端随时查看状态与校验：
+
+```bash
+acu status
+acu validate --change <change-id>
+acu status --json
+```
+
+`acu status --json` 输出一个合法 JSON 文档，顶层字段是 `version`、`ok`、`configured`、`changes`；每个变更包含 `{ id, title, size, stage, tasks, next, reason }`：
+
+```json
+{
+  "version": 1,
+  "ok": true,
+  "configured": true,
+  "changes": [
+    {
+      "id": "add-login",
+      "title": "add-login",
+      "size": "中",
+      "stage": "规范设计",
+      "tasks": null,
+      "next": "/acu-spec",
+      "reason": "适用流程包含规范设计，但还没有规范增量；请运行 /acu-spec 编写规范增量与设计文档。"
+    }
+  ]
+}
+```
+
+没有任务清单时 `tasks` 为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }`；提案未声明规模时 `size` 也可为 `null`。
+
+归档由 `/acu-commit` 调用，也可以手动执行：
+
+```bash
+acu archive <change-id>
+```
+
+它只在 `review.md` 结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu archive` 均支持 `--json`。
+
+## 文档站
+
+文档站源码在 `site/`，目前**尚未部署到公网**；可以本地构建和阅读：
+
+```bash
+npm run docs:dev          # 本地预览
+npm run docs:build        # 构建静态站点到 site/.vitepress/dist
+npm run docs:preview      # 预览构建产物
+npm run check:docs-links  # 离线检查站内链接与导航
+```
+
+阅读入口：
+
+- [快速开始](site/guide/quick-start.md)
+- [工作流总览](site/guide/workflow.md)
+- [十个命令参考](site/reference/skills/index.md)
+- [工作流产物格式](site/reference/artifacts.md)
+- [跨平台安装指南](site/guide/installation.md)
+- [完整示例走查](site/guide/example.md)
+- [CLI 参考](site/guide/cli.md)
+- [第一版范围与后续计划](site/guide/scope.md)
+- [致谢与灵感来源](site/guide/acknowledgements.md)
+
+VitePress 默认使用 `base: /ai-coding-universe/` 以适配后续 GitHub Pages 子路径部署；本地也可以用环境变量 `DOCS_BASE=/` 覆盖。部署配置属于后续发布准备，在真正部署成功前，本 README 不提供或声称任何线上文档地址。
+
+## 开发
+
+```bash
+npm test                 # 先构建 CLI，再运行全部测试（含文档契约测试）
+npm run typecheck
+npm run lint
+npm run build
+npm run docs:build
+npm run check:docs-links
+```
+
+文档契约测试位于 `tests/docs-contract.test.mjs`，覆盖 README、文档结构、十个技能参考、安装映射、MIT 许可证、致谢、第一版边界、站内链接，以及示例产物经当前 CLI 校验与归档后的结果。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。Copyright (c) 2026 AI Coding Universe contributors。
+
+## 致谢与灵感来源
+
+ACU 的文本、模板、技能与代码是为中文工作流**原创中文重写**的，不是对下列项目的复制、翻译或分支。它们分别启发了 ACU 的不同部分：
+
+- [Matt Pocock Skills](https://github.com/mattpocock/skills)：启发了需求拷问、领域建模、测试先行与审查的工程纪律，以及渐进披露的技能组织方式。
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec)：启发了“长期主规格 + 变更提案 + 规范增量 + 归档合并”的模型。
+- [GitHub Spec-Kit](https://github.com/github/spec-kit)：启发了项目原则、规格、设计与任务之间的可追溯链路。
+
+详见[致谢与灵感来源](site/guide/acknowledgements.md)。
+
+## 第一版范围与后续计划
+
+第一版（0.1.0）聚焦中文优先、可移植的十个入口技能与轻量 CLI，**不包含**：
+
+- `/acu-mvp`
+- `/acu-pr`
+- 独立的 `/acu-archive` 入口技能
+- 外部 issue tracker 集成（例如 GitHub Issues、Linear）
+- 各平台专属插件包或 vendor manifest
+- 服务器、Web UI 或后台任务运行器
+- 自动模式
+- 英文文档
+
+完整清单与后续方向见[第一版范围与后续计划](site/guide/scope.md)。

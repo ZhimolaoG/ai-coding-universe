@@ -1,0 +1,106 @@
+# 快速开始
+
+本页带你在几分钟内安装 ACU、初始化项目，并开始第一次需求讨论。所有命令都可以在项目根目录直接执行；`<...>` 表示需要你替换的值。
+
+## 前置条件
+
+- Node.js 20 或更高版本与 npm。
+- 一个支持 Agent Skills 的 Agent 平台。DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI、OpenCode 已内置目录映射；其它平台可以手动复制，见[跨平台安装指南](./installation.md)。
+- 一个 Git 仓库（推荐）。没有 Git 也能使用工作流，但 `/acu-commit` 需要 Git 才能创建本地提交。
+
+## 1. 安装技能
+
+在项目根目录运行：
+
+```bash
+npx ai-coding-universe init --agent dsh --yes
+```
+
+::: warning npm 发布前
+仓库尚未发布到 npm。请先在 ACU 仓库执行 `npm ci --ignore-scripts` 与 `npm run build`，然后用 `node dist/cli.js init --agent dsh --yes` 执行同样的安装；安装后的技能、参数与输出一致。
+:::
+
+- 把 `dsh` 换成你要使用的平台标识，或使用 `--agent all` 安装全部内置平台；`--agent` 可以重复指定，也可以用逗号分隔多个标识。
+- 默认安装到项目级目录并复制文件。`--global` 安装到用户级目录，`--copy` 是默认行为，`--link` 才尝试符号链接（失败时自动回退为复制），`--yes` 跳过“是否继续”的确认。
+- 非交互环境（例如脚本或 CI）必须显式传入 `--agent`，否则命令以用法错误退出，不会挂起等待输入。
+- `init` 还会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，并把 ACU 入口指引写入 `AGENTS.md` 的受管区块（选择 `claude-code` 或已有 `CLAUDE.md` 时也会写入 `CLAUDE.md`）。它不会初始化 Git，也不会生成业务代码或业务配置。
+
+完整的平台目录映射与手动复制方式见[跨平台安装指南](./installation.md)。
+
+## 2. 在 Agent 中初始化项目
+
+在项目根目录打开你的 Agent，显式输入：
+
+```text
+/acu-init
+```
+
+`/acu-init` 会先读取仓库事实（包清单、锁文件、测试与 lint 配置等），再逐项请你确认项目名称、技术栈、检查命令与项目约定，最后生成：
+
+- `acu/config.yaml`：版本、语言、项目名称与摘要、可选的 `test` / `typecheck` / `lint` / `build` 检查命令，以及约定列表。
+- `acu/constitution.md`：项目级开发与协作原则。
+
+写入前它会展示候选内容并等你确认；不存在可用的测试命令时不会编造。
+
+## 3. 讨论第一个需求
+
+显式输入：
+
+```text
+/acu-discuss
+```
+
+`/acu-discuss` 会读取仓库现状与已有规格，然后按设计树逐轮提出当前可回答的全部问题，每题带推荐答案。你回答完一轮后再进入下一轮。问题收敛后，它会建议规模（小改动 / 中等变更 / 大功能）与适用流程，并在写入 `acu/changes/<change-id>/proposal.md` 前请你确认变更 ID、规模、流程、跳过阶段与原因、基线提交以及需求共识。
+
+结束时它会展示阶段闸门摘要并停下，不会自动调用下一个技能。
+
+## 4. 按流程继续，由你显式调用每一步
+
+| 你确认的规模 | 典型流程 |
+|---|---|
+| 小改动 | 需求讨论 → 实现 → 审核 → 提交 |
+| 中等变更 | 需求讨论 → 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
+| 大功能 | 需求讨论 → 原型（可选）→ 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
+
+例如中等变更：
+
+```text
+/acu-spec       → 规范增量与 design.md
+/acu-tasks      → tasks.md
+/acu-implement  → 测试先行的实现，更新任务复选框
+/acu-review     → review.md（规范轴、质量轴与自动检查证据）
+/acu-commit     → 归档、合并主规格、确认后创建本地提交
+```
+
+提交后若需要推送，再由你显式运行 `/acu-push`。它只执行普通推送，不创建 PR/MR，不自动合并，不删除分支。
+
+不确定下一步该用哪个技能时，运行 `/acu-help`；它只读当前状态并给出建议。
+
+## 5. 查看状态与校验
+
+```bash
+acu status
+acu validate --change <change-id>
+acu status --json
+```
+
+- `acu status` 列出活跃变更、标题、规模、任务进度、阶段与下一步建议，不写任何文件。
+- `acu validate --change <change-id>` 校验配置、提案、规范增量、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
+- `acu status --json` 的顶层字段为 `version`、`ok`、`configured`、`changes`，每个变更包含 `id`、`title`、`size`、`stage`、`tasks`、`next`、`reason`。
+
+归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，没有独立的 `/acu-archive` 技能：
+
+```bash
+acu archive <change-id>
+```
+
+它只在审核结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行，把规范增量合并进 `acu/specs/` 并将变更目录移动到 `acu/archive/<change-id>/`。
+
+## 接下来
+
+- 阅读[工作流总览](./workflow.md)理解每个阶段的闸门与职责。
+- 对照[完整示例走查](./example.md)看一个中等变更的完整产物与对应关系。
+- 需要查选项时看 [CLI 参考](./cli.md) 与[命令参考](../reference/skills/index.md)。
+- 安装到其它平台看[跨平台安装指南](./installation.md)。
+
+本页属于 ACU 文档站。在 ACU 仓库根目录运行 `npm run docs:dev` 可以本地预览，运行 `npm run docs:build` 可以构建静态站点，再用 `npm run docs:preview` 查看构建产物。
