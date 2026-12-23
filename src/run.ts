@@ -1,12 +1,14 @@
+import { runInit } from './commands/init.js';
+import { runUpdate } from './commands/update.js';
+import { runValidate } from './commands/validate.js';
 import { commandNames, isKnownCommand } from './commands.js';
 import { renderHelp } from './help.js';
+import type { CliIo } from './io.js';
+import { createRuntime, type CliRuntime } from './runtime.js';
+import { usageError } from './usage.js';
 import { readVersion } from './version.js';
 
-/** CLI 的输出端口；测试或嵌入方可以替换，产品入口写入标准输出与标准错误。 */
-export interface CliIo {
-  readonly out: (text: string) => void;
-  readonly err: (text: string) => void;
-}
+export type { CliIo } from './io.js';
 
 const HELP_WORDS = new Set(['--help', 'help']);
 const VERSION_WORDS = new Set(['--version']);
@@ -17,7 +19,11 @@ const VERSION_WORDS = new Set(['--version']);
  *
  * 退出码约定：0 成功；1 校验失败或操作被拒绝；2 用法错误。
  */
-export function runCli(argv: readonly string[], io: CliIo): number {
+export async function runCli(
+  argv: readonly string[],
+  io: CliIo,
+  runtime: CliRuntime = createRuntime(),
+): Promise<number> {
   const [command, ...rest] = argv;
 
   if (command === undefined) {
@@ -44,9 +50,20 @@ export function runCli(argv: readonly string[], io: CliIo): number {
     return 0;
   }
 
+  if (command === 'init') {
+    return runInit(rest, io, runtime);
+  }
+
+  if (command === 'update') {
+    return runUpdate(rest, io, runtime);
+  }
+
+  if (command === 'validate') {
+    return runValidate(rest, io, runtime);
+  }
+
   if (isKnownCommand(command)) {
-    // 票据 01 只建立 CLI 底座：具体子命令的行为由后续票据实现，
-    // 在此之前明确失败，避免用户误以为命令已经执行成功。
+    // 尚未实现的子命令明确失败，避免用户误以为命令已经执行成功。
     io.err(`子命令 ${command} 尚未实现；该命令的具体行为将在后续版本提供。\n`);
     return 1;
   }
@@ -73,10 +90,4 @@ function extraArgumentsError(io: CliIo, command: string, rest: readonly string[]
     `${kind} ${command} 不接受额外参数：${rest.join(' ')}。`,
     '运行 acu --help 查看用法。',
   );
-}
-
-/** 用法错误统一写标准错误并返回退出码 2；不执行任何命令逻辑或写文件。 */
-function usageError(io: CliIo, message: string, hint: string): number {
-  io.err(`${message}\n${hint}\n`);
-  return 2;
 }

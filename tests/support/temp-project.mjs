@@ -43,6 +43,7 @@ export const FORBID_NETWORK_PRELOAD = pathToFileURL(
  *   snapshot(): Record<string, string>,
  *   run(args: readonly string[], options?: {
  *     cwd?: string,
+ *     home?: string,
  *     nodeArgs?: readonly string[],
  *     env?: Readonly<Record<string, string>>,
  *     input?: string,
@@ -112,6 +113,14 @@ export function createTempProject(prefix = 'acu-cli-') {
     run(args, options = {}) {
       const cwd = resolveInside(options.cwd ?? '');
       const env = { ...process.env, NO_COLOR: '1', ...options.env };
+      if (options.home !== undefined) {
+        // CLI 用 os.homedir() 解析 --global；隔离 HOME 与 USERPROFILE，
+        // 避免测试写入真实用户主目录，并覆盖 Windows 与 POSIX 的取值来源。
+        const home = resolveInside(options.home);
+        mkdirSync(home, { recursive: true });
+        env.HOME = home;
+        env.USERPROFILE = home;
+      }
       // 用临时文件而不是管道收集 stdout/stderr：在某些受限环境（例如代理沙箱）中，
       // 子进程的管道 stdio 会被拒绝，而文件描述符在所有平台与 Node 20+ 上都可用。
       const captureDir = mkdtempSync(join(tmpdir(), 'acu-cli-stdio-'));
