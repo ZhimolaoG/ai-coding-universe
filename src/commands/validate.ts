@@ -14,6 +14,7 @@ import {
   type MainSpecSummary,
   type SpecDelta,
 } from '../core/spec-delta.js';
+import { validateTasksText } from '../core/tasks.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
@@ -374,6 +375,8 @@ interface DeltaOccurrence {
 interface DeltaInspection {
   readonly issues: ValidationIssue[];
   readonly occurrences: DeltaOccurrence[];
+  readonly activeRequirementIds: readonly string[];
+  readonly removedRequirementIds: readonly string[];
 }
 
 /** 读取一个活跃变更的 acu/changes/<id>/specs/ 下全部增量并做语法、目标与唯一性校验。 */
@@ -384,9 +387,16 @@ function inspectChangeSpecs(
 ): DeltaInspection {
   const issues: ValidationIssue[] = [];
   const occurrences: DeltaOccurrence[] = [];
+  const activeRequirementIds = new Set<string>();
+  const removedRequirementIds = new Set<string>();
   const specsDirectory = join(cwd, 'acu', 'changes', changeId, 'specs');
   if (!existsSync(specsDirectory)) {
-    return { issues, occurrences };
+    return {
+      issues,
+      occurrences,
+      activeRequirementIds: [],
+      removedRequirementIds: [],
+    };
   }
   if (!isValidChangeId(changeId)) {
     issues.push(
@@ -397,7 +407,7 @@ function inspectChangeSpecs(
         changeId,
       }),
     );
-    return { issues, occurrences };
+    return { issues, occurrences, activeRequirementIds: [], removedRequirementIds: [] };
   }
   if (!isRealDirectory(specsDirectory)) {
     issues.push(
@@ -408,7 +418,7 @@ function inspectChangeSpecs(
         message: '规范增量必须位于 acu/changes/<change-id>/specs/<capability>/spec.md；acu/changes/<change-id>/specs 必须是目录。',
       }),
     );
-    return { issues, occurrences };
+    return { issues, occurrences, activeRequirementIds: [], removedRequirementIds: [] };
   }
   const entries = readDirectory(specsDirectory);
   if (entries === null) {
@@ -420,7 +430,7 @@ function inspectChangeSpecs(
         message: `无法读取 acu/changes/${changeId}/specs：它必须是可读的目录。`,
       }),
     );
-    return { issues, occurrences };
+    return { issues, occurrences, activeRequirementIds: [], removedRequirementIds: [] };
   }
 
   for (const entry of sortedEntries(entries)) {
@@ -538,9 +548,69 @@ function inspectChangeSpecs(
     for (const block of [...delta.added, ...delta.modified, ...delta.removed]) {
       occurrences.push({ id: block.id, changeId, file, line: block.line });
     }
+    for (const block of [...delta.added, ...delta.modified]) {
+      activeRequirementIds.add(block.id);
+    }
+    for (const block of delta.removed) {
+      removedRequirementIds.add(block.id);
+    }
   }
 
-  return { issues, occurrences };
+  return {
+    issues,
+    occurrences,
+    activeRequirementIds: [...activeRequirementIds],
+    removedRequirementIds: [...removedRequirementIds],
+  };
+}
+
+/** 读取一个活跃变更的 tasks.md 并校验；文件不存在时视为尚未进入任务阶段。 */
+function readTaskIssues(
+  cwd: string,
+  changeId: string,
+  activeRequirements: readonly string[],
+  removedRequirements: readonly string[],
+): ValidationIssue[] {
+  const file = `acu/changes/${changeId}/tasks.md`;
+  const tasksPath = join(cwd, 'acu', 'changes', changeId, 'tasks.md');
+  if (!existsSync(tasksPath)) {
+    return [];
+  }
+  let isFile = false;
+  try {
+    isFile = statSync(tasksPath).isFile();
+  } catch {
+    isFile = false;
+  }
+  if (!isFile) {
+    return [
+      makeIssue({
+        code: 'task.unreadable',
+        file,
+        changeId,
+        message: `无法读取 ${file}：任务清单必须是可读的普通文件。`,
+      }),
+    ];
+  }
+  let text: string;
+  try {
+    text = readFileSync(tasksPath, 'utf8');
+  } catch {
+    return [
+      makeIssue({
+        code: 'task.unreadable',
+        file,
+        changeId,
+        message: `无法读取 ${file}：任务清单必须是可读的普通文件。`,
+      }),
+    ];
+  }
+  return validateTasksText(text, {
+    file,
+    changeId,
+    activeRequirements,
+    removedRequirements,
+  });
 }
 
 /** 不同活跃变更的增量之间不得重复同一编号；同一文件内的重复已由增量文本校验报告。 */
@@ -649,6 +719,19 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
   specIssues.push(...duplicateAcrossActiveChanges(inspections, targetIds));
   issues.push(...specIssues);
 
+  // 第四阶段：任务清单只在文件存在时校验；缺少 tasks.md 是尚未到达任务阶段的正常状态。
+  for (const id of targetIds) {
+    const inspection = inspections.get(id);
+    issues.push(
+      ...readTaskIssues(
+        cwd,
+        id,
+        inspection?.activeRequirementIds ?? [],
+        inspection?.removedRequirementIds ?? [],
+      ),
+    );
+  }
+
   if (options.json) {
     io.out(`${JSON.stringify({ version: 1, ok: issues.length === 0, issues }, null, 2)}\n`);
     return issues.length === 0 ? 0 : 1;
@@ -658,7 +741,7 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     const changeNote =
       targetIds.length === 0
         ? '未发现活跃变更。'
-        : `${targetIds.length} 个活跃变更的提案与规范增量合法。`;
+        : `${targetIds.length} 个活跃变更的提案、规范增量与已存在的任务清单合法。`;
     io.out(`校验通过：acu/config.yaml 结构合法；${changeNote}\n`);
     return 0;
   }
