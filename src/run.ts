@@ -1,3 +1,4 @@
+import { runArchive } from './commands/archive.js';
 import { runInit } from './commands/init.js';
 import { runUpdate } from './commands/update.js';
 import { runValidate } from './commands/validate.js';
@@ -60,6 +61,10 @@ export async function runCli(
 
   if (command === 'validate') {
     return runValidate(rest, io, runtime);
+  }
+
+  if (command === 'archive') {
+    return runArchive(rest, io, runtime);
   }
 
   if (isKnownCommand(command)) {
