@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createTempProject, REPOSITORY_ROOT } from './support/temp-project.mjs';
+import { runEsbuild } from './support/esbuild-cli.mjs';
 
 const DEFAULT_CHECKS = {
   test: 'npm test',
@@ -157,18 +156,13 @@ function createReviewProject({
   return project;
 }
 
-const require = createRequire(import.meta.url);
-const esbuildCli = join(dirname(dirname(require.resolve('esbuild'))), 'bin', 'esbuild');
-
 /** 通过 esbuild 加载一个 TypeScript 核心模块，验证供 T09/T10 复用的解析接缝。 */
 async function importCoreModule(relativePath) {
   const directory = mkdtempSync(join(tmpdir(), 'acu-core-module-'));
   const outfile = join(directory, 'module.mjs');
   try {
-    const result = spawnSync(
-      process.execPath,
+    const result = runEsbuild(
       [
-        esbuildCli,
         join(REPOSITORY_ROOT, relativePath),
         '--bundle',
         '--platform=node',
@@ -177,7 +171,7 @@ async function importCoreModule(relativePath) {
         '--log-level=warning',
         `--outfile=${outfile}`,
       ],
-      { cwd: REPOSITORY_ROOT, stdio: 'inherit', windowsHide: true },
+      { cwd: REPOSITORY_ROOT },
     );
     if (result.error !== undefined) {
       throw result.error;
