@@ -1,0 +1,201 @@
+/*!
+ * 本文件使用的 YAML 解析能力来自 yaml（https://github.com/eemeli/yaml）。
+ * ISC License — Copyright 2018-2025 Eemeli Aro <eemeli@gmail.com>。
+ */
+import { LineCounter, parseDocument, type Document } from 'yaml';
+
+/** 一条可定位的校验问题：稳定错误码、文件相对路径、可得时的行号与中文说明。 */
+export interface ConfigIssue {
+  readonly code: string;
+  readonly file: string;
+  readonly line?: number;
+  readonly message: string;
+}
+
+const CHECK_KEYS = ['test', 'typecheck', 'lint', 'build'] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasOwn(record: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
+function preview(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function makeIssue(
+  code: string,
+  file: string,
+  message: string,
+  line?: number,
+): ConfigIssue {
+  return line === undefined ? { code, file, message } : { code, file, line, message };
+}
+
+/** 在已解析的 YAML 文档里，按字段路径找到对应节点所在的行号（1 开始）。 */
+function lineAtPath(
+  doc: Document.Parsed,
+  lineCounter: LineCounter,
+  path: readonly (string | number)[],
+): number | undefined {
+  try {
+    const node: unknown = doc.getIn([...path], true);
+    if (typeof node !== 'object' || node === null || !('range' in node)) {
+      return undefined;
+    }
+    const range = (node as { range?: unknown }).range;
+    if (Array.isArray(range) && typeof range[0] === 'number') {
+      return lineCounter.linePos(range[0]).line;
+    }
+  } catch {
+    // 行号是尽力提供的定位信息，解析失败时省略。
+  }
+  return undefined;
+}
+
+/**
+ * 校验 acu/config.yaml 的文本内容（票据 02 只覆盖项目配置的基本结构）。
+ * 所有问题一次性收集，返回稳定错误码与中文说明；不向调用方抛出 YAML 英文异常。
+ */
+export function validateConfigText(text: string, file = 'acu/config.yaml'): ConfigIssue[] {
+  const issues: ConfigIssue[] = [];
+  const lineCounter = new LineCounter();
+
+  let doc: Document.Parsed;
+  try {
+    doc = parseDocument(text, { lineCounter, prettyErrors: false, uniqueKeys: true });
+  } catch {
+    issues.push(makeIssue('config.syntax', file, 'acu/config.yaml 不是合法的 YAML，请检查缩进、引号与括号。'));
+    return issues;
+  }
+
+  if (doc.errors.length > 0) {
+    const seenLines = new Set<number>();
+    for (const error of doc.errors) {
+      let line: number | undefined;
+      try {
+        line = lineCounter.linePos(error.pos[0]).line;
+      } catch {
+        line = undefined;
+      }
+      if (line !== undefined) {
+        if (seenLines.has(line)) {
+          continue;
+        }
+        seenLines.add(line);
+      }
+      issues.push(
+        makeIssue(
+          'config.syntax',
+          file,
+          'acu/config.yaml 不是合法的 YAML，请检查缩进、引号、冒号与括号是否配对。',
+          line,
+        ),
+      );
+    }
+    return issues;
+  }
+
+  const value: unknown = doc.toJS();
+  if (!isRecord(value)) {
+    issues.push(makeIssue('config.invalid-type', file, 'acu/config.yaml 顶层必须是映射（键值对）。'));
+    return issues;
+  }
+
+  const add = (
+    code: string,
+    message: string,
+    path: readonly (string | number)[],
+  ): void => {
+    issues.push(makeIssue(code, file, message, lineAtPath(doc, lineCounter, path)));
+  };
+
+  // version：必须是整数 1，不能是字符串或其它数值。
+  if (!hasOwn(value, 'version') || value.version === null) {
+    add('config.missing-field', '缺少必填字段 version（必须为整数 1）。', ['version']);
+  } else if (typeof value.version !== 'number' || !Number.isInteger(value.version) || value.version !== 1) {
+    add('config.invalid-version', `version 必须为整数 1（当前值为 ${preview(value.version)}）。`, [
+      'version',
+    ]);
+  }
+
+  // language：非空字符串。
+  if (!hasOwn(value, 'language') || value.language === null) {
+    add('config.missing-field', '缺少必填字段 language（非空字符串，例如 zh-CN）。', ['language']);
+  } else if (typeof value.language !== 'string' || value.language.trim().length === 0) {
+    add('config.invalid-value', 'language 必须是非空字符串（例如 zh-CN）。', ['language']);
+  }
+
+  // project：映射，且 name 与 summary 均为非空字符串。
+  if (!hasOwn(value, 'project') || value.project === null) {
+    add('config.missing-field', '缺少必填字段 project（包含 name 与 summary 的映射）。', ['project']);
+  } else if (!isRecord(value.project)) {
+    add('config.invalid-type', 'project 必须是包含 name 与 summary 的映射。', ['project']);
+  } else {
+    const project = value.project;
+    if (!hasOwn(project, 'name') || project.name === null) {
+      add('config.missing-field', '缺少必填字段 project.name（非空字符串）。', ['project', 'name']);
+    } else if (typeof project.name !== 'string' || project.name.trim().length === 0) {
+      add('config.invalid-value', 'project.name 必须是非空字符串。', ['project', 'name']);
+    }
+    if (!hasOwn(project, 'summary') || project.summary === null) {
+      add('config.missing-field', '缺少必填字段 project.summary（非空字符串）。', ['project', 'summary']);
+    } else if (typeof project.summary !== 'string' || project.summary.trim().length === 0) {
+      add('config.invalid-value', 'project.summary 必须是非空字符串。', ['project', 'summary']);
+    }
+  }
+
+  // checks：可选映射；已知的四个检查命令存在时必须是非空字符串。
+  if (hasOwn(value, 'checks')) {
+    if (!isRecord(value.checks)) {
+      add(
+        'config.invalid-type',
+        'checks 必须是映射（键值对），可包含 test、typecheck、lint、build。',
+        ['checks'],
+      );
+    } else {
+      const checks = value.checks;
+      for (const key of CHECK_KEYS) {
+        if (!hasOwn(checks, key)) {
+          continue;
+        }
+        const command = checks[key];
+        if (typeof command !== 'string' || command.trim().length === 0) {
+          add(
+            'config.invalid-value',
+            `checks.${key} 必须是非空字符串；没有该命令时请省略这个键。`,
+            ['checks', key],
+          );
+        }
+      }
+    }
+  }
+
+  // conventions：可选字符串数组。
+  if (hasOwn(value, 'conventions')) {
+    if (!Array.isArray(value.conventions)) {
+      add('config.invalid-type', 'conventions 必须是字符串数组。', ['conventions']);
+    } else {
+      const conventions = value.conventions;
+      for (let index = 0; index < conventions.length; index += 1) {
+        const item: unknown = conventions[index];
+        if (typeof item !== 'string') {
+          add(
+            'config.invalid-value',
+            `conventions[${index}] 必须是字符串。`,
+            ['conventions', index],
+          );
+        }
+      }
+    }
+  }
+
+  return issues;
+}

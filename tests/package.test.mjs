@@ -34,6 +34,24 @@ describe('npm 包与构建产物契约', () => {
     assert.ok(manifest.files.includes('dist'), 'files 应包含 dist');
   });
 
+  it('发布文件包含 skills，使包内 acu-* 技能随 npm 包发布', () => {
+    assert.ok(Array.isArray(manifest.files), 'package.json 应声明 files');
+    assert.ok(manifest.files.includes('skills'), 'files 应包含 skills');
+    const skillEntries = readdirSync(join(REPOSITORY_ROOT, 'skills'), { withFileTypes: true }).filter(
+      (entry) => entry.isDirectory() && entry.name.startsWith('acu-'),
+    );
+    assert.ok(
+      skillEntries.some((entry) => entry.name === 'acu-init'),
+      'skills/ 应包含 acu-init',
+    );
+    for (const entry of skillEntries) {
+      assert.ok(
+        readFileSync(join(REPOSITORY_ROOT, 'skills', entry.name, 'SKILL.md'), 'utf8').length > 0,
+        `${entry.name}/SKILL.md 应存在且非空`,
+      );
+    }
+  });
+
   it('构建后的 dist/cli.js 以 #!/usr/bin/env node 开头，可直接作为 acu 执行', () => {
     accessSync(BUILT_CLI, constants.R_OK);
     const contents = readFileSync(BUILT_CLI, 'utf8');
