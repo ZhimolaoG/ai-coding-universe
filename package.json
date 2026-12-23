@@ -9,18 +9,24 @@
   },
   "files": [
     "dist",
-    "skills"
+    "skills",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "build": "node scripts/clean.mjs && node scripts/build.mjs && node scripts/postbuild.mjs",
+    "prepack": "npm run build",
     "pretest": "npm run build",
     "test": "node tests/run.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "check:skills": "node tests/skills-contract.test.mjs",
+    "check:pack": "node scripts/check-pack.mjs",
     "check:docs-links": "node scripts/check-docs-links.mjs",
+    "ci": "npm run check:skills && npm run typecheck && npm run lint && npm test && npm run build && npm run docs:build && npm run check:docs-links && npm run check:pack",
     "docs:dev": "vitepress dev site",
     "docs:build": "node scripts/build-docs.mjs",
     "docs:preview": "vitepress preview site"
