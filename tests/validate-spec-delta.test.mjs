@@ -166,7 +166,8 @@ describe('acu validate：规范增量与需求块', () => {
     const delta = deltaText([
       ['新增需求', [added]],
       ['修改需求', [modified]],
-      ['删除需求', ['### REQ-AUTH-003 退出登录']],
+      // 删除只需给出编号；这里即使附带正文也按规则被忽略，不要求规范用语或验收场景。
+      ['删除需求', ['### REQ-AUTH-003\n\n删除正文可以写说明，但校验会忽略它。']],
     ]);
     const project = createSpecProject({ delta, main: { auth: main } });
     try {
@@ -273,6 +274,36 @@ describe('acu validate：规范增量与需求块', () => {
       } finally {
         okProject.cleanup();
       }
+    }
+  });
+
+  it('修改需求必须给出完整替换全文：只写标题会被判为缺少规范用语与验收场景', () => {
+    const main = mainSpec([
+      requirementBlock({
+        id: 'REQ-AUTH-001',
+        title: '登录入口',
+        prose: '登录页必须接受邮箱与密码。',
+      }),
+    ]);
+    const project = createSpecProject({
+      main: { auth: main },
+      delta: deltaText([['修改需求', ['### REQ-AUTH-001 登录入口']]]),
+    });
+    try {
+      const result = expectFailure(project, {
+        code: 'spec.missing-normative-word',
+        patterns: [
+          /REQ-AUTH-001/,
+          /必须/,
+          /应该/,
+          /可以/,
+          /acu\/changes\/add-login\/specs\/auth\/spec\.md:\d+/,
+        ],
+      });
+      assert.match(result.stderr, /\[spec\.missing-acceptance-scenario\]/);
+      assert.match(result.stderr, /REQ-AUTH-001/);
+    } finally {
+      project.cleanup();
     }
   });
 
