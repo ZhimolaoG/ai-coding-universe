@@ -1,5 +1,6 @@
 import { runArchive } from './commands/archive.js';
 import { runInit } from './commands/init.js';
+import { runStatus } from './commands/status.js';
 import { runUpdate } from './commands/update.js';
 import { runValidate } from './commands/validate.js';
 import { commandNames, isKnownCommand } from './commands.js';
@@ -61,6 +62,10 @@ export async function runCli(
 
   if (command === 'validate') {
     return runValidate(rest, io, runtime);
+  }
+
+  if (command === 'status') {
+    return runStatus(rest, io, runtime);
   }
 
   if (command === 'archive') {
