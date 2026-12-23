@@ -166,7 +166,12 @@ describe('文档契约：VitePress 文档站', () => {
       /check-docs-links/,
       '应提供独立的站内链接检查脚本入口',
     );
-    assert.ok(manifest.files?.includes('README.md') || true, 'files 字段由打包票据维护');
+    for (const required of ['dist', 'skills', 'README.md', 'LICENSE']) {
+      assert.ok(
+        manifest.files?.includes(required),
+        `files 应显式包含 ${required}，发布包由白名单决定`,
+      );
+    }
   });
 
   it('配置声明中文语言、合理的 base 与覆盖六个部分的导航', async () => {

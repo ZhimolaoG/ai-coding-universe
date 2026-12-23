@@ -1,0 +1,48 @@
+name: Publish to npm
+
+# 只有维护者配置 NPM_TOKEN 并显式触发后才会真正发布。
+# 不要在 pull request 上运行，也不要提交 npm token。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: 发布 ai-coding-universe 到 npm
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: 安装依赖
+        run: npm ci
+      - name: 构建 CLI
+        run: npm run build
+      - name: 校验发布标签与 package.json 版本一致
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "标签 v${VERSION} 与 package.json 版本不一致：${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+      - name: 发布到 npm
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
