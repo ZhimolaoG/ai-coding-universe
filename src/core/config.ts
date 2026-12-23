@@ -11,7 +11,42 @@ import type { ValidationIssue } from './issues.js';
  */
 export type ConfigIssue = ValidationIssue;
 
-const CHECK_KEYS = ['test', 'typecheck', 'lint', 'build'] as const;
+export const CHECK_KEYS = ['test', 'typecheck', 'lint', 'build'] as const;
+export type CheckKey = (typeof CHECK_KEYS)[number];
+
+/** acu/config.yaml 中一条已配置的检查命令。 */
+export interface ConfiguredCheck {
+  readonly key: CheckKey;
+  readonly command: string;
+}
+
+/**
+ * 读取配置文本中合法的检查命令（test/typecheck/lint/build）。
+ * 配置语法错误、缺少 checks 或某项不是非空字符串时忽略该项，由配置校验另行报错。
+ */
+export function readConfiguredChecks(text: string): ConfiguredCheck[] {
+  let value: unknown;
+  try {
+    const doc = parseDocument(text, { prettyErrors: false, uniqueKeys: true });
+    if (doc.errors.length > 0) {
+      return [];
+    }
+    value = doc.toJS();
+  } catch {
+    return [];
+  }
+  if (!isRecord(value) || !isRecord(value.checks)) {
+    return [];
+  }
+  const checks: ConfiguredCheck[] = [];
+  for (const key of CHECK_KEYS) {
+    const command = value.checks[key];
+    if (typeof command === 'string' && command.trim().length > 0) {
+      checks.push({ key, command: command.trim() });
+    }
+  }
+  return checks;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,6 +1,11 @@
 import { existsSync, readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
-import { validateConfigText, type ConfigIssue } from '../core/config.js';
+import {
+  readConfiguredChecks,
+  validateConfigText,
+  type ConfigIssue,
+  type ConfiguredCheck,
+} from '../core/config.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import { isValidChangeId, validateProposalText } from '../core/proposal.js';
 import { parseRequirementBlocks } from '../core/requirement.js';
@@ -15,6 +20,7 @@ import {
   type SpecDelta,
 } from '../core/spec-delta.js';
 import { validateTasksText } from '../core/tasks.js';
+import { validateReviewText } from '../core/review.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
@@ -70,16 +76,25 @@ function parseValidateArgs(argv: readonly string[]): ParseResult<ValidateOptions
   return { ok: true, value: changeId === undefined ? { json } : { json, changeId } };
 }
 
-function readConfigIssues(cwd: string): ConfigIssue[] {
+interface ConfigState {
+  readonly issues: ConfigIssue[];
+  readonly checks: readonly ConfiguredCheck[];
+}
+
+/** 读取 acu/config.yaml 的校验问题与已配置的检查命令（供审核报告证据校验使用）。 */
+function readConfigState(cwd: string): ConfigState {
   const configPath = join(cwd, 'acu', 'config.yaml');
   if (!existsSync(configPath)) {
-    return [
-      {
-        code: 'config.missing',
-        file: CONFIG_FILE,
-        message: '未找到 ACU 项目配置 acu/config.yaml；请先在 Agent 中运行 /acu-init 生成。',
-      },
-    ];
+    return {
+      issues: [
+        {
+          code: 'config.missing',
+          file: CONFIG_FILE,
+          message: '未找到 ACU 项目配置 acu/config.yaml；请先在 Agent 中运行 /acu-init 生成。',
+        },
+      ],
+      checks: [],
+    };
   }
 
   let isFile = false;
@@ -89,25 +104,35 @@ function readConfigIssues(cwd: string): ConfigIssue[] {
     isFile = false;
   }
   if (!isFile) {
-    return [
-      {
-        code: 'config.unreadable',
-        file: CONFIG_FILE,
-        message: '无法读取 acu/config.yaml：它必须是可读的普通文件。',
-      },
-    ];
+    return {
+      issues: [
+        {
+          code: 'config.unreadable',
+          file: CONFIG_FILE,
+          message: '无法读取 acu/config.yaml：它必须是可读的普通文件。',
+        },
+      ],
+      checks: [],
+    };
   }
 
   try {
-    return validateConfigText(readFileSync(configPath, 'utf8'), CONFIG_FILE);
+    const text = readFileSync(configPath, 'utf8');
+    return {
+      issues: validateConfigText(text, CONFIG_FILE),
+      checks: readConfiguredChecks(text),
+    };
   } catch {
-    return [
-      {
-        code: 'config.unreadable',
-        file: CONFIG_FILE,
-        message: '无法读取 acu/config.yaml：它必须是可读的普通文件。',
-      },
-    ];
+    return {
+      issues: [
+        {
+          code: 'config.unreadable',
+          file: CONFIG_FILE,
+          message: '无法读取 acu/config.yaml：它必须是可读的普通文件。',
+        },
+      ],
+      checks: [],
+    };
   }
 }
 
@@ -663,6 +688,49 @@ function formatIssue(issue: ValidationIssue): string {
   return `  ${scope}${location} [${issue.code}] ${issue.message}`;
 }
 
+/** 读取一个活跃变更的 review.md 并校验；文件不存在时视为尚未进入审核阶段。 */
+function readReviewIssues(
+  cwd: string,
+  changeId: string,
+  checks: readonly ConfiguredCheck[],
+): ValidationIssue[] {
+  const file = `acu/changes/${changeId}/review.md`;
+  const reviewPath = join(cwd, 'acu', 'changes', changeId, 'review.md');
+  if (!existsSync(reviewPath)) {
+    return [];
+  }
+  let isFile = false;
+  try {
+    isFile = statSync(reviewPath).isFile();
+  } catch {
+    isFile = false;
+  }
+  if (!isFile) {
+    return [
+      makeIssue({
+        code: 'review.unreadable',
+        file,
+        changeId,
+        message: `无法读取 ${file}：审核报告必须是可读的普通文件。`,
+      }),
+    ];
+  }
+  let text: string;
+  try {
+    text = readFileSync(reviewPath, 'utf8');
+  } catch {
+    return [
+      makeIssue({
+        code: 'review.unreadable',
+        file,
+        changeId,
+        message: `无法读取 ${file}：审核报告必须是可读的普通文件。`,
+      }),
+    ];
+  }
+  return validateReviewText(text, { file, changeId, checks });
+}
+
 export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {
   const parsed = parseValidateArgs(argv);
   if (!parsed.ok) {
@@ -670,7 +738,8 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
   }
   const options = parsed.value;
   const cwd = runtime.cwd;
-  const issues: ValidationIssue[] = [...readConfigIssues(cwd)];
+  const configState = readConfigState(cwd);
+  const issues: ValidationIssue[] = [...configState.issues];
 
   const activeIds = listChangeIds(join(cwd, 'acu', 'changes'));
   const archiveIds = listChangeIds(join(cwd, 'acu', 'archive'));
@@ -732,6 +801,11 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     );
   }
 
+  // 第五阶段：审核报告只在文件存在时校验；缺少 review.md 是尚未进入审核阶段的正常状态。
+  for (const id of targetIds) {
+    issues.push(...readReviewIssues(cwd, id, configState.checks));
+  }
+
   if (options.json) {
     io.out(`${JSON.stringify({ version: 1, ok: issues.length === 0, issues }, null, 2)}\n`);
     return issues.length === 0 ? 0 : 1;
@@ -741,7 +815,7 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     const changeNote =
       targetIds.length === 0
         ? '未发现活跃变更。'
-        : `${targetIds.length} 个活跃变更的提案、规范增量与已存在的任务清单合法。`;
+        : `${targetIds.length} 个活跃变更的提案、规范增量、已存在的任务清单与审核报告合法。`;
     io.out(`校验通过：acu/config.yaml 结构合法；${changeNote}\n`);
     return 0;
   }
