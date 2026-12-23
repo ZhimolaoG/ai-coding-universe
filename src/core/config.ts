@@ -3,14 +3,13 @@
  * ISC License — Copyright 2018-2025 Eemeli Aro <eemeli@gmail.com>。
  */
 import { LineCounter, parseDocument, type Document } from 'yaml';
+import type { ValidationIssue } from './issues.js';
 
-/** 一条可定位的校验问题：稳定错误码、文件相对路径、可得时的行号与中文说明。 */
-export interface ConfigIssue {
-  readonly code: string;
-  readonly file: string;
-  readonly line?: number;
-  readonly message: string;
-}
+/**
+ * 配置校验问题与提案校验问题使用同一形状：稳定错误码、文件相对路径、
+ * 可得时的行号与中文说明。保留原名 ConfigIssue 以兼容既有调用方。
+ */
+export type ConfigIssue = ValidationIssue;
 
 const CHECK_KEYS = ['test', 'typecheck', 'lint', 'build'] as const;
 

@@ -113,4 +113,80 @@ describe('包内 acu-* 技能契约', () => {
     assert.match(source, /业务/, 'acu-init 应明确不生成业务脚手架或修改业务代码');
     assert.match(source, /确认/, 'acu-init 应在写入前向用户确认');
   });
+
+  it('acu-discuss 覆盖设计树逐轮提问、规模与流程确认、跳过同意、提案与阶段闸门', () => {
+    const source = readFileSync(join(SKILLS_DIRECTORY, 'acu-discuss', 'SKILL.md'), 'utf8');
+    const requiredPhrases = [
+      '/acu-discuss',
+      '设计树',
+      'frontier',
+      '当前可回答',
+      '编号',
+      '推荐答案',
+      '等待用户回答',
+      '小改动',
+      '中等变更',
+      '大功能',
+      '适用流程',
+      '跳过阶段',
+      '跳过原因',
+      '明确同意',
+      '不得擅自跳过',
+      '基线提交',
+      'git rev-parse HEAD',
+      'git status --porcelain',
+      'proposal.md',
+      'acu/changes/',
+      '多个活跃变更',
+      '不写代码',
+      '不写规范',
+      '阶段闸门摘要',
+      '等待用户确认',
+      '不要自动调用',
+      '/acu-spec',
+      '/acu-implement',
+      '/acu-prototype',
+      '未运行 acu validate',
+      'references/proposal-template.md',
+      'references/question-round-guidance.md',
+    ];
+    for (const phrase of requiredPhrases) {
+      assert.ok(source.includes(phrase), `acu-discuss 技能应明确包含“${phrase}”`);
+    }
+
+    for (const reference of ['references/proposal-template.md', 'references/question-round-guidance.md']) {
+      const referencePath = join(SKILLS_DIRECTORY, 'acu-discuss', reference);
+      assert.ok(existsSync(referencePath), `acu-discuss 应包含 ${reference}`);
+      assert.ok(readFileSync(referencePath, 'utf8').trim().length > 0, `${reference} 不能为空`);
+    }
+
+    const template = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-discuss', 'references', 'proposal-template.md'),
+      'utf8',
+    );
+    for (const phrase of [
+      '- 变更 ID：',
+      '- 规模：',
+      '- 适用流程：',
+      '- 跳过阶段：',
+      '- 跳过原因：',
+      '- 基线提交：',
+      '## 背景与问题',
+      '## 目标',
+      '## 预期结果',
+      '## 范围',
+      '## 约束',
+      '不包含',
+    ]) {
+      assert.ok(template.includes(phrase), `提案模板应包含“${phrase}”`);
+    }
+
+    const guidance = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-discuss', 'references', 'question-round-guidance.md'),
+      'utf8',
+    );
+    for (const phrase of ['frontier', '推荐答案', '等待用户回答', '设计树']) {
+      assert.ok(guidance.includes(phrase), `提问指南应说明“${phrase}”`);
+    }
+  });
 });
