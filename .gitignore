@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.worktrees/
+*.tgz
+site/.vitepress/cache/
+site/.vitepress/dist/
