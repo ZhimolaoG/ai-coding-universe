@@ -28,6 +28,7 @@ export function renderHelp(version: string): string {
     '  acu init --agent <平台> [--global] [--link] [--copy] [--yes]',
     '  acu update [--agent <平台>] [--global]',
     '  acu validate [--json]',
+    '  acu status [--change <change-id>] [--json]',
     '  acu archive <change-id> [--json]',
     '',
     '平台标识：dsh、claude-code、codex、cursor、github-copilot、gemini-cli、opencode；',

@@ -1,0 +1,53 @@
+# /acu-help 路由参考（只读）
+
+本文件是 `/acu-help` 的只读参考：状态从哪里来、阶段如何对应下一步入口技能，以及命令速查。使用本文件时不要修改任何仓库文件，也不要代替用户执行 `/acu-*` 技能。
+
+## 状态从哪里来
+
+优先运行只读的 `acu status`（`acu` 不在 PATH 时用 `npx --yes ai-coding-universe status`）；可加 `--json` 读取结构化字段，或用 `--change <change-id>` 只看一个变更。CLI 不可用时说明“未运行 acu status”，改为读取：
+
+- `acu/config.yaml`（是否存在且可读）与 `acu/constitution.md`；
+- `acu/changes/<change-id>/proposal.md`（标题、规模、适用流程、跳过阶段）；
+- `acu/changes/<change-id>/specs/<capability>/spec.md`（是否有规范增量）；
+- `acu/changes/<change-id>/tasks.md`（任务未完成与已完成数）；
+- `acu/changes/<change-id>/review.md`（审核结论：通过、阻塞或缺失）。
+
+`acu status --json` 的稳定字段：顶层 `version`、`configured`、`changes`；每个变更含 `id`、`title`、`size`、`stage`、`tasks`（`{ done, total }` 或 `null`）、`next`、`reason`。
+
+## 阶段 → 下一步入口技能
+
+| 当前最可能的阶段 | 判断依据（只读） | 建议下一步 | 理由 |
+| --- | --- | --- | --- |
+| 未初始化 | 没有可读取的 `acu/config.yaml` | 先 `npx ai-coding-universe init`，再 `/acu-init` | 先安装 ACU 技能，再生成项目配置与原则 |
+| 已初始化、待讨论 | 有配置，但没有活跃变更，或变更缺少 `proposal.md` | `/acu-discuss` | 讨论需求与规模，创建或补全 `proposal.md` |
+| 规范设计 | 适用流程包含规范设计，但没有规范增量 | `/acu-spec` | 需要写出带需求编号与验收场景的规范增量及设计 |
+| 任务清单 | 适用流程包含任务清单，但没有 `tasks.md`（或还没有任务） | `/acu-tasks` | 需要把规范增量与设计拆成可验证的任务 |
+| 实现 | `tasks.md` 中还有未完成任务；或小改动流程提案后 | `/acu-implement` | 按任务清单（或提案范围）实现并勾选完成项 |
+| 审核 | 任务全部完成但没有 `review.md`，或结论为阻塞 | `/acu-review` | 尚未审核或需要复审并更新审核报告；阻塞时先修复阻塞项 |
+| 提交 | `review.md` 的结论为通过 | `/acu-commit` | 归档变更、合并主规格，并在用户确认后创建本地提交 |
+| 推送（可选） | 已有本地提交，用户另行提出推送 | `/acu-push` | 由用户显式发起的独立推送阶段；不创建 PR/MR、不自动合并、不删除分支 |
+| 可选验证原型 | 提案适用流程含原型，且存在需要实际验证的界面或状态问题 | `/acu-prototype` | 先以最便宜的原型验证问题，再回到规范或实现 |
+
+### 小改动流程
+
+- 适用流程不包含规范设计与任务清单（例如 `需求讨论 → 实现 → 审核 → 提交`）时，提案写完后建议 `/acu-implement`。
+- 实现完成后由用户显式运行 `/acu-review` 审核；审核通过后建议 `/acu-commit`。
+- 小改动流程即使没有 `tasks.md`，也不能跳过审核；`review.md` 缺失或结论阻塞时建议 `/acu-review`。
+
+### 多个活跃变更
+
+存在多个活跃变更时，逐个列出 `<change-id>`、标题、规模、任务进度、阶段与下一步建议；提醒用户先选定一个 `<change-id>` 再显式调用入口技能。不要替用户选择，也不要修改任何变更的产物。
+
+## 命令速查（全部只读）
+
+| 用途 | 命令 |
+| --- | --- |
+| 查看状态 | `acu status` |
+| 按变更查看状态 | `acu status --change <change-id>` |
+| 机器可读状态 | `acu status --json` |
+| 未安装 `acu` 时查看状态 | `npx --yes ai-coding-universe status` |
+| 校验 ACU 产物 | `acu validate`（或 `npx --yes ai-coding-universe validate`） |
+| 安装技能（首次） | `npx ai-coding-universe init --agent <平台>` |
+| 初始化项目配置 | 在 Agent 中显式运行 `/acu-init` |
+
+`/acu-help` 只读取状态并给出建议，不运行上述安装、初始化或任何写入命令，也不自动调用任何 `/acu-*` 技能；需要执行时由用户自己显式调用。

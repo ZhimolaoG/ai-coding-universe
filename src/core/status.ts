@@ -1,0 +1,133 @@
+/** `acu status` 能给出的下一阶段建议技能。 */
+export type StatusSkill =
+  | '/acu-init'
+  | '/acu-discuss'
+  | '/acu-spec'
+  | '/acu-tasks'
+  | '/acu-implement'
+  | '/acu-review'
+  | '/acu-commit';
+
+/** 状态推断使用的稳定阶段标签。 */
+export const STATUS_STAGES = ['初始化', '待讨论', '规范设计', '任务清单', '实现', '审核', '提交'] as const;
+export type StatusStage = (typeof STATUS_STAGES)[number];
+
+export interface StatusTaskProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
+export type StatusReviewVerdict = '通过' | '阻塞';
+
+/** 推断一个活跃变更所处阶段所需的全部事实；这些事实由命令层从磁盘读取。 */
+export interface StatusInferenceInput {
+  readonly configured: boolean;
+  readonly hasProposal: boolean;
+  readonly flow: string;
+  readonly hasSpecDelta: boolean;
+  readonly tasks: StatusTaskProgress | null;
+  readonly reviewExists: boolean;
+  readonly reviewVerdict: StatusReviewVerdict | null;
+}
+
+export interface StatusInference {
+  readonly stage: StatusStage;
+  readonly next: StatusSkill;
+  readonly reason: string;
+}
+
+/**
+ * 按设计 5.1 的优先级，从磁盘事实推断一个活跃变更的阶段与下一步建议。
+ * 纯函数：不读写文件、不抛异常；同一输入总是得到同一结果。
+ */
+export function inferChangeStatus(input: StatusInferenceInput): StatusInference {
+  if (!input.configured) {
+    return {
+      stage: '初始化',
+      next: '/acu-init',
+      reason: '尚未找到可读取的 acu/config.yaml；请先在 Agent 中运行 /acu-init 初始化项目配置与原则。',
+    };
+  }
+  if (!input.hasProposal) {
+    return {
+      stage: '待讨论',
+      next: '/acu-discuss',
+      reason: '活跃变更还缺少可读取的 proposal.md；请运行 /acu-discuss 讨论需求并生成提案。',
+    };
+  }
+
+  const flow = input.flow.trim();
+  if (flow.length === 0) {
+    return {
+      stage: '待讨论',
+      next: '/acu-discuss',
+      reason: '提案缺少「适用流程」字段；请回到 /acu-discuss 补全规模与适用流程。',
+    };
+  }
+  const includesSpec = flow.includes('规范设计');
+  const includesTasks = flow.includes('任务清单');
+  /** 小改动流程：不包含规范设计，也不包含任务清单。 */
+  const smallFlow = !includesSpec && !includesTasks;
+
+  if (includesSpec && !input.hasSpecDelta) {
+    return {
+      stage: '规范设计',
+      next: '/acu-spec',
+      reason: '适用流程包含规范设计，但还没有规范增量；请运行 /acu-spec 编写规范增量与设计文档。',
+    };
+  }
+
+  const tasks = input.tasks;
+  if (includesTasks && (tasks === null || tasks.total === 0)) {
+    return {
+      stage: '任务清单',
+      next: '/acu-tasks',
+      reason:
+        tasks === null
+          ? '适用流程包含任务清单，但还没有 tasks.md；请运行 /acu-tasks 拆分任务。'
+          : 'tasks.md 中还没有可执行任务；请运行 /acu-tasks 拆分任务。',
+    };
+  }
+
+  if (tasks !== null && tasks.done < tasks.total) {
+    const remaining = tasks.total - tasks.done;
+    return {
+      stage: '实现',
+      next: '/acu-implement',
+      reason: `还有 ${remaining} 项任务未完成（${tasks.done}/${tasks.total}）；请继续运行 /acu-implement，全部完成后由用户运行 /acu-review 审核。`,
+    };
+  }
+
+  // 小改动流程没有规范设计与任务清单可作完成标记；还没有 review.md 时仍视为在实现阶段，
+  // 由用户在实现完成后自行运行 /acu-review。
+  if (smallFlow && !input.reviewExists && (tasks === null || tasks.total === 0)) {
+    return {
+      stage: '实现',
+      next: '/acu-implement',
+      reason: '这是小改动流程：请按提案范围运行 /acu-implement；实现完成后由用户运行 /acu-review 审核。',
+    };
+  }
+
+  if (input.reviewVerdict === '通过') {
+    return {
+      stage: '提交',
+      next: '/acu-commit',
+      reason:
+        '审核结论为「通过」；请运行 /acu-commit 归档并在确认后创建本地提交，推送由用户另行运行 /acu-push。',
+    };
+  }
+  if (input.reviewVerdict === '阻塞') {
+    return {
+      stage: '审核',
+      next: '/acu-review',
+      reason: '审核结论为「阻塞」；请先修复阻塞项，再由用户重新运行 /acu-review 复审并更新 review.md。',
+    };
+  }
+  return {
+    stage: '审核',
+    next: '/acu-review',
+    reason: input.reviewExists
+      ? 'review.md 中没有可用的审核结论；请运行 /acu-review 生成有效报告。'
+      : '实现已完成，但还没有审核报告；请运行 /acu-review 审核并写入 review.md。',
+  };
+}
