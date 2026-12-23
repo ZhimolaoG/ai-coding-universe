@@ -473,16 +473,19 @@ describe('文档契约：工作流、产物与示例', () => {
       assert.deepEqual(result.mainSpecs, ['acu/specs/bookmarks/spec.md']);
 
       assert.equal(
-        project.read('acu/specs/bookmarks/spec.md'),
-        readFileSync(join(EXAMPLE_DIRECTORY, 'after', 'acu', 'specs', 'bookmarks', 'spec.md'), 'utf8'),
+        project.read('acu/specs/bookmarks/spec.md').replace(/\r\n/g, '\n'),
+        readFileSync(
+          join(EXAMPLE_DIRECTORY, 'after', 'acu', 'specs', 'bookmarks', 'spec.md'),
+          'utf8',
+        ).replace(/\r\n/g, '\n'),
       );
       assert.equal(project.exists(`acu/changes/${CHANGE_ID}`), false);
       assert.equal(
-        project.read(`acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`),
+        project.read(`acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`).replace(/\r\n/g, '\n'),
         readFileSync(
           join(EXAMPLE_DIRECTORY, 'change', 'specs', 'bookmarks', 'spec.md'),
           'utf8',
-        ),
+        ).replace(/\r\n/g, '\n'),
       );
     } finally {
       project.cleanup();

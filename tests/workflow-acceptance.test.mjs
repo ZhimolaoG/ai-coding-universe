@@ -337,11 +337,11 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       // /acu-prototype 与 /acu-help 的入口契约随安装一起就位（详细契约由各自的契约测试覆盖）。
       const prototypeSkill = project.read('.agents/skills/acu-prototype/SKILL.md');
       const helpSkill = project.read('.agents/skills/acu-help/SKILL.md');
-      assert.match(prototypeSkill, /^---\n[\s\S]*?name: acu-prototype[\s\S]*?---\n/u);
+      assert.match(prototypeSkill, /^---\r?\n[\s\S]*?name: acu-prototype[\s\S]*?---\r?\n/u);
       assert.match(prototypeSkill, /disable-model-invocation: true/u);
       assert.ok(prototypeSkill.includes('/acu-prototype'));
       assert.ok(project.exists('.agents/skills/acu-prototype/references/NOTES.md'));
-      assert.match(helpSkill, /^---\n[\s\S]*?name: acu-help[\s\S]*?---\n/u);
+      assert.match(helpSkill, /^---\r?\n[\s\S]*?name: acu-help[\s\S]*?---\r?\n/u);
       assert.ok(helpSkill.includes('/acu-help'));
       assert.ok(project.exists('.agents/skills/acu-help/references/routing.md'));
       for (const recommended of ['/acu-spec', '/acu-implement', '/acu-review', '/acu-commit', '/acu-push']) {
