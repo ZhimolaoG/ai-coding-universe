@@ -34,7 +34,7 @@ features:
 
 ## 当前状态
 
-本站在 GitHub Pages 在线发布：<https://zhimolaog.github.io/ai-coding-universe/>。文档站源码位于仓库的 `site/` 目录，也可本地构建阅读。安装命令与 CLI 行为以当前实现为准；npm 包尚未发布到 npm，发布前请使用从源码构建后的本地 CLI。
+本站在 GitHub Pages 在线发布：<https://zhimolaog.github.io/ai-coding-universe/>。文档站源码位于仓库的 `site/` 目录，也可本地构建阅读。`ai-coding-universe@0.1.0` 已发布到 npm：<https://www.npmjs.com/package/ai-coding-universe>，可直接用 `npx ai-coding-universe init` 安装。
 
 ::: tip 由你掌控节奏
 ACU 的十个入口技能都只应由用户显式调用，Agent 不会自动进入下一阶段；每个阶段结束时会展示摘要并等待你确认。

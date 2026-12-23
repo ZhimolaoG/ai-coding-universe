@@ -24,7 +24,7 @@ describe('npm 包与构建产物契约', () => {
   it('包名为 ai-coding-universe，提供 acu 可执行文件，要求 Node.js 20+，无第三方运行时依赖', () => {
     assert.equal(manifest.name, 'ai-coding-universe');
     assert.equal(manifest.type, 'module');
-    assert.equal(manifest.bin?.acu, './dist/cli.js');
+    assert.equal(manifest.bin?.acu, 'dist/cli.js');
     assert.equal(manifest.engines?.node, '>=20');
     assert.deepEqual(manifest.dependencies ?? {}, {});
   });

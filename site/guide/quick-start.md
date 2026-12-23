@@ -16,8 +16,8 @@
 npx ai-coding-universe init --agent dsh --yes
 ```
 
-::: warning npm 发布前
-仓库尚未发布到 npm。请先在 ACU 仓库执行 `npm ci --ignore-scripts` 与 `npm run build`，然后用 `node dist/cli.js init --agent dsh --yes` 执行同样的安装；安装后的技能、参数与输出一致。
+::: tip npm 包
+`ai-coding-universe` 已发布到 npm：<https://www.npmjs.com/package/ai-coding-universe>。上面的 `npx` 命令可以直接使用。
 :::
 
 - 把 `dsh` 换成你要使用的平台标识，或使用 `--agent all` 安装全部内置平台；`--agent` 可以重复指定，也可以用逗号分隔多个标识。

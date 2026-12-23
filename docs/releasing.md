@@ -2,7 +2,7 @@
 
 本文说明如何把 ACU 0.1.0 发布到 npm、把文档站部署到 GitHub Pages，以及发布前必须通过的检查。它写给仓库维护者，不随 npm 包发布。
 
-> 当前状态：文档站已部署到 GitHub Pages（<https://zhimolaog.github.io/ai-coding-universe/>），CI 已在 GitHub Actions 通过；npm 包**尚未发布到 npm**（仍需维护者提供 npm 发布凭据）。
+> 当前状态：文档站已部署到 GitHub Pages（<https://zhimolaog.github.io/ai-coding-universe/>），CI 已在 GitHub Actions 通过，`ai-coding-universe@0.1.0` 已发布到 npm（<https://www.npmjs.com/package/ai-coding-universe>）。
 
 ## 发布前检查
 
@@ -59,7 +59,7 @@ npx acu status
 
 ## 发布到 npm
 
-发布需要维护者的 npm 账号对该包有发布权限，以及一个 Automation 类型的 token。**不要把 token 写进仓库或提交到 Git。**
+发布需要维护者的 npm 账号对该包有发布权限，以及一个 Granular Access Token（Packages and scopes 选 Read and write，并启用 Bypass two-factor authentication）。**不要把 token 写进仓库或提交到 Git。**
 
 在 GitHub 仓库的 Settings → Secrets and variables → Actions 中添加名为 `NPM_TOKEN` 的 repository secret。
 
@@ -67,6 +67,8 @@ npx acu status
 2. 打与版本一致的标签，例如 `git tag v0.1.0 && git push origin v0.1.0`，触发 `.github/workflows/publish-npm.yml`；或在 GitHub Actions 页面选择 `Publish to npm` 并点击 Run workflow（`workflow_dispatch`）。
 3. `verify` job 先运行与 CI 相同的全部检查；通过后 `publish` job 执行 `npm publish --access public`，并以 `NODE_AUTH_TOKEN` 读取 `NPM_TOKEN`。标签触发时还会校验标签 `v<version>` 与 `package.json` 版本一致。
 4. 发布后可用 `npm view ai-coding-universe version` 与 `npx ai-coding-universe@0.1.0 --version` 核对。
+
+> npm 采用暂存发布（Staged Publishing）时，`npm publish` 成功只表示版本已进入暂存区。维护者还要在 npmjs.com 的 **Staged Packages** 页面用 2FA 点击 **Approve**，版本才会成为 `latest`。`0.1.0` 已按此流程完成审批上线；后续发版后请再次用 `npm view ai-coding-universe version` 确认 `latest`。
 
 也可以由维护者在本机手动发布：先登录 `npm login`，运行 `npm run ci`，再执行 `npm publish --access public`。不要在没有通过全部检查时发布。
 
@@ -95,4 +97,4 @@ README 的「文档站」一节已指向实际的 GitHub Pages URL。后续每�
 
 - 文档站已通过 GitHub Actions 部署到 GitHub Pages：<https://zhimolaog.github.io/ai-coding-universe/>；
 - GitHub Actions CI 已在 `main` 上成功运行（Ubuntu 与 Windows、Node.js 20 / 24）；
-- npm 包**尚未发布到 npm**：本地与 CI 的打包、安装验收已通过，仍需维护者配置 npm 账号与 `NPM_TOKEN`，再运行 `Publish to npm` 工作流或推送 `v0.1.0` 标签。
+- `ai-coding-universe@0.1.0` 已发布到 npm：<https://www.npmjs.com/package/ai-coding-universe>；后续新版本仍需通过 `Publish to npm` 工作流并完成可能出现的 Staged Packages 2FA 审批。

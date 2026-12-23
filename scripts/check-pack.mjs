@@ -75,8 +75,9 @@ export function validatePack({ manifest, files, repoRoot }) {
   if (manifest.name !== 'ai-coding-universe') {
     errors.push(`package.json 的 name 应为 ai-coding-universe，实际为 ${String(manifest.name)}。`);
   }
-  if (manifest.bin?.acu !== './dist/cli.js') {
-    errors.push('package.json 的 bin.acu 应指向 ./dist/cli.js。');
+  const binPath = typeof manifest.bin?.acu === 'string' ? manifest.bin.acu.replace(/^\.\//, '') : '';
+  if (binPath !== 'dist/cli.js') {
+    errors.push('package.json 的 bin.acu 应指向 dist/cli.js。');
   }
   if (manifest.engines?.node !== '>=20') {
     errors.push('package.json 的 engines.node 应为 >=20。');

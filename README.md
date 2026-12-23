@@ -78,7 +78,7 @@ AI Coding Universe（ACU）0.1.0 是一套遵循开放 Agent Skills 标准的技
 npx ai-coding-universe init --agent dsh --yes
 ```
 
-> 当前仓库还没有发布到 npm。发布前请从源码构建，用等价的本地入口执行，参数与发布后的 `npx` 命令完全一致：
+npm 包页面：<https://www.npmjs.com/package/ai-coding-universe>。也可以从源码构建后使用等价的本地入口：
 
 ```bash
 npm ci --ignore-scripts
@@ -197,7 +197,7 @@ npm run ci               # 按 CI 顺序执行以上全部检查
 
 文档契约测试位于 `tests/docs-contract.test.mjs`，覆盖 README、文档结构、十个技能参考、安装映射、MIT 许可证、致谢、第一版边界、站内链接，以及示例产物经当前 CLI 校验与归档后的结果。
 
-CI、GitHub Pages 部署与 npm 发布所需的配置和步骤见[发布与部署说明](docs/releasing.md)。文档站已上线；npm 包**尚未发布到 npm**，请勿在真实发布前声称可以用 npm 安装。
+CI、GitHub Pages 部署与 npm 发布所需的配置和步骤见[发布与部署说明](docs/releasing.md)。文档站与 npm 包均已上线：<https://www.npmjs.com/package/ai-coding-universe>。
 
 ## 许可证
 

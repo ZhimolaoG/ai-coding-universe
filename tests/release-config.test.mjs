@@ -223,12 +223,12 @@ describe('发布配置：npm 包清单与发布说明', () => {
     assert.deepEqual(manifest.dependencies ?? {}, {});
     assert.equal(manifest.name, 'ai-coding-universe');
     assert.equal(manifest.version, '0.1.0');
-    assert.equal(manifest.bin?.acu, './dist/cli.js');
+    assert.equal(manifest.bin?.acu, 'dist/cli.js');
     assert.equal(manifest.engines?.node, '>=20');
     assert.equal(manifest.homepage, undefined, '当前没有真实 homepage，不应虚构');
   });
 
-  it('发布说明覆盖本地检查、npm pack 安装验证、NPM_TOKEN 与 Pages 配置，并如实说明尚未发布', () => {
+  it('发布说明覆盖本地检查、npm pack 安装验证、NPM_TOKEN 与 Pages 配置，并如实说明发布状态', () => {
     assert.ok(existsSync(join(REPOSITORY_ROOT, 'docs', 'releasing.md')), '应有 docs/releasing.md 发布说明');
     const releasing = read('docs/releasing.md');
     assert.match(releasing, /[\u4e00-\u9fff]/u);
@@ -240,7 +240,8 @@ describe('发布配置：npm 包清单与发布说明', () => {
       'NPM_TOKEN',
       'GitHub Pages',
       'workflow_dispatch',
-      '尚未',
+      '已发布',
+      'Staged Packages',
     ]) {
       assert.ok(releasing.includes(phrase), `发布说明应包含「${phrase}」`);
     }
@@ -249,18 +250,22 @@ describe('发布配置：npm 包清单与发布说明', () => {
     }
   });
 
-  it('README 指向已部署的 GitHub Pages 文档站并如实说明 npm 尚未发布', () => {
+  it('README 指向已部署的 GitHub Pages 文档站与已发布的 npm 包页面', () => {
     const readme = read('README.md');
     assert.ok(
       readme.includes('https://zhimolaog.github.io/ai-coding-universe/'),
       'README 应指向实际部署的文档站 URL',
     );
     assert.ok(!readme.includes('尚未部署'), '文档站已部署，README 不应再说尚未部署');
-    assert.ok(readme.includes('尚未发布到 npm'), 'README 应如实说明 npm 尚未发布');
+    assert.ok(
+      readme.includes('https://www.npmjs.com/package/ai-coding-universe'),
+      'README 应指向已发布的 npm 包页面',
+    );
+    assert.ok(!readme.includes('尚未发布'), 'npm 已发布，README 不应再说尚未发布');
     assert.ok(readme.includes('npm run ci'), 'README 的开发章节应提到 npm run ci');
     assert.ok(readme.includes('npm run check:pack'), 'README 的开发章节应提到 npm run check:pack');
     assert.ok(readme.includes('docs/releasing.md'), 'README 应链接发布说明');
-    assert.doesNotMatch(readme, /npmjs\.com\/package\/ai-coding-universe/, 'npm 发布前 README 不得出现 npm 包页面 URL');
+    assert.match(readme, /npmjs\.com\/package\/ai-coding-universe/, 'README 应包含 npm 包页面 URL');
   });
 });
 

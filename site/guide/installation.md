@@ -14,8 +14,8 @@ ACU 提供七个内置 Agent 平台的目录映射；同一套技能也可以手
 npx ai-coding-universe init --agent dsh --yes
 ```
 
-::: warning npm 发布前
-仓库尚未发布到 npm。发布前请在本仓库执行 `npm ci --ignore-scripts` 与 `npm run build`，然后运行 `node dist/cli.js init --agent dsh --yes`；参数与行为同发布后的 `npx` 命令一致。
+::: tip npm 包
+`ai-coding-universe` 已发布到 npm：<https://www.npmjs.com/package/ai-coding-universe>。
 :::
 
 也可以使用 `--agent=claude-code` 这样的等号写法，或一次指定多个平台：
