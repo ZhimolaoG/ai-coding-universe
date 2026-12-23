@@ -1,0 +1,42 @@
+# /acu-commit 归档与提交
+
+> 入口技能 `acu-commit`，**仅由用户显式调用**。技能文件：`skills/acu-commit/SKILL.md`。
+
+## 用途
+
+审核通过后，用 `acu archive <change-id>` 把规范增量合入主规格并把整个变更目录移入归档，然后在用户明确确认提交说明与文件清单后创建**一个本地 Git 提交**。它不自动推送：不执行 `git push`，也不自动调用 `/acu-push`。归档没有独立的 `/acu-archive` 技能。
+
+## 前置条件
+
+- 用户显式调用 `/acu-commit`，且目标活跃变更存在；多个活跃变更时先让你选择。
+- `review.md` 存在、结构有效、结论为“通过”且 `## 阻塞项` 为“无”。
+- 适用流程包含“任务清单”时 `tasks.md` 存在；只要 `tasks.md` 存在，全部任务都是 `[x]`。
+- 最终检查（`acu/config.yaml` 中已配置的命令与 `acu validate --change <change-id>`）通过。
+- 当前目录是 Git 仓库；任一前置不满足就停止，不归档、不暂存、不提交。
+
+## 典型输入
+
+- 选定变更的 `proposal.md`、`review.md`、规范增量、`design.md`、`tasks.md` 与可选的 `prototype/NOTES.md`。
+- `acu/config.yaml`、`acu/constitution.md` 的最终检查命令；相关主规格。
+- Git 状态与差异：`git status --porcelain`、`git diff`、`git diff --cached`、`git log --oneline -5`。
+
+## 典型输出
+
+- 运行 `acu archive <change-id>`（回退 `npx --yes ai-coding-universe archive <change-id>`），成功时合并规范增量、更新 `acu/specs/<capability>/spec.md`，并把 `acu/changes/<change-id>/` 移动到 `acu/archive/<change-id>/`。
+- 归档失败就停止；不手工绕过，不暂存、不提交；按错误修复后重新审核/调用。
+- 用户明确确认后执行 `git add -- <本次相关文件...>`（归档移动使用显式路径的 `git add -A -- acu/changes/<id> acu/archive/<id>`）与一次 `git commit -m "<中文提交说明>"`。
+- 只提交本次变更相关的代码与工作流文件；无关的未提交改动不暂存、不提交、不改写、不回退。默认一次变更一个提交，只有用户明确要求时才拆分。
+- 阶段摘要包含归档位置、更新的主规格、最终检查证据与本地提交 SHA；不自动调用 `/acu-push`。
+
+## 流程要点
+
+1. 验证全部前置闸门；不满足时只输出诊断与建议。
+2. 实际运行全部已配置的最终检查并记录命令与结果（未配置项写“未配置”）。
+3. 运行 `acu archive <change-id>`，检查退出码与归档后的目录状态。
+4. 查看 Git 状态与差异，列出精确的待暂存文件清单，说明被排除的无关改动。
+5. 生成全中文提交说明，展示完整文件清单、提交说明、检查结果与将执行的命令，**等待用户明确确认**。
+6. 确认后才暂存并提交；提交成功后核对结果。不执行 `git push`、不使用 `--amend` / `--no-verify`、不强制推送。
+
+## 下一步
+
+本地提交完成后，建议由你另行显式运行 `/acu-push` 完成推送（是否推送由你决定）。若前置失败或尚未确认，按摘要回到应修复的阶段，等待你决定。

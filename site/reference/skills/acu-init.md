@@ -1,0 +1,37 @@
+# /acu-init 初始化
+
+> 入口技能 `acu-init`，**仅由用户显式调用**。技能文件：`skills/acu-init/SKILL.md`。
+
+## 用途
+
+从仓库事实出发，确认项目名称、技术栈、检查命令与项目约定，生成或更新 `acu/config.yaml` 与 `acu/constitution.md`。它只建立或修订 ACU 的项目上下文，不写业务功能、不搭脚手架、不替用户推进到下一阶段。
+
+## 前置条件
+
+- 已按[安装指南](../../guide/installation.md)安装技能。
+- 在项目根目录的 Agent 中显式输入 `/acu-init`。
+- 已有 `acu/config.yaml` 或 `acu/constitution.md` 时进入更新模式：先展示现状与差异，只应用你确认的修改。
+
+## 典型输入
+
+- 仓库事实（只读）：`package.json` 与 scripts、锁文件、`pyproject.toml`、`Cargo.toml`、测试 / 类型检查 / lint / 构建配置、CI 配置、`GLOSSARY.md`、`docs/adr/`、README、Git 状态。
+- 你的回答或修正：项目名称与一句话摘要、文档语言（默认 `zh-CN`）、技术栈与包管理器、检查命令、项目约定。
+- 不是 Git 仓库时，你是否同意运行 `git init`（明确同意才会执行）。
+
+## 典型输出
+
+- `acu/config.yaml`：合法 YAML，含 `version: 1`、`language`、`project.name`、`project.summary`，可选的 `checks.test` / `typecheck` / `lint` / `build` 与 `conventions` 字符串数组；没有的检查项保持未配置，不写空字符串、不编造。
+- `acu/constitution.md`：中文项目原则。
+- 写入前会展示候选内容并等待你确认；写入后运行 `acu validate`（不可用时用 `npx --yes ai-coding-universe validate`，仍不可用则如实说明“未运行 acu validate”）。
+- 不生成业务源码、依赖、构建脚本或业务脚手架；不修改规范、变更或归档。
+
+## 流程要点
+
+1. 先读仓库事实，归纳语言、技术栈、包管理器、已有检查入口与目录约定。
+2. 向用户确认事实与约定；给每个问题附基于仓库事实的推荐答案；与事实冲突时请用户裁决。
+3. 展示完整的候选 YAML 与原则改动摘要，明确询问是否写入；只有明确确认后才写。
+4. 更新模式只改用户确认的字段和章节，保留未提及的内容与全部规范、变更、归档。
+
+## 下一步
+
+确认并完成校验后，建议你显式调用 `/acu-discuss` 讨论第一个需求、创建变更提案。

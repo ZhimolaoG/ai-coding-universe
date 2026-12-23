@@ -1,0 +1,10 @@
+version: 1
+language: zh-CN
+project:
+  name: bookmarks
+  summary: 一个本地书签命令行工具，用于保存、列出并按标签筛选书签。
+checks:
+  test: npm test
+conventions:
+  - 所有文档与提交说明使用中文
+  - 行为变更必须先写会失败的测试

@@ -19,17 +19,23 @@
     "pretest": "npm run build",
     "test": "node tests/run.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "check:docs-links": "node scripts/check-docs-links.mjs",
+    "docs:dev": "vitepress dev site",
+    "docs:build": "node scripts/build-docs.mjs",
+    "docs:preview": "vitepress preview site"
   },
   "dependencies": {},
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@types/node": "^20.19.25",
     "esbuild": "^0.28.2",
+    "esbuild-wasm": "^0.21.5",
     "eslint": "^9.39.1",
     "globals": "^16.5.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.47.0",
+    "vitepress": "^1.6.4",
     "yaml": "^2.9.1"
   }
 }
