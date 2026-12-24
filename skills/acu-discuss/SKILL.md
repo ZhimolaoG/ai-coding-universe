@@ -21,8 +21,10 @@ license: MIT
 
 1. `acu/config.yaml`、`acu/constitution.md`。
 2. `acu/changes/` 下的活跃变更目录与各自的 `proposal.md`；`acu/archive/` 下的归档目录名（判断新建还是更新、检查 ID 唯一、避免覆盖其它变更）。
-3. 相关 `acu/specs/` 主规格、`GLOSSARY.md`、`docs/adr/`、`README*`、`AGENTS.md`、`CLAUDE.md`，以及用户提到的文档与代码（只读）。
+3. 相关 `acu/specs/` 主规格、`acu/GLOSSARY.md`、`acu/adr/`、`README*`、`AGENTS.md`、`CLAUDE.md`，以及用户提到的文档与代码（只读）。
 4. Git 事实：`git rev-parse --is-inside-work-tree`、`git rev-parse HEAD`（可能失败，例如尚无提交）、`git status --porcelain`。只用只读命令，不初始化仓库、不暂存、不提交。
+
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
 
 ## 步骤
 

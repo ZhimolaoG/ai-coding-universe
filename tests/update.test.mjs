@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import {
+  assertManagedBlockGuides,
+  expectedManagedBlock,
+  extractManagedBlock,
+} from './support/managed-block.mjs';
 import { createTempProject, REPOSITORY_ROOT } from './support/temp-project.mjs';
 
 const START = '<!-- acu-workflow:start -->';
 const END = '<!-- acu-workflow:end -->';
 const PACKAGE_SKILL = join(REPOSITORY_ROOT, 'skills', 'acu-init', 'SKILL.md');
+const PACKAGE_SKILLS = readdirSync(join(REPOSITORY_ROOT, 'skills'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && entry.name.startsWith('acu-'))
+  .map((entry) => entry.name)
+  .sort();
 
 function occurrences(text, needle) {
   return text.split(needle).length - 1;
@@ -115,10 +124,25 @@ describe('acu update：刷新 ACU 管理内容并保留用户数据', () => {
     );
     assert.equal(agentsBefore.includes('## 用户自己的后记'), true);
 
+    const agentsBlock = extractManagedBlock(agentsAfter, 'AGENTS.md');
+    assertManagedBlockGuides(agentsBlock, 'update 刷新后的 AGENTS.md 受管区块');
+    assert.equal(
+      agentsBlock,
+      expectedManagedBlock(PACKAGE_SKILLS),
+      'update 应把旧区块原地刷新为共享模板的当前内容',
+    );
+
     const claudeAfter = project.read('CLAUDE.md');
     assert.ok(claudeAfter.startsWith('# Claude 用户说明\n\n请保留。\n'), 'CLAUDE.md 原有正文保留');
     assert.equal(occurrences(claudeAfter, START), 1);
     assert.match(claudeAfter, /\/acu-init/);
+    const claudeBlock = extractManagedBlock(claudeAfter, 'CLAUDE.md');
+    assertManagedBlockGuides(claudeBlock, 'update 刷新后的 CLAUDE.md 受管区块');
+    assert.equal(
+      claudeBlock,
+      expectedManagedBlock(PACKAGE_SKILLS),
+      'update 也应把 CLAUDE.md 的区块刷新为共享模板的当前内容',
+    );
 
     const after = project.snapshot();
     assert.deepEqual(acuData(after), acuData(before), 'acu/ 下用户数据必须逐字节不变');

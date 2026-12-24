@@ -39,8 +39,11 @@ npx ai-coding-universe init --agent dsh --yes
 
 - `acu/config.yaml`：版本、语言、项目名称与摘要、可选的 `test` / `typecheck` / `lint` / `build` 检查命令，以及约定列表。
 - `acu/constitution.md`：项目级开发与协作原则。
+- `acu/agents/work-items.md` 与 `acu/agents/domain.md`：写给后续 Agent 的仓库约定——工作项是 `acu/changes/<change-id>/` 的变更，状态由 `acu status` 推断；领域文档是 `acu/GLOSSARY.md` 与 `acu/adr/`。
+- `AGENTS.md` 中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`（已有 `CLAUDE.md` 时也写入）：导航到 `acu/` 与上面的约定文档。
+- `acu/specs/`、`acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）。
 
-写入前它会展示候选内容并等你确认；不存在可用的测试命令时不会编造。
+`acu/GLOSSARY.md` 与 `acu/adr/` 按需产生，不会在初始化阶段创建。写入前它会展示候选内容并等你确认；不存在可用的测试命令时不会编造。`/acu-init` 也会补齐项目级安装本来会创建的目录骨架与受管区块，所以只装了技能的仓库也可以从这一步开始。
 
 ## 3. 讨论第一个需求
 

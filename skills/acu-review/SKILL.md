@@ -24,9 +24,11 @@ license: MIT
 1. `acu/config.yaml` 与 `acu/constitution.md`：要执行的自动检查命令（`checks.test`、`checks.typecheck`、`checks.lint`、`checks.build`）、项目约定与原则。
 2. `acu/changes/` 下的活跃变更与各自的 `proposal.md`：重点看变更 ID、规模、适用流程、跳过阶段、范围、预期结果、`基线提交`；若有多个活跃变更，按适用条件先请用户确认目标。
 3. 选定变更的全部规范增量 `acu/changes/<change-id>/specs/<capability>/spec.md`、`design.md` 与 `tasks.md`：逐条读需求编号、验收场景、任务、依赖与验证标准；流程不含规范增量的小改动以提案的预期结果作为规范依据。
-4. `GLOSSARY.md` 与 `docs/adr/` 中相关的术语和架构决定，以及相关主规格 `acu/specs/<capability>/spec.md`（只读上下文）。
+4. `acu/GLOSSARY.md` 与 `acu/adr/` 中相关的术语和架构决定，以及相关主规格 `acu/specs/<capability>/spec.md`（只读上下文）。
 5. 选定的 `acu/changes/<change-id>/review.md`（若存在，复审时先读旧报告；最终覆盖为最新一次报告）。
 6. 本次变更的实际改动：源代码、测试、配置与产物；用只读 Git 命令（如 `git status --porcelain`、`git diff`）确认差异与无关改动。
+
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
 
 ## 步骤
 

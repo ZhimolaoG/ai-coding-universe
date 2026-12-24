@@ -24,8 +24,10 @@ license: MIT
 1. `acu/config.yaml` 与 `acu/constitution.md`：项目约定、原则与已配置的检查命令。
 2. `acu/changes/` 下的活跃变更与各自的 `proposal.md`：重点看变更 ID、规模、适用流程、跳过阶段、范围、预期结果与约束。若有多个活跃变更，按适用条件先请用户确认目标。
 3. 选定变更的全部规范增量 `acu/changes/<change-id>/specs/<capability>/spec.md`、`design.md` 与 `tasks.md`：逐条读需求编号、验收场景、设计边界、测试接缝、任务编号、对应需求、依赖与验证标准。流程包含任务清单却缺少 `tasks.md` 时，停下并建议先运行 `/acu-tasks`。
-4. 相关主规格 `acu/specs/<capability>/spec.md`、其它活跃变更的增量（只读）、`GLOSSARY.md` 与 `docs/adr/` 中相关的术语和架构决定。
+4. 相关主规格 `acu/specs/<capability>/spec.md`、其它活跃变更的增量（只读）、`acu/GLOSSARY.md` 与 `acu/adr/` 中相关的术语和架构决定。
 5. 相关源代码、测试、包清单与构建配置（只读，用于确认现有行为与测试设施）。用户确认过的规范、设计与任务清单是依据，不靠猜测补需求。
+
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
 
 ## 步骤
 

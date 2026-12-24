@@ -30,7 +30,7 @@ ACU 把一次变更组织成一条可暂停、可恢复、由用户掌控节奏�
 
 | 阶段 / 入口 | 主要输入 | 产物 / 动作 | 用户确认什么 | 确认后的建议下一步 |
 |---|---|---|---|---|
-| `/acu-init` 初始化 | 仓库事实、用户回答 | `acu/config.yaml`、`acu/constitution.md` | 项目名称、技术栈、检查命令、项目约定与候选写入内容 | `/acu-discuss` |
+| `/acu-init` 初始化 | 仓库事实、用户回答 | `acu/config.yaml`、`acu/constitution.md`、`acu/agents/` 约定层、`acu/` 目录骨架、ACU 受管区块 | 项目名称、技术栈、检查命令、项目约定、约定层内容与候选写入内容 | `/acu-discuss` |
 | `/acu-discuss` 需求讨论 | 用户想法、已有规格与文档、Git 事实 | `proposal.md`（含规模、流程、跳过原因与基线） | 逐轮问题答案、规模与流程、跳过阶段与原因、变更 ID、需求共识 | `/acu-spec`（中等/大功能）；`/acu-implement`（小改动）；可选 `/acu-prototype` |
 | `/acu-spec` 规范设计 | 提案、术语表、ADR、现有主规格 | 按能力的规范增量、`design.md` | 未决需求问题的答案、需求编号与验收场景、能力划分、设计取舍 | `/acu-tasks`（或跳过任务清单时 `/acu-implement`） |
 | `/acu-prototype` 验证原型 | 待验证的问题、已有规范/设计 | `prototype/` 与 `prototype/NOTES.md`，结论回写规范或设计 | 要验证的问题与判断标准、原型的操作观察、结论与回写内容 | `/acu-spec`、`/acu-tasks` 或 `/acu-discuss` |
@@ -56,6 +56,11 @@ your-project/
 ├─ acu/
 │  ├─ config.yaml                 # 项目配置与检查命令
 │  ├─ constitution.md             # 项目原则
+│  ├─ GLOSSARY.md                 # 领域术语（按需产生）
+│  ├─ adr/                        # 架构决定（按需产生）
+│  ├─ agents/
+│  │  ├─ work-items.md            # 工作项约定（/acu-init 写入）
+│  │  └─ domain.md                # 领域文档读取规则（/acu-init 写入）
 │  ├─ specs/<capability>/spec.md  # 长期主规格（归档时更新）
 │  ├─ changes/<change-id>/        # 活跃变更
 │  │  ├─ proposal.md
@@ -65,9 +70,11 @@ your-project/
 │  │  ├─ review.md
 │  │  └─ prototype/               # 可选
 │  └─ archive/<change-id>/        # 归档后的变更（保留原始增量）
-├─ AGENTS.md                      # 含 ACU 受管入口指引区块
+├─ AGENTS.md                      # 含 ACU 受管区块（已有 CLAUDE.md 时也写入）
 └─ ...
 ```
+
+根目录的 `GLOSSARY.md`、`docs/adr/` 与 `docs/agents/` 不属于 ACU 的工作流；ACU 的领域文档与约定都在 `acu/` 内。
 
 技能安装位置因平台而异（例如 `.agents/skills/acu-*`、`.claude/skills/acu-*`、`.github/skills/acu-*`），见[跨平台安装指南](./installation.md)。
 
@@ -78,6 +85,7 @@ your-project/
 - **没有 `/acu-archive`**：归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，它是 CLI 子命令而不是入口技能。
 - **状态与校验**：`acu status` / `acu validate` 只读；`acu status --json` 的顶层字段是 `version`、`ok`、`configured`、`changes`，每个变更是 `{ id, title, size, stage, tasks, next, reason }`。
 - **不对接外部 issue tracker**：第一版不读写 GitHub Issues、Linear 等外部追踪器；变更与规范保存在仓库 Markdown 中。
+- **ACU 有自己的目录**：状态、领域文档（`acu/GLOSSARY.md`、`acu/adr/`）、约定层（`acu/agents/`）与约定入口（ACU 受管区块）都归 ACU；仓库根目录的其它工作流文档保持原样。
 
 ## 相关文档
 

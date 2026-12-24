@@ -9,7 +9,7 @@
 ## 前置条件
 
 - 提案已由用户确认，且适用流程包含规范设计；或用户明确要求修订某个活跃变更的规范增量与设计。
-- 读过 `acu/config.yaml`、`acu/constitution.md`、`proposal.md`、`GLOSSARY.md`、相关 ADR、全部相关主规格；多个活跃变更时先确认目标 `<change-id>`。
+- 读过 `acu/config.yaml`、`acu/constitution.md`、`proposal.md`、`acu/GLOSSARY.md`、`acu/adr/` 的相关 ADR、全部相关主规格；多个活跃变更时先确认目标 `<change-id>`。
 - 影响外部可观察行为的未决问题必须先向用户提问并等待回答，不得猜测。
 
 ## 典型输入

@@ -227,6 +227,60 @@ describe('文档契约：VitePress 文档站', () => {
     }
   });
 
+  it('说明 /acu-init 的 acu/ 自有约定层、ACU 受管区块与领域文档边界', () => {
+    for (const phrase of [
+      'acu/agents/work-items.md',
+      'acu/agents/domain.md',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      'ACU 受管区块',
+    ]) {
+      assert.ok(README.includes(phrase), `README 应说明 /acu-init 的约定层「${phrase}」`);
+    }
+    const initPage = readChinese('site/reference/skills/acu-init.md');
+    for (const phrase of [
+      'acu/agents/work-items.md',
+      'acu/agents/domain.md',
+      '<!-- acu-workflow:start -->',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      'triage-labels.md',
+      '只应用你确认的修改',
+    ]) {
+      assert.ok(initPage.includes(phrase), `/acu-init 参考页应包含「${phrase}」`);
+    }
+    const quickStart = readChinese('site/guide/quick-start.md');
+    for (const phrase of [
+      'acu/agents/work-items.md',
+      'acu/agents/domain.md',
+      '<!-- acu-workflow:start -->',
+      'CLAUDE.md',
+      'acu/specs/',
+      'acu/GLOSSARY.md',
+    ]) {
+      assert.ok(quickStart.includes(phrase), `快速开始应说明「${phrase}」`);
+    }
+    for (const phrase of ['acu/agents/', 'acu/GLOSSARY.md', 'acu/adr/', 'ACU 受管区块']) {
+      assert.ok(WORKFLOW.includes(phrase), `工作流总览应说明「${phrase}」`);
+    }
+    for (const phrase of [
+      'acu/agents/',
+      'entry-block-template.md',
+      'triage-labels.md',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      '<!-- acu-workflow:start -->',
+    ]) {
+      assert.ok(ARTIFACTS.includes(phrase), `产物格式页应说明「${phrase}」`);
+    }
+    const index = readChinese('site/reference/skills/index.md');
+    for (const phrase of ['acu/agents/', 'ACU 受管区块']) {
+      assert.ok(index.includes(phrase), `命令总览应说明「${phrase}」`);
+    }
+  });
+
   it('没有留下 TODO、TBD 等未完成项或示例占位 URL', () => {
     const pages = [
       'README.md',
@@ -315,6 +369,30 @@ describe('文档契约：命令参考与安装指南', () => {
       'https://cursor.com/docs/skills',
     ]) {
       assert.ok(INSTALLATION.includes(url), `安装指南应提供官方资料链接 ${url}`);
+    }
+  });
+
+  it('安装指南把 --global 不写项目文件与之后运行 /acu-init 补齐产物连起来', () => {
+    const lines = INSTALLATION.split(/\r?\n/u);
+    const globalRow = lines.find((line) => line.startsWith('| `--global` |'));
+    const step5 = lines.find((line) => /^5\. /u.test(line));
+    assert.ok(globalRow, '安装选项表应有 --global 行');
+    assert.ok(step5, '安装副作用应保留步骤 5');
+
+    for (const [label, text] of [
+      ['--global 选项说明', globalRow],
+      ['步骤 5', step5],
+    ]) {
+      for (const phrase of [
+        '--global',
+        '不写当前项目的任何文件',
+        '/acu-init',
+        '目录骨架',
+        'acu/agents/',
+        'ACU 受管区块',
+      ]) {
+        assert.ok(text.includes(phrase), `${label}应写明「${phrase}」`);
+      }
     }
   });
 });
