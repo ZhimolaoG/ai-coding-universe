@@ -57,7 +57,7 @@ license: MIT
 
 ### 4. 运行校验并修正
 
-- 写完运行 `acu validate --change <change-id>`；`acu` 不在 PATH 时运行 `npx --yes ai-coding-universe validate --change <change-id>`。
+- 写完先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。
 - 按中文错误修正 `tasks.md`，然后重跑，直到任务语法、编号、依赖、需求引用与覆盖全部校验通过，或如实列出尚未解决的问题。只有全部校验通过才可宣称任务清单完成。
 - 若 CLI 无法运行：按本技能与 `references/task-breakdown-guidance.md` 的规则手工核对，并明确告诉用户“未运行 acu validate”；不得声称已通过自动校验。
 

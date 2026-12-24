@@ -2,6 +2,8 @@
 
 ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu archive` 这五个确定性命令（见 [CLI 参考](../../guide/cli.md)）。
 
+所有入口技能在运行 `acu` 子命令前都先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`）；只有本地入口不存在时才回退 `npx --yes ai-coding-universe ...`。不要只检查 `acu` 是否在 PATH 中。
+
 十个入口都设置了 `disable-model-invocation: true`，并在正文中声明“仅由用户显式调用”；支持该字段的平台会强制执行，不支持该字段的平台依靠技能正文的最佳努力约束。每个阶段结束时技能会展示摘要并等待你确认，**不会自动调用下一个技能**。
 
 | 入口 | 中文名 | 用途 | 主要产物 | 确认后的下一步 |

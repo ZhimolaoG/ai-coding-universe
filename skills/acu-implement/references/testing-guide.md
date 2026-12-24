@@ -38,7 +38,7 @@
 - 在阶段摘要中记录**实际运行的命令**与**结果**：通过、**失败**（含关键输出）或“**未配置**”。未配置的检查写“未配置”，**不得编造**结果或声称通过；没有运行过的命令不能写成通过。
 - 检查失败时先修复并重跑；任务在相关检查通过前保持 `- [ ]`，不进入依赖它的下一项。与本次变更无关的失败也如实报告，不隐瞒。
 - 缺陷修复的**证据**包括：修复前复现测试的失败、修复后同一测试与相关检查的通过、以及该**回归测试**保留的位置。
-- 产物校验使用 `acu validate --change <change-id>`；不可用时尝试 `npx --yes ai-coding-universe validate --change <change-id>`；CLI 仍无法运行时手工核对规则，并明确说明“未运行 acu validate”。
+- 产物校验先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），再用它运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。CLI 仍无法运行时手工核对规则，并明确说明“未运行 acu validate”。
 
 ## 记录模板
 

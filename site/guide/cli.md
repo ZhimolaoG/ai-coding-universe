@@ -1,6 +1,6 @@
 # CLI 参考
 
-`acu` 是 ACU 的轻量命令行工具，负责确定性的安装、更新、校验、状态与归档。它**不调用模型、不访问网络**，没有第三方运行时依赖，要求 Node.js 20+。技能中需要这些操作时优先调用 `acu`；`acu` 不在 PATH 时改用 `npx --yes ai-coding-universe <命令>`。
+`acu` 是 ACU 的轻量命令行工具，负责确定性的安装、更新、校验、状态与归档。它**不调用模型、不访问网络**，没有第三方运行时依赖，要求 Node.js 20+。技能中需要这些操作时先解析项目本地 CLI：根 `package.json` 的 `bin` 中 `acu` 入口（ai-coding-universe 自身是 `node ./dist/cli.js <子命令>`）或 `node_modules/.bin/acu`；只有本地入口不存在时才改用 `npx --yes ai-coding-universe <命令>`。不要只检查 `acu` 是否在 PATH 中。
 
 ```text
 acu <命令> [选项]
@@ -16,7 +16,7 @@ acu --version
 | `acu status` | 查看活跃变更、任务进度与下一步建议 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
-`acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.1`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
+`acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
 
 ## 退出码与输出约定
 

@@ -22,7 +22,7 @@
 
 ## 典型输出
 
-- 运行 `acu archive <change-id>`（回退 `npx --yes ai-coding-universe archive <change-id>`），成功时合并规范增量、更新 `acu/specs/<capability>/spec.md`，并把 `acu/changes/<change-id>/` 移动到 `acu/archive/<change-id>/`。
+- 先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu archive <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe archive <change-id>`。成功时合并规范增量、更新 `acu/specs/<capability>/spec.md`，并把 `acu/changes/<change-id>/` 移动到 `acu/archive/<change-id>/`。
 - 归档失败就停止；不手工绕过，不暂存、不提交；按错误修复后重新审核/调用。
 - 用户明确确认后执行 `git add -- <本次相关文件...>`（归档移动使用显式路径的 `git add -A -- acu/changes/<id> acu/archive/<id>`）与一次 `git commit -m "<中文提交说明>"`。
 - 只提交本次变更相关的代码与工作流文件；无关的未提交改动不暂存、不提交、不改写、不回退。默认一次变更一个提交，只有用户明确要求时才拆分。

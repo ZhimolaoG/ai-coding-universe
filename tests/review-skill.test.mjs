@@ -216,7 +216,7 @@ describe('/acu-review 两轴审核技能', () => {
     assert.match(source, /不要自动调用[\s\S]{0,80}不要自动修复、归档、提交或推送|不自动[^\n]*提交/, '阶段结束不得自动提交');
   });
 
-  it('要求用 acu validate --change 校验报告，并提供 npx 与离线的中文回退', () => {
+  it('要求用 acu validate --change 校验报告，先解析本地 CLI 并提供 npx 与离线的中文回退', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       'acu validate --change <change-id>',

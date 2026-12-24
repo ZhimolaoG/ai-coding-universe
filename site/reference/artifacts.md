@@ -304,7 +304,7 @@ conventions:
 
 - `acu/agents/work-items.md`：工作项约定——工作项就是 `acu/changes/<change-id>/` 的变更，状态由 `acu status` 推断；ACU 0.1 不对接外部 issue tracker，也不使用 `.scratch/`。模板见 `skills/acu-init/references/work-items-template.md`。
 - `acu/agents/domain.md`：ACU 领域文档的读取规则。探索前读 `acu/GLOSSARY.md` 与 `acu/adr/`；文件不存在时静默继续，不主动建议创建。模板见 `skills/acu-init/references/domain-template.md`。
-- `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）里的 ACU 受管区块：`<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`。区块列出 ACU 的目录、入口技能与 `acu/agents/`；已有就原位刷新，不重复追加，标记外的正文保持不变。模板见 `skills/acu-init/references/entry-block-template.md`。
+- `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）里的 ACU 受管区块：`<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`。区块列出 ACU 的目录、入口技能与 `acu/agents/`，并要求先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口与 `node_modules/.bin/acu`）；只有本地入口不存在时才回退 npx，不能只凭 `acu` 不在 PATH 中判定没有本地 CLI。已有区块就原位刷新，不重复追加，标记外的正文保持不变。模板见 `skills/acu-init/references/entry-block-template.md`。
 - `acu/specs/`、`acu/changes/`、`acu/archive/`：`/acu-init` 与 `acu init` 都会确保它们存在；空目录写入 `.gitkeep`。
 
 边界：

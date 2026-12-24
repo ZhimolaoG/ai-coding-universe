@@ -14,7 +14,7 @@
 ## 2. 最终检查（必须实际运行并记录结果）
 
 - [ ] 在项目根目录逐项运行 `acu/config.yaml` 中已配置且非空的 `checks.test`、`checks.typecheck`、`checks.lint`、`checks.build`。
-- [ ] 运行 `acu validate --change <change-id>`（`acu` 不可用时 `npx --yes ai-coding-universe validate --change <change-id>`），结果通过。
+- [ ] 先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。结果通过。
 - [ ] 记录每项检查的确切命令与结果：通过/失败、退出码、关键输出或失败位置。可用如下证据格式：
 
   ```text
@@ -29,7 +29,7 @@
 
 ## 3. 归档（`acu archive <change-id>`）
 
-- [ ] 前置闸门与最终检查全部通过后才运行 `acu archive <change-id>`；`acu` 不在 PATH 时用 `npx --yes ai-coding-universe archive <change-id>`。
+- [ ] 前置闸门与最终检查全部通过后，先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu archive <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe archive <change-id>`。不要只检查 `acu` 是否在 PATH 中。
 - [ ] 退出码为 0；归档失败时停止，不得暂存或提交，不得手工继续掩盖失败。
 - [ ] 归档后 `acu/changes/<change-id>/` 已不存在，`acu/archive/<change-id>/` 存在，归档中的原规范增量仍可读。
 - [ ] 受影响的主规格 `acu/specs/<capability>/spec.md` 已合并：新增按增量顺序追加、修改原位整块替换并保留编号、删除的块被移除，主规格不含「新增需求 / 修改需求 / 删除需求」操作小节，只有一个一级标题。
@@ -37,7 +37,7 @@
 
 ### CLI 不可用时的回退
 
-只有 `acu` 与 `npx --yes ai-coding-universe` 都确实不可用时才手工归档：按设计文档 4.3，先在内存中读取全部主规格与规范增量并完成新增/修改/删除的存在性校验；新增追加、修改原位替换、删除移除；新能力标题取增量 H1 去掉「 规范增量」，已有主规格保留原标题；主规格只保留一个 H1 与需求块；全部结果校验通过后才用临时文件加 rename 写入，失败则恢复原字节；最后把整个变更目录移入 `acu/archive/<change-id>/`。完成后必须明确告诉用户「未运行 acu validate」且本次未使用 CLI 完成归档校验；如果无法可靠完成或结果无法验证，就停止，不得假装归档成功。
+只有本地 CLI 入口与 `npx --yes ai-coding-universe` 都确实不可用时才手工归档：按设计文档 4.3，先在内存中读取全部主规格与规范增量并完成新增/修改/删除的存在性校验；新增追加、修改原位替换、删除移除；新能力标题取增量 H1 去掉「 规范增量」，已有主规格保留原标题；主规格只保留一个 H1 与需求块；全部结果校验通过后才用临时文件加 rename 写入，失败则恢复原字节；最后把整个变更目录移入 `acu/archive/<change-id>/`。完成后必须明确告诉用户「未运行 acu validate」且本次未使用 CLI 完成归档校验；如果无法可靠完成或结果无法验证，就停止，不得假装归档成功。
 
 ## 4. 查看 Git 状态与差异
 

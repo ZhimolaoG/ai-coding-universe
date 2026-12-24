@@ -51,7 +51,7 @@ license: MIT
 - 逐项读取 `acu/config.yaml` 的 `checks.test`、`checks.typecheck`、`checks.lint`、`checks.build`，**实际运行已配置的命令**（在项目根目录执行），记录**运行的确切命令**与**结果证据**（通过或失败、退出码、关键输出或失败位置）。只记录真实运行过的命令与结果。
 - 配置中没有的检查项可以省略，也可以如实注明「**未配置**」；不得用别的命令冒充，**不得把未配置的检查写成通过，也不得编造通过结果**。
 - 任一已配置检查**失败**时，必须如实写入自动检查章节，并把失败及其影响列入**阻塞项**，结论必须是「**阻塞**」；不得跳过失败项继续，也不得只写“稍后处理”。
-- 写完报告后运行 `acu validate --change <change-id>`；`acu` 不在 PATH 时运行 `npx --yes ai-coding-universe validate --change <change-id>`。若 CLI 无法运行，按本技能与 `references/review-checklist.md` 手工核对报告，并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
+- 写完报告后先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。若 CLI 无法运行，按本技能与 `references/review-checklist.md` 手工核对报告，并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
 
 ### 4. 区分阻塞项与建议项并给出唯一结论
 

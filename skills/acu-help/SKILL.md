@@ -1,6 +1,6 @@
 ---
 name: acu-help
-description: "【仅用户显式调用】ACU 帮助（/acu-help）：只读当前仓库状态，优先调用 acu status（不可用时读取文件），说明活跃变更、最可能所处的阶段，以及下一步应显式调用哪个 /acu-* 入口技能和理由；未初始化时建议 npx ai-coding-universe init 与 /acu-init。本技能不改任何文件，也不代替用户执行技能。"
+description: "【仅用户显式调用】ACU 帮助（/acu-help）：只读当前仓库状态，优先解析本地 CLI 并调用 acu status（CLI 不可用时读取文件），说明活跃变更、最可能所处的阶段，以及下一步应显式调用哪个 /acu-* 入口技能和理由；未初始化时建议 npx ai-coding-universe init 与 /acu-init。本技能不改任何文件，也不代替用户执行技能。"
 disable-model-invocation: true
 license: MIT
 ---
@@ -21,8 +21,8 @@ license: MIT
 
 每次从磁盘读取当前状态，不假设上一阶段仍在同一会话：
 
-1. **优先调用 `acu status`**；`acu` 不在 PATH 中时尝试 `npx --yes ai-coding-universe status`。可以加 `--json` 获得结构化结果，或用 `--change <change-id>` 查看单个变更。这两个命令都只读。
-2. CLI 不可用（`acu` 与 `npx --yes ai-coding-universe` 都无法运行或返回错误）时，明确告诉用户**未运行 acu status**，然后直接读取文件做同样的判断：
+1. **优先用本地 CLI 运行 `acu status`**：先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行只读的 `acu status`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe status`。不要只检查 `acu` 是否在 PATH 中。可以加 `--json` 获得结构化结果，或用 `--change <change-id>` 查看单个变更。这两个命令都只读。
+2. CLI 不可用（本地 CLI 入口与 `npx --yes ai-coding-universe` 都无法运行或返回错误）时，明确告诉用户**未运行 acu status**，然后直接读取文件做同样的判断：
    - `acu/config.yaml` 是否存在且可读，`acu/constitution.md` 了解项目约定（若存在）；
    - `acu/changes/<change-id>/proposal.md`：标题、规模、适用流程、跳过阶段；
    - `acu/changes/<change-id>/specs/`：是否存在规范增量；

@@ -25,7 +25,7 @@
 - `## 阻塞项` 与 `## 建议项` 写“无”或列表；只有阻塞项为“无”时才允许结论为“通过”。存在阻塞项时结论必须是“阻塞”，修复后复审并更新报告。
 - `## 自动检查` 逐项记录已配置命令实际运行的命令与结果（例如“通过（退出码 0）”）；配置中没有的检查可以省略，也可以如实注明“未配置”，但不得编造通过。
 - 只写 `review.md`，不改业务代码、测试、依赖、配置、提案、规范、设计、任务或其它变更；不创建 Git 提交，不推送，不归档。
-- 写完运行 `acu validate --change <change-id>`（回退 `npx --yes ai-coding-universe validate --change <change-id>`）。
+- 写完先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。
 
 ## 流程要点
 

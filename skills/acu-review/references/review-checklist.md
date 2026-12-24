@@ -65,4 +65,4 @@
 - [ ] 含 `## 规范轴`、`## 质量轴`、`## 自动检查`、`## 阻塞项`、`## 建议项`，且每节非空。
 - [ ] 写明了比较基线（Git 基线或明确的非 Git 范围）。
 - [ ] `## 阻塞项` 是「无」或非空列表；结论为「通过」时必须为「无」（只含一个列表项的 `- 无` 同样算零阻塞项）。
-- [ ] 已运行 `acu validate --change <change-id>`（或 `npx --yes ai-coding-universe validate --change <change-id>`）；CLI 不可用时说明「未运行 acu validate」。
+- [ ] 先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。CLI 不可用时说明「未运行 acu validate」。

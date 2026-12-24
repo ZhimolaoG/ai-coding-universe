@@ -25,7 +25,7 @@
 - `对应需求：` 只引用本变更规范增量中新增或修改的需求编号（删除的需求不得引用）；每条新增或修改需求至少被一个任务引用。
 - `依赖：` 写 `无` 或编号更小且已存在的任务列表（如 `T1、T2`）；不得自依赖、引用缺失或更大的编号、成环。
 - `验证：` 写可运行命令或人工可核对的步骤与预期结果；不写“工作正常”。
-- 写完运行 `acu validate --change <change-id>`（回退 `npx --yes ai-coding-universe validate --change <change-id>`）。
+- 写完先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。
 
 ## 流程要点
 

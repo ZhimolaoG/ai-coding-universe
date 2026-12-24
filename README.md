@@ -4,7 +4,7 @@
 
 ## 简介
 
-AI Coding Universe（ACU）0.1.1 是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。它不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
+AI Coding Universe（ACU）0.1.2 是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。它不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
 
 - **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
 - **技能负责判断与对话，CLI 负责确定性操作**：十个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu archive` 负责校验、状态推断与规范合并。

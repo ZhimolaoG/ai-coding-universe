@@ -49,4 +49,4 @@ project:
 - 先用 `package.json` 的 `scripts`、`Makefile`、`pyproject.toml`、`Cargo.toml` 等事实推断候选命令，再由用户确认。不要为了填满四个检查项而写入不存在的命令。
 - 语言字段使用 BCP 47 风格标签（如 `zh-CN`、`en-US`），与 `language` 字段本身保持英文标识。
 - 更新模式先展示现有完整内容，只改用户确认的行；保留其它键、注释和顺序。不要自动重排或规范化整份 YAML。
-- 写完后运行 `acu validate`（或 `npx --yes ai-coding-universe validate` 回退）并如实报告结果；CLI 不可用时说明本次未运行自动校验。
+- 写完后按 `AGENTS.md` 受管区块的本地 CLI 规则运行 `validate`；只有本地入口不存在时才用 `npx --yes ai-coding-universe validate` 回退。如实报告结果；CLI 不可用时说明本次未运行自动校验。

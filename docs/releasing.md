@@ -2,7 +2,7 @@
 
 本文说明如何把 ACU 发布到 npm、把文档站部署到 GitHub Pages，以及发布前必须通过的检查。它写给仓库维护者，不随 npm 包发布。
 
-> 当前状态：文档站已部署到 GitHub Pages（<https://zhimolaog.github.io/ai-coding-universe/>），CI 已在 GitHub Actions 通过，`ai-coding-universe@0.1.1` 已发布到 npm（<https://www.npmjs.com/package/ai-coding-universe>）。
+> 当前状态：文档站已部署到 GitHub Pages（<https://zhimolaog.github.io/ai-coding-universe/>），CI 已在 GitHub Actions 通过，`ai-coding-universe@0.1.2` 已发布到 npm（<https://www.npmjs.com/package/ai-coding-universe>）。
 
 ## 发布前检查
 
@@ -34,7 +34,7 @@ npm run ci
 
 ```bash
 npm pack --dry-run --json      # 只列出将进入 tarball 的文件
-npm pack                       # 生成 ai-coding-universe-0.1.1.tgz
+npm pack                       # 生成 ai-coding-universe-0.1.2.tgz
 npm run check:pack             # 自动检查文件清单，失败时非零退出
 ```
 
@@ -54,7 +54,7 @@ npm run check:pack             # 自动检查文件清单，失败时非零退�
 npm pack
 mkdir acu-smoke && cd acu-smoke
 npm init -y
-npm install ../ai-coding-universe-0.1.1.tgz
+npm install ../ai-coding-universe-0.1.2.tgz
 npx acu --version
 npx ai-coding-universe init --agent dsh --yes
 npx acu validate
@@ -67,10 +67,10 @@ npx acu status
 
 在 GitHub 仓库的 Settings → Secrets and variables → Actions 中添加名为 `NPM_TOKEN` 的 repository secret。
 
-1. 确认 `package.json` 的 `version`（当前 `0.1.1`）已经更新，并提交、推送对应改动。
-2. 打与版本一致的标签，例如 `git tag v0.1.1 && git push origin v0.1.1`，触发 `.github/workflows/publish-npm.yml`；或在 GitHub Actions 页面选择 `Publish to npm` 并点击 Run workflow（`workflow_dispatch`）。
+1. 确认 `package.json` 的 `version`（当前 `0.1.2`）已经更新，并提交、推送对应改动。
+2. 打与版本一致的标签，例如 `git tag v0.1.2 && git push origin v0.1.2`，触发 `.github/workflows/publish-npm.yml`；或在 GitHub Actions 页面选择 `Publish to npm` 并点击 Run workflow（`workflow_dispatch`）。
 3. `verify` job 先运行与 CI 相同的全部检查；通过后 `publish` job 执行 `npm publish --access public`，并以 `NODE_AUTH_TOKEN` 读取 `NPM_TOKEN`。标签触发时还会校验标签 `v<version>` 与 `package.json` 版本一致。
-4. 发布后可用 `npm view ai-coding-universe version` 与 `npx ai-coding-universe@0.1.1 --version` 核对。
+4. 发布后可用 `npm view ai-coding-universe version` 与 `npx ai-coding-universe@0.1.2 --version` 核对。
 
 > npm 采用暂存发布（Staged Publishing）时，`npm publish` 成功只表示版本已进入暂存区。维护者还要在 npmjs.com 的 **Staged Packages** 页面用 2FA 点击 **Approve**，版本才会成为 `latest`。`0.1.0` 已按此流程完成审批上线；后续发版后请再次用 `npm view ai-coding-universe version` 确认 `latest`。
 
@@ -101,4 +101,4 @@ README 的「文档站」一节已指向实际的 GitHub Pages URL。后续每�
 
 - 文档站已通过 GitHub Actions 部署到 GitHub Pages：<https://zhimolaog.github.io/ai-coding-universe/>；
 - GitHub Actions CI 已在 `main` 上成功运行（Ubuntu 与 Windows、Node.js 20 / 24）；
-- `ai-coding-universe@0.1.1` 已发布到 npm：<https://www.npmjs.com/package/ai-coding-universe>；后续新版本仍需通过 `Publish to npm` 工作流并完成可能出现的 Staged Packages 2FA 审批。
+- `ai-coding-universe@0.1.2` 已发布到 npm：<https://www.npmjs.com/package/ai-coding-universe>；后续新版本仍需通过 `Publish to npm` 工作流并完成可能出现的 Staged Packages 2FA 审批。

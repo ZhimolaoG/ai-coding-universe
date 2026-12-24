@@ -150,7 +150,7 @@ describe('/acu-commit 归档与提交技能', () => {
     assert.match(source, /不得编造[^\n]*(?:结果|通过)/, '未配置的检查不得编造结果');
   });
 
-  it('先运行 acu archive <change-id>（含 npx 回退）后才暂存：归档失败就停止，不手工伪造归档', () => {
+  it('先解析本地 CLI 并运行 acu archive <change-id>（含 npx 回退）后才暂存：归档失败就停止，不手工伪造归档', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       'acu archive <change-id>',

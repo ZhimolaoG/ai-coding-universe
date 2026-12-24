@@ -64,7 +64,7 @@ describe('/acu-help 帮助技能', () => {
     }
   });
 
-  it('只读当前仓库状态：优先调用 acu status，不可用时按文件读取，不改文件也不代替用户执行技能', () => {
+  it('只读当前仓库状态：优先解析本地 CLI 运行 acu status，不可用时按文件读取，不改文件也不代替用户执行技能', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       '/acu-help',
