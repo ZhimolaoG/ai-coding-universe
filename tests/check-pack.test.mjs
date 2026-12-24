@@ -82,7 +82,7 @@ describe('npm 发布包内容校验（scripts/check-pack.mjs）', () => {
       'docs/adr/0001-hybrid-spec-model.md',
       'node_modules/yaml/package.json',
       'acu/changes/bootstrap-acu-workflow/proposal.md',
-      'ai-coding-universe-0.1.0.tgz',
+      'ai-coding-universe-0.1.1.tgz',
       'coverage/lcov.info',
       '.github/workflows/ci.yml',
     ];
