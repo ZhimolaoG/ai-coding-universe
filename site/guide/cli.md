@@ -16,7 +16,7 @@ acu --version
 | `acu status` | 查看活跃变更、任务进度与下一步建议 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
-`acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.1`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
+`acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
 
 ## 退出码与输出约定
 
