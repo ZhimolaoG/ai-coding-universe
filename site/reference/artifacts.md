@@ -8,6 +8,11 @@ ACU 的全部状态都在仓库文件中。本页说明 `acu validate` 与 `acu 
 acu/
 ├─ config.yaml                          # 项目配置与检查命令
 ├─ constitution.md                      # 项目原则
+├─ GLOSSARY.md                           # 领域术语（按需产生）
+├─ adr/                                  # 架构决定（按需产生）
+├─ agents/
+│  ├─ work-items.md                      # 工作项约定（/acu-init 写入）
+│  └─ domain.md                          # 领域文档读取规则（/acu-init 写入）
 ├─ specs/<capability>/spec.md           # 长期主规格
 ├─ changes/<change-id>/                 # 活跃变更
 │  ├─ proposal.md                       # 变更提案（必需）
@@ -21,6 +26,8 @@ acu/
 └─ archive/<change-id>/                 # 归档：整份变更目录原样保留
 ```
 
+- `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->` 由 `/acu-init` 写入或刷新，导航到 `acu/` 与 `acu/agents/`。
+- ACU 的状态、领域文档与约定都在 `acu/` 内；仓库根目录的 `GLOSSARY.md`、`docs/adr/` 与 `docs/agents/` 属于其它工作流，ACU 不读也不写。
 - `<change-id>` 与 `<capability>` 都使用小写 kebab-case：`^[a-z0-9]+(?:-[a-z0-9]+)*$`，最长 64 字符。变更 ID 在活跃与归档目录中唯一。
 - 活跃变更只读写自己的目录；主规格只在归档时由 `acu archive` 合并更新。
 - `acu validate` 只校验已存在的文件；处于早期阶段的变更缺少后续文件是正常的（例如刚有提案时没有 `tasks.md`）。完成前置检查由 `acu archive` 执行。
@@ -290,6 +297,22 @@ conventions:
 ## `acu/constitution.md`（项目原则）
 
 由 `/acu-init` 写入的中文项目原则，约束规范、设计、实现与审核。`/acu-review` 的质量轴会对照它检查。模板见 `skills/acu-init/references/constitution-template.md`。
+
+## `acu/agents/`（Agent 约定层）与 ACU 受管区块
+
+`/acu-init` 写入两份约定文档，并在 `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）里维护 ACU 受管区块，把后续 Agent 导航到 `acu/`。它们由 `/acu-init` 确认后写入，不参与 `acu validate`。
+
+- `acu/agents/work-items.md`：工作项约定——工作项就是 `acu/changes/<change-id>/` 的变更，状态由 `acu status` 推断；ACU 0.1 不对接外部 issue tracker，也不使用 `.scratch/`。模板见 `skills/acu-init/references/work-items-template.md`。
+- `acu/agents/domain.md`：ACU 领域文档的读取规则。探索前读 `acu/GLOSSARY.md` 与 `acu/adr/`；文件不存在时静默继续，不主动建议创建。模板见 `skills/acu-init/references/domain-template.md`。
+- `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）里的 ACU 受管区块：`<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`。区块列出 ACU 的目录、入口技能与 `acu/agents/`；已有就原位刷新，不重复追加，标记外的正文保持不变。模板见 `skills/acu-init/references/entry-block-template.md`。
+- `acu/specs/`、`acu/changes/`、`acu/archive/`：`/acu-init` 与 `acu init` 都会确保它们存在；空目录写入 `.gitkeep`。
+
+边界：
+
+- 仓库根目录的 `GLOSSARY.md`、`docs/adr/` 与 `docs/agents/` 属于其它工作流，ACU 不读也不写。
+- `acu/GLOSSARY.md`、`acu/adr/` 是按需产生的 ACU 领域文档，`/acu-init` 不创建、不修改。
+- ACU 没有 triage 阶段，不生成 `triage-labels.md` 或 triage 标签表，也不写 `### Triage labels` 小节。
+- `acu update` 会刷新同一个 ACU 受管区块，不会动区块外的正文或 `## Agent skills` 等其它工作流的区块。
 
 ## 原型（可选）：`prototype/`
 

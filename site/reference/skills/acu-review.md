@@ -15,7 +15,7 @@
 ## 典型输入
 
 - 选定变更的 `proposal.md`（含基线提交）、全部规范增量、`design.md`、`tasks.md`、既有 `review.md`（复审时先读旧报告）。
-- `acu/config.yaml` 的检查命令、`acu/constitution.md`、`GLOSSARY.md`、相关 ADR 与主规格（只读）。
+- `acu/config.yaml` 的检查命令、`acu/constitution.md`、`acu/GLOSSARY.md`、`acu/adr/` 的相关 ADR 与主规格（只读）。
 - 本次变更的实际差异：`git status --porcelain`、`git diff` 等只读结果与相关源码、测试、配置和产物。
 
 ## 典型输出

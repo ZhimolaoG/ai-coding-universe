@@ -114,6 +114,105 @@ describe('包内 acu-* 技能契约', () => {
     assert.match(source, /确认/, 'acu-init 应在写入前向用户确认');
   });
 
+  it('acu-init 在 acu/ 自有目录下建立约定层、受管入口区块与目录骨架', () => {
+    const skillDirectory = join(SKILLS_DIRECTORY, 'acu-init');
+    const source = readFileSync(join(skillDirectory, 'SKILL.md'), 'utf8');
+    for (const phrase of [
+      'acu/agents/work-items.md',
+      'acu/agents/domain.md',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      'AGENTS.md',
+      'CLAUDE.md',
+      '<!-- acu-workflow:start -->',
+      '<!-- acu-workflow:end -->',
+      'acu/specs/',
+      'acu/changes/',
+      'acu/archive/',
+      '`.gitkeep`',
+      'references/work-items-template.md',
+      'references/domain-template.md',
+      'references/entry-block-template.md',
+    ]) {
+      assert.ok(source.includes(phrase), `acu-init 技能应明确包含“${phrase}”`);
+    }
+    assert.match(source, /不写 `docs\/agents\/`/, 'ACU 不应写入其它工作流的 docs/agents/');
+    assert.match(source, /不写 `## Agent skills` 区块/, 'ACU 不应写 setup-matt-pocock-skills 的区块');
+    assert.match(source, /不创建 `acu\/GLOSSARY\.md`、`acu\/adr\/`/, 'acu-init 不应创建按需产生的领域文档');
+    assert.match(source, /triage-labels\.md/, 'acu-init 应明确不生成 triage 标签表');
+    for (const removed of ['issue-tracker-template.md', 'agent-skills-block.md']) {
+      assert.equal(
+        existsSync(join(skillDirectory, 'references', removed)),
+        false,
+        `acu-init 不应再带旧的 ${removed} 模板`,
+      );
+    }
+
+    const workItems = readFileSync(
+      join(skillDirectory, 'references', 'work-items-template.md'),
+      'utf8',
+    );
+    for (const phrase of [
+      'acu/agents/work-items.md',
+      '工作项约定',
+      'acu/changes/<change-id>/',
+      'acu/specs/<capability>/spec.md',
+      'acu/archive/<change-id>/',
+      'proposal.md',
+      'tasks.md',
+      '状态怎么读',
+      'acu status',
+      'acu validate',
+      '不使用 GitHub / GitLab Issues',
+    ]) {
+      assert.ok(workItems.includes(phrase), `work-items 模板应包含“${phrase}”`);
+    }
+
+    const domain = readFileSync(join(skillDirectory, 'references', 'domain-template.md'), 'utf8');
+    for (const phrase of [
+      'acu/agents/domain.md',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      '静默',
+      'ADR',
+    ]) {
+      assert.ok(domain.includes(phrase), `domain 模板应包含“${phrase}”`);
+    }
+    assert.ok(domain.includes('属于其它工作流'), 'domain 模板应说明根目录的领域文档属于其它工作流');
+
+    const block = readFileSync(
+      join(skillDirectory, 'references', 'entry-block-template.md'),
+      'utf8',
+    );
+    for (const phrase of [
+      '<!-- acu-workflow:start -->',
+      '<!-- acu-workflow:end -->',
+      '## ACU 工作流',
+      'acu/agents/work-items.md',
+      'acu/agents/domain.md',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      'AGENTS.md',
+      'CLAUDE.md',
+      '标记外正文逐字节保持不变',
+    ]) {
+      assert.ok(block.includes(phrase), `ACU 受管区块模板应包含“${phrase}”`);
+    }
+
+    const entryBlock = readFileSync(
+      join(REPOSITORY_ROOT, 'src', 'core', 'entry-block.ts'),
+      'utf8',
+    );
+    for (const phrase of [
+      'acu/GLOSSARY.md',
+      'acu/adr/',
+      'acu/agents/work-items.md',
+      'acu/agents/domain.md',
+    ]) {
+      assert.ok(entryBlock.includes(phrase), `CLI 的受管区块应包含“${phrase}”`);
+    }
+  });
+
   it('acu-discuss 覆盖设计树逐轮提问、规模与流程确认、跳过同意、提案与阶段闸门', () => {
     const source = readFileSync(join(SKILLS_DIRECTORY, 'acu-discuss', 'SKILL.md'), 'utf8');
     const requiredPhrases = [
@@ -197,8 +296,8 @@ describe('包内 acu-* 技能契约', () => {
       'acu/config.yaml',
       'acu/constitution.md',
       'proposal.md',
-      'GLOSSARY.md',
-      'docs/adr/',
+      'acu/GLOSSARY.md',
+      'acu/adr/',
       'acu/specs/',
       'acu/changes/',
       '多个活跃变更',

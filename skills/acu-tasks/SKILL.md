@@ -25,7 +25,7 @@ license: MIT
 2. `acu/changes/` 下的活跃变更与各自的 `proposal.md`：重点看变更 ID、规模、适用流程、跳过阶段与原因、范围、预期结果和约束。若有多个活跃变更，按适用条件先请用户确认目标。
 3. 选定变更的 `design.md` 与全部规范增量 `acu/changes/<change-id>/specs/<capability>/spec.md`：逐条记录「新增需求」「修改需求」中的编号与验收场景，并另记「删除需求」的编号。不同能力都要读到。
 4. 相关主规格 `acu/specs/<capability>/spec.md` 与其它活跃变更的增量（只读）：确认上下文、避免与其他变更的产物冲突，不改动它们。
-5. `GLOSSARY.md` 与 `docs/adr/` 中相关的术语和架构决定。
+5. `acu/GLOSSARY.md` 与 `acu/adr/` 中相关的术语和架构决定。
 6. 已存在的 `acu/changes/<change-id>/tasks.md`（更新模式）、相关源代码、测试或用户提到的材料（只读）。用户确认过的范围与设计是拆分依据，不靠猜测补需求。
 
 ## 步骤

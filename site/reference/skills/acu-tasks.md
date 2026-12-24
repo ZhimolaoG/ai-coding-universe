@@ -15,7 +15,7 @@
 ## 典型输入
 
 - 选定变更的 `proposal.md`、`design.md`、全部 `acu/changes/<change-id>/specs/<capability>/spec.md`。
-- 相关主规格、其它活跃变更（只读）、`GLOSSARY.md`、ADR、已有 `tasks.md`（更新模式）与相关代码/测试（只读）。
+- 相关主规格、其它活跃变更（只读）、`acu/GLOSSARY.md`、`acu/adr/` 的相关 ADR、已有 `tasks.md`（更新模式）与相关代码/测试（只读）。
 - 你对拆分问题与任务调整的确认。
 
 ## 典型输出

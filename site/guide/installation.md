@@ -42,7 +42,7 @@ npx ai-coding-universe init --agent all --yes
 2. 已存在的 ACU 同名技能目录会被刷新；如果同名位置不是 ACU 管理的技能（例如 `SKILL.md` 的 `name` 不以 `acu-` 开头或是普通文件），安装会在写入任何文件前拒绝并提示冲突。
 3. 项目级安装会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架（空目录用 `.gitkeep` 保留）。
 4. 项目级安装会写入 `AGENTS.md` 的受管入口指引区块；选择 `claude-code` 或已存在 `CLAUDE.md` 时也写入 `CLAUDE.md`。
-5. 不初始化 Git，不生成 `acu/config.yaml` 或 `acu/constitution.md`，不生成业务脚手架。完成后请在 Agent 中运行 `/acu-init`。
+5. 不初始化 Git，不生成 `acu/config.yaml`、`acu/constitution.md` 或 `acu/agents/` 约定层，不生成业务脚手架。完成后请在 Agent 中运行 `/acu-init`；它也会补齐项目级安装本来会创建的目录骨架与受管区块。
 
 受管区块使用以下标记，正文其余内容保持不变，重复运行不会出现重复区块：
 
@@ -96,7 +96,7 @@ npx skills add <owner>/<repo>
 把 `<owner>/<repo>` 换成承载本仓库的 GitHub 路径。使用时请注意：
 
 - 这个安装器只负责发现并写入技能文件；它是否支持某个平台、写到哪个目录，由该工具自己的平台支持列表决定。
-- 它不会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，也不会写入 `AGENTS.md` / `CLAUDE.md` 的受管入口指引。需要这些内容时，请运行 `acu init`（它会刷新技能并补齐骨架与指引），或手动创建目录并按 `AGENTS.md` 约定写入指引。
+- 它不会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，也不会写入 `AGENTS.md` / `CLAUDE.md` 的受管入口指引。这些内容会在 Agent 中运行 `/acu-init` 时补齐（它也会写入 ACU 受管区块）；也可以先运行 `acu init` 补齐骨架与指引。
 - 安装后可在平台技能目录中直接看到 `acu-*/SKILL.md`；安装到 `claude-code` 时就是 `.claude/skills/acu-*/SKILL.md`。
 - 不需要任何平台专属插件或 vendor manifest。
 
@@ -118,7 +118,7 @@ New-Item -ItemType Directory -Force .agents\skills | Out-Null
 Copy-Item -Recurse -Force .\path\to\ai-coding-universe\skills\acu-* .agents\skills\
 ```
 
-- 手动复制只安装技能文件，不会创建 `acu/` 目录或受管入口指引；`acu/` 目录与配置会在你在 Agent 中运行 `/acu-init` 后生成。
+- 手动复制只安装技能文件，不会创建 `acu/` 目录或受管入口指引；`acu/` 目录、配置、约定层、骨架与受管区块会在 Agent 中运行 `/acu-init` 后生成。
 - 目标平台有用户级目录时，把文件复制到上表对应的“用户级目录”即可。
 - 若平台不在七个内置平台中：找到该平台用于发现 `SKILL.md` 的技能目录，把 `skills/acu-*` 复制进去。ACU 的产物（`acu/` 下的配置、规范、提案、任务）与技能安装路径无关，换平台或改变技能目录不需要迁移它们。
 - 如果某平台的默认技能目录发生变化，旧安装仍可手动迁移：把 `acu-*` 目录复制到新目录并重启 Agent 会话；已写入的 ACU 数据不受影响。`acu update` 只会刷新七个内置平台目录中的已安装技能。

@@ -16,7 +16,7 @@
 
 - 仓库状态：优先运行只读的 `acu status`（可加 `--json`），或 `acu status --change <change-id>`；`acu` 不可用时尝试 `npx --yes ai-coding-universe status`。
 - 当 CLI 也不可用时，直接只读检查 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/<change-id>/proposal.md`、`specs/`、`tasks.md` 与 `review.md`，并如实告诉用户“未运行 acu status”。
-- `GLOSSARY.md`、`docs/adr/`、`acu/specs/`、`acu/archive/` 可作为只读背景。
+- `acu/GLOSSARY.md`、`acu/adr/`、`acu/specs/`、`acu/archive/` 可作为只读背景。
 
 ## 典型输出
 

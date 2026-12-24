@@ -49,7 +49,7 @@ AI Coding Universe（ACU）0.1.0 是一套遵循开放 Agent Skills 标准的技
 
 | 入口 | 用途 | 主要产物 / 动作 |
 |---|---|---|
-| `/acu-init` | 初始化项目上下文：从仓库事实确认技术栈、检查命令与项目约定 | `acu/config.yaml`、`acu/constitution.md` |
+| `/acu-init` | 初始化项目上下文：从仓库事实确认技术栈、检查命令与项目约定，并建立 ACU 自有目录 | `acu/config.yaml`、`acu/constitution.md`、`acu/agents/`、`acu/specs/` 等目录骨架、`AGENTS.md`（已有 `CLAUDE.md` 时也包括它）的 ACU 受管区块 |
 | `/acu-discuss` | 按设计树逐轮提问，确认规模、流程与需求共识 | `acu/changes/<change-id>/proposal.md` |
 | `/acu-spec` | 按能力编写带稳定编号与验收场景的规范增量，并写独立设计 | 规范增量、`design.md` |
 | `/acu-prototype` | 可选：用最便宜的可丢弃原型验证不确定需求 | `prototype/` 与 `prototype/NOTES.md`，结论回写 |
@@ -96,7 +96,7 @@ node dist/cli.js init --agent dsh --yes
 | `--link` | 尝试使用符号链接；系统不支持时自动回退为复制。 |
 | `--yes` | 跳过“是否继续”的交互确认；不代替 `--agent`。 |
 
-`init` 会把十个 `acu-*` 技能安装到所选平台的标准技能目录，创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，并把 ACU 受管区块写入 `AGENTS.md`（选择 `claude-code` 或已有 `CLAUDE.md` 时也写入 `CLAUDE.md`）。它**不会**初始化 Git，也不会生成业务脚手架或业务配置；`acu/config.yaml` 与 `acu/constitution.md` 由你在 Agent 中运行 `/acu-init` 后生成。
+`init` 会把十个 `acu-*` 技能安装到所选平台的标准技能目录，创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，并把 ACU 受管区块写入 `AGENTS.md`（选择 `claude-code` 或已有 `CLAUDE.md` 时也写入 `CLAUDE.md`）。它**不会**初始化 Git，也不会生成业务脚手架或业务配置；`acu/config.yaml`、`acu/constitution.md` 与 `acu/agents/` 约定层由你在 Agent 中运行 `/acu-init` 后生成，`/acu-init` 也会补齐目录骨架并维护同一个受管区块。
 
 替代安装方式：`npx skills add <owner>/<repo>`（按开放 Agent Skills 布局发现 `skills/acu-*/SKILL.md`，具体平台支持取决于该安装器），或把仓库的 `skills/acu-*` 手动复制到平台的技能目录。完整目录映射与兼容边界见[跨平台安装指南](site/guide/installation.md)。
 
@@ -111,7 +111,7 @@ acu update
 ## 快速开始
 
 1. 按上一节安装技能。
-2. 在 Agent 中运行 `/acu-init`：确认项目名称、技术栈、检查命令与项目约定，生成 `acu/config.yaml` 与 `acu/constitution.md`。
+2. 在 Agent 中运行 `/acu-init`：确认项目名称、技术栈、检查命令与项目约定，生成 `acu/config.yaml`、`acu/constitution.md`、`acu/agents/work-items.md`（工作项约定）与 `acu/agents/domain.md`（领域文档读取规则），补齐 `acu/specs/`、`acu/changes/`、`acu/archive/` 骨架，并把 ACU 受管区块写入 `AGENTS.md`（已有 `CLAUDE.md` 时也写入）。ACU 的领域文档是 `acu/GLOSSARY.md` 与 `acu/adr/`，按需产生，不在此阶段创建；仓库根目录的 `GLOSSARY.md`、`docs/adr/` 与 `docs/agents/` 属于其它工作流，ACU 不读也不写。
 3. 运行 `/acu-discuss`：回答带推荐答案的逐轮问题，确认规模、流程与 `proposal.md`。
 4. 按你确认的流程依次显式调用后续技能：例如中等变更为 `/acu-spec` → `/acu-tasks` → `/acu-implement` → `/acu-review` → `/acu-commit`；需要时再用 `/acu-push`。大功能可先 `/acu-prototype`，小改动从 `/acu-implement` 开始。不确定下一步时运行 `/acu-help`。
 

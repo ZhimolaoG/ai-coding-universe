@@ -6,7 +6,7 @@ ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显�
 
 | 入口 | 中文名 | 用途 | 主要产物 | 确认后的下一步 |
 |---|---|---|---|---|
-| [`/acu-init`](./acu-init.md) | 初始化 | 从仓库事实确认技术栈、检查命令与项目约定 | `acu/config.yaml`、`acu/constitution.md` | `/acu-discuss` |
+| [`/acu-init`](./acu-init.md) | 初始化 | 从仓库事实确认技术栈、检查命令与项目约定 | `acu/config.yaml`、`acu/constitution.md`、`acu/agents/`、`acu/` 目录骨架、ACU 受管区块 | `/acu-discuss` |
 | [`/acu-discuss`](./acu-discuss.md) | 需求讨论 | 设计树逐轮提问，确认规模、流程与提案 | `proposal.md` | `/acu-spec`（中等/大功能）；`/acu-implement`（小改动）；可选 `/acu-prototype` |
 | [`/acu-spec`](./acu-spec.md) | 规范设计 | 按能力编写规范增量并产出独立设计 | 规范增量、`design.md` | `/acu-tasks`（或跳过任务清单时 `/acu-implement`） |
 | [`/acu-prototype`](./acu-prototype.md) | 验证原型 | 可选的、可丢弃的最便宜原型验证不确定需求 | `prototype/`、`prototype/NOTES.md`，结论回写 | `/acu-spec`、`/acu-tasks` 或 `/acu-discuss` |
@@ -19,7 +19,7 @@ ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显�
 
 ## 使用节奏
 
-1. 安装技能后先运行 `/acu-init` 建立项目配置与原则。
+1. 安装技能后先运行 `/acu-init` 建立项目配置、原则、约定层与 `acu/` 目录骨架。
 2. 用 `/acu-discuss` 把想法收敛成提案，并确认规模与流程。
 3. 按你确认的流程**由你显式调用**后续技能；每个阶段的摘要与待确认事项都读完再决定是否继续。
 4. 提交与推送分离：`/acu-commit` 只创建本地提交，`/acu-push` 只负责推送。
