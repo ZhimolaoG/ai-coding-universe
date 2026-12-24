@@ -4,8 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
+**Resolved in:** integration/acu-owned-workflow-directory @ fdfeb61
 
-- [ ] `GLOSSARY.md` 的「工作项约定」词条说明它是给 Agent 的工作项是什么、状态怎么读、怎么推进的约定，ACU 的工作项就是**变更**，并列出要避免的 issue tracker 说法。
-- [ ] `docs/adr/` 的 ADR 记录了决定、被放弃的备选方案（继续镜像 `docs/agents/`，或只把约定收进 `acu/` 而仍共享根目录领域文档），以及“两套工作流各有自己的术语表与 ADR”的代价。
-- [ ] 术语表保持纯术语，不含实现细节；ADR 简短并符合现有 ADR 格式。
+- [x] `GLOSSARY.md` 的「工作项约定」词条说明它是给 Agent 的工作项是什么、状态怎么读、怎么推进的约定，ACU 的工作项就是**变更**，并列出要避免的 issue tracker 说法。
+- [x] `docs/adr/` 的 ADR 记录了决定、被放弃的备选方案（继续镜像 `docs/agents/`，或只把约定收进 `acu/` 而仍共享根目录领域文档），以及“两套工作流各有自己的术语表与 ADR”的代价。
+- [x] 术语表保持纯术语，不含实现细节；ADR 简短并符合现有 ADR 格式。

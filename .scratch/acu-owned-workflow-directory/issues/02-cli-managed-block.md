@@ -4,9 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
+**Resolved in:** integration/acu-owned-workflow-directory @ fdfeb61
 
-- [ ] `acu init` 写出的受管区块提到 `acu/GLOSSARY.md`、`acu/adr/`，并指向 `acu/agents/work-items.md` 与 `acu/agents/domain.md`。
-- [ ] `acu update` 原位刷新同一个受管区块，幂等；标记外正文不变；不产生第二个区块。
-- [ ] 项目级安装的目录骨架、选择 `claude-code` 或已有 `CLAUDE.md` 时也写 `CLAUDE.md`、`--global` 不写项目文件等原有行为不变。
-- [ ] CLI 测试通过。
+- [x] `acu init` 写出的受管区块提到 `acu/GLOSSARY.md`、`acu/adr/`，并指向 `acu/agents/work-items.md` 与 `acu/agents/domain.md`。
+- [x] `acu update` 原位刷新同一个受管区块，幂等；标记外正文不变；不产生第二个区块。
+- [x] 项目级安装的目录骨架、选择 `claude-code` 或已有 `CLAUDE.md` 时也写 `CLAUDE.md`、`--global` 不写项目文件等原有行为不变。
+- [x] CLI 测试通过。
