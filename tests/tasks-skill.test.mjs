@@ -128,7 +128,7 @@ describe('/acu-tasks 任务清单技能', () => {
     assert.match(source, /\/acu-implement/, '下一阶段建议应为 /acu-implement');
   });
 
-  it('要求用 acu validate --change 校验并提供 npx 与离线的中文回退', () => {
+  it('要求用 acu validate --change 校验，先解析本地 CLI 并提供 npx 与离线的中文回退', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       'acu validate --change <change-id>',

@@ -35,7 +35,7 @@ license: MIT
 
 - 确认目标 `<change-id>`；多个活跃变更且用户未指明时，等用户选择后再动手。
 - **Git 仓库**：运行 `git rev-parse --is-inside-work-tree`，输出不是 `true` 时停止，说明 `/acu-commit` 只创建本地 Git 提交，并建议用户先初始化/进入 Git 仓库；此时不要归档。
-- **审核结论**：读取 `acu/changes/<change-id>/review.md`，运行 `acu validate --change <change-id>`（`acu` 不在 PATH 时用 `npx --yes ai-coding-universe validate --change <change-id>`）并复核审核报告结构合法。只有 `- 结论：通过` 且 `## 阻塞项` 为「无」才能继续；结论不是「通过」、缺少审核报告、报告无效、仍有阻塞项或自动检查证据显示失败时，**立即停止**，指出原因并建议回到 `/acu-implement`（或受影响的更早阶段）修复，再由用户重新运行 `/acu-review` 复审并更新 `review.md`。**不得绕过审核**，不得自行改写结论或阻塞项，不得伪造审核通过。
+- **审核结论**：读取 `acu/changes/<change-id>/review.md`，先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。然后复核审核报告结构合法。只有 `- 结论：通过` 且 `## 阻塞项` 为「无」才能继续；结论不是「通过」、缺少审核报告、报告无效、仍有阻塞项或自动检查证据显示失败时，**立即停止**，指出原因并建议回到 `/acu-implement`（或受影响的更早阶段）修复，再由用户重新运行 `/acu-review` 复审并更新 `review.md`。**不得绕过审核**，不得自行改写结论或阻塞项，不得伪造审核通过。
 - **任务完成**：若提案的「适用流程」包含「任务清单」，`acu/changes/<change-id>/tasks.md` 必须存在；只要 `tasks.md` 存在（无论流程是否列出任务清单），其中每个任务都必须是 `[x]`，全部完成，不得有 `- [ ]` 或未勾选复选框。发现未完成项时列出任务编号并**停止**，建议继续 `/acu-implement`；不得代替用户勾选，不得伪造完成状态。
 - **最终检查通过**：按下一步实际运行全部已配置检查；任一失败就停止，不得归档，不得提交。
 - 任一前置不满足时只输出诊断与建议，不写文件、不暂存、不提交，也不要静默继续。
@@ -49,9 +49,9 @@ license: MIT
 
 ### 3. 归档：运行 `acu archive <change-id>`
 
-- 前置全部通过后，运行 `acu archive <change-id>`；`acu` 不在 PATH 时运行 `npx --yes ai-coding-universe archive <change-id>`。这条命令会校验审核与任务、在内存中合并所有规范增量、把主规格原子写入并按能力追加/原位修改/删除需求，再把整个 `acu/changes/<change-id>/` 移入 `acu/archive/<change-id>/`。
+- 前置全部通过后，先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu archive <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe archive <change-id>`。不要只检查 `acu` 是否在 PATH 中。这条命令会校验审核与任务、在内存中合并所有规范增量、把主规格原子写入并按能力追加/原位修改/删除需求，再把整个 `acu/changes/<change-id>/` 移入 `acu/archive/<change-id>/`。
 - 检查退出码与中文输出：只有退出码 0 才算归档成功。**归档失败就停止**：不得暂存、不得提交，不得手工继续或用 `git add`/`git commit` 掩盖失败；按中文错误修复后请用户重新运行 `/acu-review`（若涉及审核）或回到受影响阶段，然后再次显式调用 `/acu-commit`。
-- 若 CLI 完全无法运行（`acu` 与 `npx --yes ai-coding-universe` 都不可用）：可按设计文档的合并规则手工完成归档，并明确告知用户「未运行 acu validate」且本次未使用 CLI 完成归档校验；无法可靠完成全部校验时就停止，不得假装已归档或已通过。手工步骤与核对项见 `references/commit-checklist.md`。
+- 若 CLI 完全无法运行（本地 CLI 入口与 `npx --yes ai-coding-universe` 都不可用）：可按设计文档的合并规则手工完成归档，并明确告知用户「未运行 acu validate」且本次未使用 CLI 完成归档校验；无法可靠完成全部校验时就停止，不得假装已归档或已通过。手工步骤与核对项见 `references/commit-checklist.md`。
 - 归档成功后立即查看 `git status --porcelain` 与 `git diff`：确认活跃目录已消失、归档目录存在且保留原规范增量，主规格只有最终需求。若输出与预期不符，停止并向用户报告，不提交。
 
 ### 4. 查看 Git 状态与差异，确定本次提交范围

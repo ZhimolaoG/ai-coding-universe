@@ -23,6 +23,7 @@
 - 实现代码与测试（只在确认范围内，不顺手做未要求的行为、重构或依赖升级）。
 - 更新 `acu/changes/<change-id>/tasks.md` 中真正完成的复选框（`- [ ]` → `- [x]`），不重排、不重新编号；验证失败不得勾选。
 - 阶段摘要中记录每项实际运行的检查命令与结果（含“未配置”项）、测试先行的红-绿证据与豁免理由。
+- 校验时先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。
 - 不创建 Git 提交或推送；不修改规范、设计、提案或其它变更；不创建 `review.md`。
 
 ## 流程要点

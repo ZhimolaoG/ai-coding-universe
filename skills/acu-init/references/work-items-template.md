@@ -31,7 +31,7 @@
 
 - `acu status`：列出活跃变更、阶段与下一步建议；`acu status --json` 输出机器可读结果。
 - `acu validate`：校验配置、提案、规范增量、任务与审核报告；`acu validate --change <change-id>` 只校验一个变更。
-- 没有本地 `acu` 时使用 `npx --yes ai-coding-universe <子命令>`。
+- 运行上述命令时先按 `AGENTS.md` 中 ACU 受管区块的“先解析本地 CLI”规则：检查根 `package.json` 的 `bin` 字段中名为 `acu` 的入口，以及 `node_modules/.bin/acu`。只有本地入口不存在时，才使用 `npx --yes ai-coding-universe <子命令>`；不要把 `acu` 不在 PATH 中当成没有本地 CLI。
 - 新建或推进工作项走 ACU 入口技能：`/acu-discuss` → `/acu-spec` → `/acu-tasks` → `/acu-implement` → `/acu-review` → `/acu-commit`。`/acu-prototype` 可选；小改动可以经用户同意跳过规范设计与任务清单。
 - 每个阶段结束都要展示摘要、等待用户确认，不要自动推进。
 

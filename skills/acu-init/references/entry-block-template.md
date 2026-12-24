@@ -16,7 +16,14 @@
 本包提供的入口技能：{{ENTRY_SKILLS}}。
 
 只在用户显式调用对应的 `/acu-*` 入口技能时进入阶段；每个阶段结束都要展示摘要、等待用户确认，不要自动进入下一阶段。
-需要校验或查看状态时运行 `acu validate`、`acu status`；没有本地 `acu` 时使用 `npx --yes ai-coding-universe <子命令>`。
+
+运行 ACU 命令（`validate`、`status`、`archive`）前，先解析本地 CLI；不要只检查 `acu` 是否在 PATH 中：
+
+1. 查看根 `package.json` 的 `bin` 字段中名为 `acu` 的入口。若声明了，就按该路径直接运行（ai-coding-universe 仓库自身是 `node ./dist/cli.js <子命令>`）；入口是构建产物但当前不存在时，先按项目说明构建，不要改用 npx。
+2. 若不存在上一步的入口，检查 `node_modules/.bin/acu`（Windows 下为 `node_modules/.bin/acu.cmd`）；存在就直接运行它。
+3. 只有以上本地入口都不存在时，才回退到 `npx --yes ai-coding-universe <子命令>`。
+
+优先使用本地 CLI，避免重复下载，并确保校验的是当前仓库对应的版本。
 <!-- acu-workflow:end -->
 ```
 

@@ -23,7 +23,7 @@
 - `acu/changes/<change-id>/proposal.md`：包含必填字段 `变更 ID`、`规模`、`适用流程`、`跳过阶段`、`基线提交`（可含 `跳过原因`）与必需章节 `背景与问题`、`目标`、`预期结果`、`范围`（含包含与不包含）、`约束`。
 - 基线提交：有 Git 提交时记录变更开始时 `git rev-parse HEAD` 的完整 SHA；不是 Git 仓库或尚无提交时写 `无（原因）`。
 - 只写选定变更的 `proposal.md`；不创建规范增量、设计、任务、审核报告或代码。
-- 写完运行 `acu validate --change <change-id>`；不可用时用 `npx --yes ai-coding-universe validate --change <change-id>`，仍不可用则明确说明“未运行 acu validate”。
+- 写完先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`，仍不可用则明确说明“未运行 acu validate”。
 
 ## 流程要点
 

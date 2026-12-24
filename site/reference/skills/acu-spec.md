@@ -25,7 +25,7 @@
 - 需求块以 `### REQ-<AREA>-<NNN> <标题>` 开始，正文使用“必须 / 应该 / 可以”，只写外部可观察行为；每条需求必须有 `#### 验收场景` 与至少一条同时含“假如”和“那么”的列表项。
 - 修改需求保留原编号并写完整替换全文；删除需求只写编号；同一编号在一个增量文件中只能出现一次。
 - 只写选定变更的规范增量与 `design.md`，不改提案、主规格、其它活跃变更，不创建任务、审核或代码文件。
-- 写完运行 `acu validate --change <change-id>`（回退 `npx --yes ai-coding-universe validate --change <change-id>`）。
+- 写完先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。
 
 ## 流程要点
 

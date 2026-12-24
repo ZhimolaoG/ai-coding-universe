@@ -61,7 +61,7 @@ license: MIT
 - 每完成一项任务，运行 `tasks.md` 的 `验证：` 步骤，并运行 `acu/config.yaml` 中已配置且相关的**测试、类型检查、lint 与构建**命令。配置项缺失时记作“未配置”；**未配置的检查不得编造结果**，也不得声称通过。
 - 记录**实际运行**的命令与结果（通过/失败、关键输出或退出码）；若手工执行或由只读工具代跑，也写明真实命令。失败时先修复并重跑；**验证失败不得勾选**该任务，也不得开始依赖它的后续任务。无法在合理范围内修复时，保持 `- [ ]` 并报告。
 - 只有任务实现完成且相关检查通过后，才在 `acu/changes/<change-id>/tasks.md` 把**对应任务**的 `- [ ]` 改为 `- [x]`；只改这一处状态，不重排、不重新编号、不改其它任务，也不提前勾选后续任务。更新后的校验若失败，先修复并重跑，期间把该任务恢复为 `- [ ]`，不让验证未通过的任务留在完成状态。
-- 更新后运行 `acu validate --change <change-id>`；`acu` 不在 PATH 时运行 `npx --yes ai-coding-universe validate --change <change-id>`，按中文错误修正后重跑。若 CLI 无法运行，按文档规则手工核对并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
+- 更新后先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。按中文错误修正后重跑。若 CLI 无法运行，按文档规则手工核对并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
 - 在阶段摘要中保留每项任务的实际检查命令与结果；测试先行的失败证据见 `references/tdd-principles.md` 的要求。
 
 ### 5. 遇到矛盾或冲突时停下
@@ -80,7 +80,7 @@ license: MIT
 - TDD 原则与红绿循环检查表：`references/tdd-principles.md`（写第一个测试前、确认失败原因与保留回归测试时读取）。
 - 测试质量、接缝选择、豁免说明与最小测试环境指南：`references/testing-guide.md`（选择接缝、判断是否豁免、缺少测试设施或记录检查证据时读取）。
 - 本阶段产物：实现代码与测试；更新完成状态的 `acu/changes/<change-id>/tasks.md`。不改规范增量、`design.md`、`proposal.md`、主规格或其它变更；不创建 `review.md`。
-- 外部校验入口：`acu validate --change <change-id>`；不可用时用 `npx --yes ai-coding-universe validate --change <change-id>`，仍不可用则手工核对并如实说明。
+- 外部校验入口：按上面的本地 CLI 优先规则运行 `acu validate --change <change-id>`；只有本地入口不存在时才用 `npx --yes ai-coding-universe validate --change <change-id>`，仍不可用则手工核对并如实说明。
 
 ## 阶段闸门摘要
 

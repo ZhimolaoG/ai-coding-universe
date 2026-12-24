@@ -64,7 +64,7 @@ license: MIT
 - 按 `references/entry-block-template.md` 把 ACU 受管区块写入 `AGENTS.md`；已有 `CLAUDE.md` 时也写入 `CLAUDE.md`。只动标记之间的内容，标记外的已有正文逐字节保持。
 - 确保 `acu/specs/`、`acu/changes/`、`acu/archive/` 存在；目录为空时写入 `.gitkeep`。
 - 只创建或更新上述文件（必要时创建 `acu/`、`acu/agents/`、`acu/specs/`、`acu/changes/`、`acu/archive/` 目录）。不创建 `acu/GLOSSARY.md`、`acu/adr/`；不生成示例应用、业务源码、依赖、构建脚本或任何业务脚手架，不改业务代码和锁文件。
-- 校验：先尝试 `acu validate`；不可用时用 `npx --yes ai-coding-universe validate`。若 CLI 仍不可用，按上面的规则手工检查全部在场所写内容，并明确告诉用户“未运行 acu validate”。出现错误时修正并重跑，直到通过或明确报告剩余问题。
+- 校验：先解析本地 CLI，再按 `references/entry-block-template.md` 中的规则运行 `validate`（查看根 `package.json` 的 `bin` 中 `acu` 入口与 `node_modules/.bin/acu`）；只有本地入口不存在时才用 `npx --yes ai-coding-universe validate` 回退。若 CLI 仍不可用，按上面的规则手工检查全部在场所写内容，并明确告诉用户“未运行 acu validate”。出现错误时修正并重跑，直到通过或明确报告剩余问题。
 - 未配置的检查项在后续阶段只能如实标注为“未配置”，不得伪造结果。
 
 ## 产物

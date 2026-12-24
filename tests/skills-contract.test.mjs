@@ -18,6 +18,19 @@ function listSkillDirectories() {
     .sort();
 }
 
+function listMarkdownFiles(directory) {
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const absolutePath = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...listMarkdownFiles(absolutePath));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      files.push(absolutePath);
+    }
+  }
+  return files;
+}
+
 /** 解析 SKILL.md 开头的 YAML frontmatter；解析失败时断言给出可读信息。 */
 function readFrontmatter(skill, source) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
@@ -232,6 +245,68 @@ describe('包内 acu-* 技能契约', () => {
       entryBlockSource.includes('entry-block-template.md'),
       'CLI 应读取 acu-init 的 entry-block-template.md 渲染受管区块',
     );
+  });
+
+  it('acu-init 的受管区块先解析本地 CLI，再回退 npx', () => {
+    const skillDirectory = join(SKILLS_DIRECTORY, 'acu-init');
+    const block = readFileSync(join(skillDirectory, 'references', 'entry-block-template.md'), 'utf8');
+    for (const phrase of [
+      '不要只检查 `acu` 是否在 PATH 中',
+      '`package.json` 的 `bin` 字段中名为 `acu` 的入口',
+      '`node ./dist/cli.js <子命令>`',
+      '`node_modules/.bin/acu`',
+      '`npx --yes ai-coding-universe <子命令>`',
+      '入口是构建产物但当前不存在时，先按项目说明构建，不要改用 npx',
+    ]) {
+      assert.ok(block.includes(phrase), `ACU 受管区块应包含本地 CLI 优先规则“${phrase}”`);
+    }
+    assert.ok(
+      block.indexOf('`package.json` 的 `bin` 字段中名为 `acu` 的入口') <
+        block.indexOf('`npx --yes ai-coding-universe <子命令>`'),
+      '受管区块应先给出本地入口解析规则，再给出 npx 回退',
+    );
+
+    const workItems = readFileSync(join(skillDirectory, 'references', 'work-items-template.md'), 'utf8');
+    assert.ok(
+      workItems.includes('不要把 `acu` 不在 PATH 中当成没有本地 CLI'),
+      'work-items 模板应沿用 AGENTS.md 的本地 CLI 解析规则',
+    );
+    const skill = readFileSync(join(skillDirectory, 'SKILL.md'), 'utf8');
+    assert.ok(skill.includes('先解析本地 CLI'), 'acu-init 自身的校验步骤也应先解析本地 CLI');
+  });
+
+  it('所有使用 npx 回退的阶段技能都先解析本地 CLI', () => {
+    let checkedFiles = 0;
+    for (const skill of listSkillDirectories()) {
+      for (const file of listMarkdownFiles(join(SKILLS_DIRECTORY, skill))) {
+        const source = readFileSync(file, 'utf8');
+        if (!source.includes('npx --yes ai-coding-universe')) {
+          continue;
+        }
+        checkedFiles += 1;
+        const relativePath = file.slice(REPOSITORY_ROOT.length + 1).split('\\').join('/');
+        const localIndex = source.indexOf('本地 CLI');
+        const npxIndex = source.indexOf('npx --yes ai-coding-universe');
+        assert.notEqual(localIndex, -1, `${relativePath} 应说明先解析本地 CLI`);
+        assert.ok(
+          localIndex < npxIndex,
+          `${relativePath} 应把本地 CLI 规则写在 npx 回退之前`,
+        );
+        for (const oldWording of [
+          '`acu` 不在 PATH 时',
+          '`acu` 不可用时',
+          '没有本地 `acu` 时',
+          '未安装 `acu` 时',
+        ]) {
+          assert.equal(
+            source.includes(oldWording),
+            false,
+            `${relativePath} 不应保留旧回退措辞“${oldWording}”`,
+          );
+        }
+      }
+    }
+    assert.ok(checkedFiles >= 16, `应扫描全部技能文档，实际只检查了 ${checkedFiles} 个文件`);
   });
 
   it('acu-init 的首次初始化与更新模式使用同一组产物定义', () => {

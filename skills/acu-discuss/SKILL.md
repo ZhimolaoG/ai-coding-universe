@@ -66,7 +66,7 @@ license: MIT
 - 预期结果写成可验证的验收要点：可被测试或人工核对的具体可观察结果，避免“工作正常”“体验更好”。用模板中的自检清单逐项核对。
 - 基线提交：有 Git 提交时记录变更开始时 `git rev-parse HEAD` 的完整 SHA；不是 Git 仓库或尚无提交时写“无（原因）”。若 `git status --porcelain` 显示已有未提交改动，向用户点明这些改动不属于本变更的基线，不暂存、不提交、不覆盖。
 - 只写选定变更的 `proposal.md`；不创建规范增量、设计、任务或代码文件，也不修改其它活跃变更。
-- 写完后校验：先运行 `acu validate --change <change-id>`；不可用时运行 `npx --yes ai-coding-universe validate --change <change-id>`。若 CLI 仍不可用，按模板手工核对并明确告诉用户“未运行 acu validate”，不要声称自动校验已通过。有错误就修正后重跑；无法解决时如实列出剩余问题。
+- 写完后校验：先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。若 CLI 仍不可用，按模板手工核对并明确告诉用户“未运行 acu validate”，不要声称自动校验已通过。有错误就修正后重跑；无法解决时如实列出剩余问题。
 
 ## 产物模板与清单
 

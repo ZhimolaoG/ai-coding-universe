@@ -4,7 +4,7 @@
 
 ## 状态从哪里来
 
-优先运行只读的 `acu status`（`acu` 不在 PATH 时用 `npx --yes ai-coding-universe status`）；可加 `--json` 读取结构化字段，或用 `--change <change-id>` 只看一个变更。CLI 不可用时说明“未运行 acu status”，改为读取：
+先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），优先运行只读的 `acu status`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe status`。不要只检查 `acu` 是否在 PATH 中。可加 `--json` 读取结构化字段，或用 `--change <change-id>` 只看一个变更。CLI 不可用时说明“未运行 acu status”，改为读取：
 
 - `acu/config.yaml`（是否存在且可读）与 `acu/constitution.md`；
 - `acu/changes/<change-id>/proposal.md`（标题、规模、适用流程、跳过阶段）；
@@ -40,13 +40,15 @@
 
 ## 命令速查（全部只读）
 
+下表与上文中的 `acu` 命令都先按上面的本地 CLI 规则解析入口。
+
 | 用途 | 命令 |
 | --- | --- |
 | 查看状态 | `acu status` |
 | 按变更查看状态 | `acu status --change <change-id>` |
 | 机器可读状态 | `acu status --json` |
-| 未安装 `acu` 时查看状态 | `npx --yes ai-coding-universe status` |
-| 校验 ACU 产物 | `acu validate`（或 `npx --yes ai-coding-universe validate`） |
+| 本地入口不存在时回退查看状态 | `npx --yes ai-coding-universe status` |
+| 校验 ACU 产物 | 按本地 CLI 优先规则运行 `acu validate`；本地入口不存在时才回退 `npx --yes ai-coding-universe validate` |
 | 安装技能（首次） | `npx ai-coding-universe init --agent <平台>` |
 | 初始化项目配置 | 在 Agent 中显式运行 `/acu-init` |
 

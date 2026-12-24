@@ -67,7 +67,7 @@ license: MIT
 ### 5. 校验并准备阶段摘要
 
 - 只写选定变更的 `specs/<capability>/spec.md` 与 `design.md`；不改提案、主规格、其它活跃变更，不创建 `tasks.md`、`review.md` 或代码文件。
-- 写完后运行校验：优先 `acu validate --change <change-id>`；`acu` 不在 PATH 时运行 `npx --yes ai-coding-universe validate --change <change-id>`。按中文错误修正后重跑，直到通过，或如实列出剩余问题。
+- 写完后运行校验：先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。按中文错误修正后重跑，直到通过，或如实列出剩余问题。
 - 若 CLI 无法运行：按规范增量与设计模板中的清单人工核对，并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
 
 ## 产物模板与清单

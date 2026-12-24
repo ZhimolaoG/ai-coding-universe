@@ -248,6 +248,8 @@ describe('文档契约：VitePress 文档站', () => {
       'acu/adr/',
       'triage-labels.md',
       '只应用你确认的修改',
+      '先解析本地 CLI',
+      '`node_modules/.bin/acu`',
     ]) {
       assert.ok(initPage.includes(phrase), `/acu-init 参考页应包含「${phrase}」`);
     }
@@ -279,6 +281,28 @@ describe('文档契约：VitePress 文档站', () => {
     for (const phrase of ['acu/agents/', 'ACU 受管区块']) {
       assert.ok(index.includes(phrase), `命令总览应说明「${phrase}」`);
     }
+  });
+
+  it('文档站各阶段技能页都先解析本地 CLI，再回退 npx', () => {
+    for (const skill of SKILLS) {
+      const page = readChinese(`site/reference/skills/${skill}.md`);
+      const npxIndex = page.indexOf('npx --yes ai-coding-universe');
+      if (npxIndex === -1) {
+        continue;
+      }
+      const localIndex = page.indexOf('本地 CLI');
+      assert.notEqual(localIndex, -1, `${skill} 页面应说明先解析本地 CLI`);
+      assert.ok(localIndex < npxIndex, `${skill} 页面应把本地 CLI 规则写在 npx 回退之前`);
+    }
+    const cliGuide = readChinese('site/guide/cli.md');
+    assert.ok(
+      cliGuide.indexOf('本地 CLI') < cliGuide.indexOf('npx --yes ai-coding-universe'),
+      'CLI 参考页应说明本地 CLI 优先于 npx 回退',
+    );
+    assert.ok(
+      readChinese('site/reference/skills/index.md').includes('本地 CLI'),
+      '技能总览应统一说明本地 CLI 优先规则',
+    );
   });
 
   it('没有留下 TODO、TBD 等未完成项或示例占位 URL', () => {

@@ -60,6 +60,11 @@ describe('acu init：安装技能与创建项目骨架', () => {
     assert.match(agents, /<!-- acu-workflow:start -->\n[\s\S]*\n<!-- acu-workflow:end -->/);
     const managedBlock = extractManagedBlock(agents, 'AGENTS.md');
     assertManagedBlockGuides(managedBlock, 'acu init 写出的 AGENTS.md 受管区块');
+    assert.ok(
+      managedBlock.indexOf('`node_modules/.bin/acu`') <
+        managedBlock.indexOf('`npx --yes ai-coding-universe <子命令>`'),
+      'acu init 写出的 AGENTS.md 应要求先解析本地 CLI，再回退 npx',
+    );
     assert.equal(
       managedBlock,
       expectedManagedBlock(PACKAGE_SKILLS),
