@@ -26,6 +26,10 @@ npm run ci
 
 `.github/workflows/ci.yml` 在 push 与 pull request 时，用 Ubuntu 与 Windows、Node.js 20 与 24 的矩阵执行同样的检查。`pages.yml` 与 `publish-npm.yml` 都会先通过可复用工作流调用 `ci.yml`（`verify` job），CI 任一失败都不会进入部署或发布步骤。
 
+## 本仓库的一键发布：`/acu-release`
+
+本仓库维护者在 Agent 中显式输入 `/acu-release`，即可使用仓库专用的 `acu-release` 技能（`.agents/skills/acu-release/SKILL.md`，不随 npm 包发布）。它会串起本页的手动流程：本地 `npm run ci` → 升版本并同步当前版本文案 → 提交、推送并创建 PR → 等 CI 通过后合并到 `main` → 打与版本一致的 tag → 等 `Publish to npm` 成功 → 核对 npm `latest`。任何一步失败都会停下并报告工作流链接；若 npm 采用 Staged Publishing，仍需维护者在 npmjs.com 完成 2FA 审批。
+
 ## npm 打包校验
 
 ```bash
