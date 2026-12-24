@@ -27,6 +27,8 @@ license: MIT
 4. 相关主规格 `acu/specs/<capability>/spec.md`、其它活跃变更的增量（只读）、`acu/GLOSSARY.md` 与 `acu/adr/` 中相关的术语和架构决定。
 5. 相关源代码、测试、包清单与构建配置（只读，用于确认现有行为与测试设施）。用户确认过的规范、设计与任务清单是依据，不靠猜测补需求。
 
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
+
 ## 步骤
 
 ### 1. 确认已确认范围与开始条件

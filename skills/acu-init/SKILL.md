@@ -12,7 +12,7 @@ license: MIT
 ## 适用条件
 
 - 用户显式调用 `/acu-init`，希望为当前仓库建立或修订 ACU 工作流上下文。
-- 首次初始化：`acu/config.yaml` 或 `acu/constitution.md` 尚不存在。
+- 首次初始化：`acu/config.yaml`、`acu/constitution.md` 与 `acu/agents/` 都不存在（只有入口文件里的 ACU 受管区块也算首次初始化）。
 - 更新模式：`acu/config.yaml`、`acu/constitution.md` 或 `acu/agents/` 等已有本技能的产物；先展示现状，只应用用户确认的修改。
 - 不适用：安装技能（由用户在终端运行 `npx ai-coding-universe init` 或通过平台安装）、需求讨论、规范设计与实现。
 
@@ -50,7 +50,7 @@ license: MIT
 
 - 按 `references/config-template.md` 生成完整的候选 `acu/config.yaml`，按 `references/constitution-template.md` 整理 `acu/constitution.md` 的候选内容或改动点。
 - 按 `references/work-items-template.md` 生成候选 `acu/agents/work-items.md`，按 `references/domain-template.md` 生成候选 `acu/agents/domain.md`。
-- 按 `references/entry-block-template.md` 生成 ACU 受管区块，并说明写入方式：`AGENTS.md` 总写；已有 `CLAUDE.md` 时也写 `CLAUDE.md`；两个都不存在时创建 `AGENTS.md`。已有同一对 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->` 标记时只替换标记之间的内容；标记缺失一半、重复或顺序颠倒时停下请用户手工修复。
+- 按 `references/entry-block-template.md` 生成 ACU 受管区块，并把代码块里的 `{{ENTRY_SKILLS}}` 替换为当前已安装的 ACU 入口技能清单（`/acu-…`，每个名字加反引号、用顿号分隔）；说明写入方式：`AGENTS.md` 总写；已有 `CLAUDE.md` 时也写 `CLAUDE.md`；两个都不存在时创建 `AGENTS.md`。已有同一对 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->` 标记时只替换标记之间的内容；标记缺失一半、重复或顺序颠倒时停下请用户手工修复。
 - 列出要确保存在的目录骨架：`acu/specs/`、`acu/changes/`、`acu/archive/`（空目录用 `.gitkeep` 保留）。
 - 在对话中展示全部候选文件内容或差异、将写入的路径，明确询问是否写入。
 - 只有用户明确确认后才写文件。更新模式只改用户确认的字段和章节；未提及的配置、原则、约定层以及所有规范、变更、归档内容保持原样。

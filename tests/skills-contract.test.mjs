@@ -199,17 +199,94 @@ describe('包内 acu-* 技能契约', () => {
       assert.ok(block.includes(phrase), `ACU 受管区块模板应包含“${phrase}”`);
     }
 
-    const entryBlock = readFileSync(
+    assert.ok(
+      block.includes('{{ENTRY_SKILLS}}'),
+      '受管区块模板应以 {{ENTRY_SKILLS}} 占位符表示当前已安装的入口技能清单',
+    );
+    assert.equal(
+      block.includes('本包提供的入口技能：`/acu-init`'),
+      false,
+      '受管区块模板不应写死技能及其顺序；由渲染方按已安装技能填充占位符',
+    );
+
+    // 正文只存一份：CLI 不再内嵌受管区块文字，而是读取上面的共享模板。
+    const entryBlockSource = readFileSync(
       join(REPOSITORY_ROOT, 'src', 'core', 'entry-block.ts'),
       'utf8',
     );
     for (const phrase of [
+      '本项目使用 AI Coding Universe',
+      '本包提供的入口技能',
       'acu/GLOSSARY.md',
       'acu/adr/',
       'acu/agents/work-items.md',
       'acu/agents/domain.md',
     ]) {
-      assert.ok(entryBlock.includes(phrase), `CLI 的受管区块应包含“${phrase}”`);
+      assert.equal(
+        entryBlockSource.includes(phrase),
+        false,
+        `CLI 不应另存一份受管区块正文（发现“${phrase}”），应从共享模板渲染`,
+      );
+    }
+    assert.ok(
+      entryBlockSource.includes('entry-block-template.md'),
+      'CLI 应读取 acu-init 的 entry-block-template.md 渲染受管区块',
+    );
+  });
+
+  it('acu-init 的首次初始化与更新模式使用同一组产物定义', () => {
+    const source = readFileSync(join(SKILLS_DIRECTORY, 'acu-init', 'SKILL.md'), 'utf8');
+    const firstInitLine = source.split(/\r?\n/u).find((line) => line.startsWith('- 首次初始化：'));
+    assert.ok(firstInitLine, 'acu-init 应写明首次初始化的条件');
+    for (const artifact of ['acu/config.yaml', 'acu/constitution.md', 'acu/agents/']) {
+      assert.ok(firstInitLine.includes(artifact), `首次初始化条件应提到 ${artifact}`);
+    }
+    assert.match(firstInitLine, /都不存在/u, '三处 ACU 产物都不存在才算首次初始化');
+    assert.doesNotMatch(firstInitLine, /或/u, '首次初始化不应写成“任一不存在”');
+
+    const updateLine = source.split(/\r?\n/u).find((line) => line.startsWith('- 更新模式：'));
+    assert.ok(updateLine, 'acu-init 应写明更新模式的条件');
+    for (const artifact of ['acu/config.yaml', 'acu/constitution.md', 'acu/agents/']) {
+      assert.ok(updateLine.includes(artifact), `更新模式条件应提到 ${artifact}`);
+    }
+  });
+
+  it('work-items 模板不提供改写工作项位置与边界的口子', () => {
+    const workItems = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-init', 'references', 'work-items-template.md'),
+      'utf8',
+    );
+    assert.equal(
+      workItems.includes('其它工作项管理方式'),
+      false,
+      '不得允许用户选“其它工作项管理方式”后改写工作项位置',
+    );
+    assert.equal(
+      workItems.includes('改写“工作项在哪里”'),
+      false,
+      '不得提供改写“工作项在哪里”与“边界”的口子',
+    );
+    for (const phrase of ['不对接外部 issue tracker', '`.scratch/`', '不要写入具体变更的 ID', '更新模式']) {
+      assert.ok(workItems.includes(phrase), `work-items 模板应保留“${phrase}”`);
+    }
+  });
+
+  it('除 acu-init 外的六个阶段技能在领域文档缺失时静默继续、不主动创建', () => {
+    for (const skill of [
+      'acu-discuss',
+      'acu-spec',
+      'acu-prototype',
+      'acu-tasks',
+      'acu-implement',
+      'acu-review',
+    ]) {
+      const source = readFileSync(join(SKILLS_DIRECTORY, skill, 'SKILL.md'), 'utf8');
+      assert.ok(source.includes('静默继续'), `${skill} 应写明领域文档缺失时静默继续`);
+      assert.ok(source.includes('不要主动创建'), `${skill} 应写明不要主动创建领域文档`);
+      assert.ok(
+        source.includes('acu/agents/domain.md'),
+        `${skill} 应指向 acu/agents/domain.md 的领域文档读取规则`,
+      );
     }
   });
 

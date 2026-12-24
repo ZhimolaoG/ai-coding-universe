@@ -1,6 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { SKILLS_ROOT } from '../paths.js';
+
 /** 受管入口指引区块的起止标记；正文其余内容逐字节保持。 */
 export const START_MARKER = '<!-- acu-workflow:start -->';
 export const END_MARKER = '<!-- acu-workflow:end -->';
+
+/** 模板里代表“当前已安装入口技能清单”的占位符。 */
+export const ENTRY_SKILLS_PLACEHOLDER = '{{ENTRY_SKILLS}}';
+
+/** 与 /acu-init 共用的受管区块模板（包内 skills/ 目录随 npm 包发布）。 */
+export const ENTRY_BLOCK_TEMPLATE_PATH = join(
+  SKILLS_ROOT,
+  'acu-init',
+  'references',
+  'entry-block-template.md',
+);
 
 /** 已存在但损坏或重复的受管区块标记，拒绝覆盖用户文件。 */
 export class ManagedBlockError extends Error {
@@ -10,27 +25,82 @@ export class ManagedBlockError extends Error {
   }
 }
 
-/** 生成当前包版本的受管区块，包含起止标记；技能清单来自包内动态扫描。 */
-export function renderEntryBlock(skillNames: readonly string[]): string {
+/** 受管区块模板缺失、格式错误或占位符不合法。 */
+export class EntryBlockTemplateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EntryBlockTemplateError';
+  }
+}
+
+/**
+ * 从共享模板的 ```markdown 代码块里取出受管区块正文。
+ * 模板必须恰有一个代码块、恰好一对起止标记且区块以标记开头结尾，并恰有一个技能占位符。
+ */
+export function parseEntryBlockTemplate(template: string): string {
+  const lines = template.replace(/\r\n/g, '\n').split('\n');
+  const blocks: string[][] = [];
+  let current: string[] | null = null;
+  for (const line of lines) {
+    if (current === null) {
+      if (/^```markdown\s*$/u.test(line)) {
+        current = [];
+      }
+      continue;
+    }
+    if (/^```\s*$/u.test(line)) {
+      blocks.push(current);
+      current = null;
+      continue;
+    }
+    current.push(line);
+  }
+  if (current !== null) {
+    throw new EntryBlockTemplateError('受管区块模板的 ```markdown 代码块没有闭合。');
+  }
+  const [blockLines] = blocks;
+  if (blocks.length !== 1 || blockLines === undefined) {
+    throw new EntryBlockTemplateError(
+      `受管区块模板必须恰好包含一个 \`\`\`markdown 代码块，实际找到 ${blocks.length} 个。`,
+    );
+  }
+  const block = blockLines.join('\n');
+  if (
+    countOccurrences(block, START_MARKER) !== 1 ||
+    countOccurrences(block, END_MARKER) !== 1 ||
+    !block.startsWith(`${START_MARKER}\n`) ||
+    !block.endsWith(`\n${END_MARKER}`)
+  ) {
+    throw new EntryBlockTemplateError(
+      '受管区块模板必须以唯一的开始标记开头、以唯一的结束标记结尾，且区块内不能重复标记。',
+    );
+  }
+  if (countOccurrences(block, ENTRY_SKILLS_PLACEHOLDER) !== 1) {
+    throw new EntryBlockTemplateError(
+      `受管区块模板必须恰好包含一个 ${ENTRY_SKILLS_PLACEHOLDER} 占位符。`,
+    );
+  }
+  return block;
+}
+
+/**
+ * 生成当前包版本的受管区块，包含起止标记。
+ * 正文来自与 /acu-init 共用的模板；技能清单来自传入的已安装技能（包内动态扫描）。
+ */
+export function renderEntryBlock(
+  skillNames: readonly string[],
+  templatePath: string = ENTRY_BLOCK_TEMPLATE_PATH,
+): string {
+  let template: string;
+  try {
+    template = readFileSync(templatePath, 'utf8');
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new EntryBlockTemplateError(`无法读取受管区块模板 ${templatePath}：${reason}`);
+  }
+  const block = parseEntryBlockTemplate(template);
   const entrySkills = skillNames.map((name) => `\`/${name}\``).join('、');
-  const lines = [
-    START_MARKER,
-    '## ACU 工作流',
-    '',
-    '本项目使用 AI Coding Universe（ACU）中文工作流，状态保存在 `acu/`：',
-    '',
-    '- 项目配置：`acu/config.yaml`；项目原则：`acu/constitution.md`。',
-    '- 主规格：`acu/specs/<能力>/spec.md`；活跃变更：`acu/changes/<change-id>/`；归档：`acu/archive/<change-id>/`。',
-    '- 领域术语：`acu/GLOSSARY.md`；架构决定：`acu/adr/`。',
-    '- Agent 约定：`acu/agents/work-items.md`（工作项约定）、`acu/agents/domain.md`（领域文档读取规则）。',
-    '',
-    `本包提供的入口技能：${entrySkills}。`,
-    '',
-    '只在用户显式调用对应的 `/acu-*` 入口技能时进入阶段；每个阶段结束都要展示摘要、等待用户确认，不要自动进入下一阶段。',
-    '需要校验或查看状态时运行 `acu validate`、`acu status`；没有本地 `acu` 时使用 `npx --yes ai-coding-universe <子命令>`。',
-    END_MARKER,
-  ];
-  return lines.join('\n');
+  return block.replace(ENTRY_SKILLS_PLACEHOLDER, () => entrySkills);
 }
 
 function countOccurrences(text: string, needle: string): number {

@@ -28,6 +28,8 @@ license: MIT
 5. `acu/GLOSSARY.md` 与 `acu/adr/` 中相关的术语和架构决定。
 6. 已存在的 `acu/changes/<change-id>/tasks.md`（更新模式）、相关源代码、测试或用户提到的材料（只读）。用户确认过的范围与设计是拆分依据，不靠猜测补需求。
 
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
+
 ## 步骤
 
 ### 1. 确认输入并暴露未决问题

@@ -371,6 +371,30 @@ describe('文档契约：命令参考与安装指南', () => {
       assert.ok(INSTALLATION.includes(url), `安装指南应提供官方资料链接 ${url}`);
     }
   });
+
+  it('安装指南把 --global 不写项目文件与之后运行 /acu-init 补齐产物连起来', () => {
+    const lines = INSTALLATION.split(/\r?\n/u);
+    const globalRow = lines.find((line) => line.startsWith('| `--global` |'));
+    const step5 = lines.find((line) => /^5\. /u.test(line));
+    assert.ok(globalRow, '安装选项表应有 --global 行');
+    assert.ok(step5, '安装副作用应保留步骤 5');
+
+    for (const [label, text] of [
+      ['--global 选项说明', globalRow],
+      ['步骤 5', step5],
+    ]) {
+      for (const phrase of [
+        '--global',
+        '不写当前项目的任何文件',
+        '/acu-init',
+        '目录骨架',
+        'acu/agents/',
+        'ACU 受管区块',
+      ]) {
+        assert.ok(text.includes(phrase), `${label}应写明「${phrase}」`);
+      }
+    }
+  });
 });
 
 describe('文档契约：工作流、产物与示例', () => {

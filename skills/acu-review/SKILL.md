@@ -28,6 +28,8 @@ license: MIT
 5. 选定的 `acu/changes/<change-id>/review.md`（若存在，复审时先读旧报告；最终覆盖为最新一次报告）。
 6. 本次变更的实际改动：源代码、测试、配置与产物；用只读 Git 命令（如 `git status --porcelain`、`git diff`）确认差异与无关改动。
 
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
+
 ## 步骤
 
 ### 1. 确认变更、比较基线与审核范围

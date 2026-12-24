@@ -24,6 +24,8 @@ license: MIT
 3. 相关 `acu/specs/` 主规格、`acu/GLOSSARY.md`、`acu/adr/`、`README*`、`AGENTS.md`、`CLAUDE.md`，以及用户提到的文档与代码（只读）。
 4. Git 事实：`git rev-parse --is-inside-work-tree`、`git rev-parse HEAD`（可能失败，例如尚无提交）、`git status --porcelain`。只用只读命令，不初始化仓库、不暂存、不提交。
 
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
+
 ## 步骤
 
 ### 1. 先理解现状，确定目标变更

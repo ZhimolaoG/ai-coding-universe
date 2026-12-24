@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import {
+  assertManagedBlockGuides,
+  expectedManagedBlock,
+  extractManagedBlock,
+} from './support/managed-block.mjs';
 import { createTempProject, REPOSITORY_ROOT } from './support/temp-project.mjs';
 
 /** 包内 skills/ 下全部 acu-* 技能；安装器应动态安装这些技能，而不是写死某一个。 */
@@ -53,6 +58,13 @@ describe('acu init：安装技能与创建项目骨架', () => {
 
     const agents = project.read('AGENTS.md');
     assert.match(agents, /<!-- acu-workflow:start -->\n[\s\S]*\n<!-- acu-workflow:end -->/);
+    const managedBlock = extractManagedBlock(agents, 'AGENTS.md');
+    assertManagedBlockGuides(managedBlock, 'acu init 写出的 AGENTS.md 受管区块');
+    assert.equal(
+      managedBlock,
+      expectedManagedBlock(PACKAGE_SKILLS),
+      'CLI 写出的受管区块应与 /acu-init 使用的共享模板逐字节一致',
+    );
     assert.equal(existsSync(project.path('CLAUDE.md')), false, '未选择 Claude Code 且 CLAUDE.md 不存在时不应创建它');
 
     assert.match(result.stdout, /\/acu-init/, '应提示下一步运行 /acu-init');
@@ -62,5 +74,17 @@ describe('acu init：安装技能与创建项目骨架', () => {
     const stat = lstatSync(project.path('.agents/skills/acu-init'));
     assert.equal(stat.isSymbolicLink(), false, '默认应复制而不是创建符号链接');
     assert.equal(stat.isDirectory(), true);
+  });
+
+  it('选择 claude-code 时 AGENTS.md 与 CLAUDE.md 写入同一份共享模板受管区块', () => {
+    const result = project.run(['init', '--agent', 'claude-code', '--yes']);
+
+    assert.equal(result.status, 0, `stdout：${result.stdout}\nstderr：${result.stderr}`);
+    const expected = expectedManagedBlock(PACKAGE_SKILLS);
+    for (const file of ['AGENTS.md', 'CLAUDE.md']) {
+      const block = extractManagedBlock(project.read(file), file);
+      assertManagedBlockGuides(block, `${file} 的受管区块`);
+      assert.equal(block, expected, `${file} 的受管区块应与共享模板一致`);
+    }
   });
 });

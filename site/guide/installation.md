@@ -31,7 +31,7 @@ npx ai-coding-universe init --agent all --yes
 | 选项 | 行为 |
 |---|---|
 | `--agent <平台>` | 必填（交互式终端未提供时会询问）。取值为下表的平台标识，或 `all` 表示全部七个平台。可重复，也可用逗号分隔。非交互环境缺少它时以用法错误退出。 |
-| `--global` | 安装到当前用户主目录下的用户级目录（见下表），不创建当前项目的 `acu/` 数据目录，也不修改 `AGENTS.md` / `CLAUDE.md`。 |
+| `--global` | 安装到当前用户主目录下的用户级目录（见下表），不写当前项目的任何文件（不创建 `acu/` 数据目录，也不修改 `AGENTS.md` / `CLAUDE.md`）；之后在仓库里运行 `/acu-init` 会补齐目录骨架、`acu/agents/` 与 ACU 受管区块。 |
 | `--copy` | 默认行为：把技能文件复制为真实文件，不依赖符号链接或管理员权限。 |
 | `--link` | 改为尝试创建符号链接；平台或权限不允许时自动回退为复制，并在输出中提示。Windows 默认复制。 |
 | `--yes` | 跳过“是否继续”的交互确认。它不代替缺少的 `--agent`。 |
@@ -42,7 +42,7 @@ npx ai-coding-universe init --agent all --yes
 2. 已存在的 ACU 同名技能目录会被刷新；如果同名位置不是 ACU 管理的技能（例如 `SKILL.md` 的 `name` 不以 `acu-` 开头或是普通文件），安装会在写入任何文件前拒绝并提示冲突。
 3. 项目级安装会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架（空目录用 `.gitkeep` 保留）。
 4. 项目级安装会写入 `AGENTS.md` 的受管入口指引区块；选择 `claude-code` 或已存在 `CLAUDE.md` 时也写入 `CLAUDE.md`。
-5. 不初始化 Git，不生成 `acu/config.yaml`、`acu/constitution.md` 或 `acu/agents/` 约定层，不生成业务脚手架。完成后请在 Agent 中运行 `/acu-init`；它也会补齐项目级安装本来会创建的目录骨架与受管区块。
+5. 不初始化 Git，不生成 `acu/config.yaml`、`acu/constitution.md` 或 `acu/agents/` 约定层，不生成业务脚手架。完成后请在 Agent 中运行 `/acu-init`；它也会补齐项目级安装本来会创建的目录骨架与受管区块。使用 `--global` 的安装只写用户级技能目录，不写当前项目的任何文件；之后在仓库里运行 `/acu-init` 会补齐目录骨架、`acu/agents/` 与 ACU 受管区块。
 
 受管区块使用以下标记，正文其余内容保持不变，重复运行不会出现重复区块：
 

@@ -25,6 +25,8 @@ license: MIT
 3. 相关主规格 `acu/specs/`、`acu/GLOSSARY.md`、`acu/adr/`。
 4. 需要理解的现有代码、界面与用户提到的材料（只读）。
 
+`acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。
+
 ## 步骤
 
 ### 1. 先列出要验证的问题与判断标准
