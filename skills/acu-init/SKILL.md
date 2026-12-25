@@ -41,14 +41,14 @@ license: MIT
 
 - 项目名称、一句话摘要、文档与交流语言（默认 `zh-CN`）。
 - 语言、技术栈与包管理器。
-- 检查命令：测试、类型检查、lint、构建。确实不存在的项保持未配置，不写入空字符串或猜测的命令。
-- 项目约定：文档语言、代码风格、提交规则、目录边界、测试要求、依赖策略、安全与隐私要求，以及用户指定的其他长期原则。
+- 检查命令：测试、类型检查、lint、构建。只登记当前经用户确认真实存在的命令；确实没有的项保持未配置，不写入空字符串或猜测的命令。检查配置是当前配置事实，不写进长期原则或项目约定。
+- 项目约定：文档语言、代码风格、提交规则、目录边界、测试要求、依赖策略、安全与隐私要求，以及用户指定的其他长期原则。长期原则只写长期适用的要求，不记录当前是否存在 `package.json`、脚本或检查配置等会随实现变化的事实。
 - `acu/` 是 ACU 自己的目录：项目配置、原则、领域文档、约定层与全部变更产物都在里面；其它工作流的目录各有主人。
 - 若用户回答与仓库事实冲突，复述冲突并请用户裁决，不要自行选一个。
 
 ### 3. 展示候选产物并等待确认
 
-- 按 `references/config-template.md` 生成完整的候选 `acu/config.yaml`，按 `references/constitution-template.md` 整理 `acu/constitution.md` 的候选内容或改动点。
+- 按 `references/config-template.md` 生成完整的候选 `acu/config.yaml`，按 `references/constitution-template.md` 整理 `acu/constitution.md` 的候选内容或改动点；候选原则不包含会随实现过期的当前仓库负事实。
 - 按 `references/work-items-template.md` 生成候选 `acu/agents/work-items.md`，按 `references/domain-template.md` 生成候选 `acu/agents/domain.md`。
 - 按 `references/entry-block-template.md` 生成 ACU 受管区块，并把代码块里的 `{{ENTRY_SKILLS}}` 替换为当前已安装的 ACU 入口技能清单（`/acu-…`，每个名字加反引号、用顿号分隔）；说明写入方式：`AGENTS.md` 总写；已有 `CLAUDE.md` 时也写 `CLAUDE.md`；两个都不存在时创建 `AGENTS.md`。已有同一对 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->` 标记时只替换标记之间的内容；标记缺失一半、重复或顺序颠倒时停下请用户手工修复。
 - 列出要确保存在的目录骨架：`acu/specs/`、`acu/changes/`、`acu/archive/`（空目录用 `.gitkeep` 保留）。
@@ -65,7 +65,7 @@ license: MIT
 - 确保 `acu/specs/`、`acu/changes/`、`acu/archive/` 存在；目录为空时写入 `.gitkeep`。
 - 只创建或更新上述文件（必要时创建 `acu/`、`acu/agents/`、`acu/specs/`、`acu/changes/`、`acu/archive/` 目录）。不创建 `acu/GLOSSARY.md`、`acu/adr/`；不生成示例应用、业务源码、依赖、构建脚本或任何业务脚手架，不改业务代码和锁文件。
 - 校验：先解析本地 CLI，再按 `references/entry-block-template.md` 中的规则运行 `validate`（查看根 `package.json` 的 `bin` 中 `acu` 入口与 `node_modules/.bin/acu`）；只有本地入口不存在时才用 `npx --yes ai-coding-universe validate` 回退。若 CLI 仍不可用，按上面的规则手工检查全部在场所写内容，并明确告诉用户“未运行 acu validate”。出现错误时修正并重跑，直到通过或明确报告剩余问题。
-- 未配置的检查项在后续阶段只能如实标注为“未配置”，不得伪造结果。
+- 检查配置是会变化的当前配置事实：后续阶段每次从真实项目重新读取，未配置的检查只作为当时的配置事实如实标注，不描述成项目永久状态，也不得伪造结果。已有并经确认的检查命令仍记录在 `acu/config.yaml` 中。
 
 ## 产物
 
@@ -81,6 +81,6 @@ license: MIT
 完成写入与校验后，向用户展示以下摘要并等待用户确认，不要调用下一个技能：
 
 - 完成了什么：创建或更新了哪些文件与目录（含入口文件）、是否执行了 `git init` 及结果、是否运行了 `acu validate`。
-- 关键决定：语言、技术栈、包管理器、检查命令与重要约定；哪些检查项未配置。
+- 关键决定：语言、技术栈、包管理器、重要约定与当前已配置的检查命令；哪些检查项当前未配置只作为当前配置事实展示，不写成长期原则或项目约定。
 - 待确认事项：未回答的问题、未采纳的建议、剩余警告。
 - 下一阶段建议：有新需求时 `/acu-discuss`（提出需求并开始需求讨论）；已有异常日志或现象描述时 `/acu-bugfix`；由用户确认后自行调用。

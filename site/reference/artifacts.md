@@ -353,13 +353,13 @@ conventions:
 ```
 
 - `version` 必须为整数 `1`；`language` 为非空字符串；`project.name` 与 `project.summary` 为非空字符串。
-- `checks` 可选，只允许 `test`、`typecheck`、`lint`、`build` 四个键，存在时必须是非空字符串；未配置的项不要写空字符串。
+- `checks` 可选，只允许 `test`、`typecheck`、`lint`、`build` 四个键，存在时必须是非空字符串；未配置的项不要写空字符串。`checks` 只登记当前经用户确认的现有命令；检查配置是当前配置事实，后续阶段每次从真实项目重新读取。没有的检查省略对应键，不把“尚未配置”写进 `project.summary` 或 `conventions` 当作长期结论。
 - `conventions` 可选，必须是字符串数组。
 - 模板：`skills/acu-init/references/config-template.md`。
 
 ## `acu/constitution.md`（项目原则）
 
-由 `/acu-init` 写入的中文项目原则，约束规范、设计、实现与审核。`/acu-review` 的质量轴会对照它检查。模板见 `skills/acu-init/references/constitution-template.md`。
+由 `/acu-init` 写入的中文项目原则，只记录长期适用、约束规范、设计、实现与审核的原则与约定，不记录当前是否存在 `package.json`、脚本或检查是否已配置等会随实现变化的事实；这些当前配置事实以 `acu/config.yaml` 与各阶段从真实项目的读取结果为准。`/acu-review` 的质量轴会对照它检查。模板见 `skills/acu-init/references/constitution-template.md`。
 
 ## `acu/agents/`（Agent 约定层）与 ACU 受管区块
 

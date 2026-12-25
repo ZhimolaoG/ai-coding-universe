@@ -116,7 +116,7 @@ acu update
 ## 快速开始
 
 1. 按上一节安装技能。
-2. 在 Agent 中运行 `/acu-init`：确认项目名称、技术栈、检查命令与项目约定，生成 `acu/config.yaml`、`acu/constitution.md`、`acu/agents/work-items.md`（工作项约定）与 `acu/agents/domain.md`（领域文档读取规则），补齐 `acu/specs/`、`acu/changes/`、`acu/archive/` 骨架，并把 ACU 受管区块写入 `AGENTS.md`（已有 `CLAUDE.md` 时也写入）。ACU 的领域文档是 `acu/GLOSSARY.md` 与 `acu/adr/`，按需产生，不在此阶段创建；仓库根目录的 `GLOSSARY.md`、`docs/adr/` 与 `docs/agents/` 属于其它工作流，ACU 不读也不写。
+2. 在 Agent 中运行 `/acu-init`：确认项目名称、技术栈、检查命令与项目约定，生成 `acu/config.yaml`、`acu/constitution.md`、`acu/agents/work-items.md`（工作项约定）与 `acu/agents/domain.md`（领域文档读取规则），补齐 `acu/specs/`、`acu/changes/`、`acu/archive/` 骨架，并把 ACU 受管区块写入 `AGENTS.md`（已有 `CLAUDE.md` 时也写入）。ACU 的领域文档是 `acu/GLOSSARY.md` 与 `acu/adr/`，按需产生，不在此阶段创建；仓库根目录的 `GLOSSARY.md`、`docs/adr/` 与 `docs/agents/` 属于其它工作流，ACU 不读也不写。初始化只记录长期适用的原则与约定：当前是否存在 `package.json`、脚本或检查命令、哪些检查尚未配置，只是会随实现变化的当前配置事实；`acu/config.yaml` 只登记当前经确认的现有命令，后续阶段每次从真实项目重新读取，已有并经确认的检查命令仍按原规则记录。
 3. 运行 `/acu-discuss`：回答带推荐答案的逐轮问题，确认规模、流程与 `proposal.md`。
 4. 按你确认的流程依次显式调用后续技能：例如中等变更为 `/acu-spec` → `/acu-tasks` → `/acu-implement` → `/acu-review` → `/acu-commit`；需要时再用 `/acu-push`。大功能可先 `/acu-prototype`，小改动从 `/acu-implement` 开始。不确定下一步时运行 `/acu-help`。
 
