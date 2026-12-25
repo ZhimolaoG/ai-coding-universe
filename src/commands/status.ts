@@ -15,6 +15,7 @@ import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
 import { parseJsonChangeArgs } from './options.js';
+import { readReviewHistory } from './review-history.js';
 
 /** 一个活跃变更在 `acu status` 中的稳定字段（`--json` 直接输出这些字段）。 */
 export interface ChangeStatus {
@@ -145,6 +146,7 @@ interface DiagnosisInfo {
 }
 
 function readReview(
+  cwd: string,
   changeDirectory: string,
   changeId: string,
   checks: readonly ConfiguredCheck[],
@@ -154,15 +156,17 @@ function readReview(
     return { exists: false, verdict: null, valid: false };
   }
   try {
+    const history = readReviewHistory(cwd, changeId);
     const inspection = inspectReviewText(text, {
       file: `acu/changes/${changeId}/review.md`,
       changeId,
       checks,
+      history: history.entries,
     });
     return {
       exists: true,
       verdict: inspection.report.verdict,
-      valid: inspection.issues.length === 0,
+      valid: history.issues.length === 0 && inspection.issues.length === 0,
     };
   } catch {
     return { exists: true, verdict: null, valid: false };
@@ -206,7 +210,7 @@ function inspectChange(
 ): ChangeStatus {
   const changeDirectory = join(cwd, 'acu', 'changes', changeId);
   const proposal = readProposal(changeDirectory);
-  const review = readReview(changeDirectory, changeId, checks);
+  const review = readReview(cwd, changeDirectory, changeId, checks);
   const diagnosis = readDiagnosis(changeDirectory, changeId);
   const tasks = readTaskProgress(changeDirectory);
   const inference = inferChangeStatus({
