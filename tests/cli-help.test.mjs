@@ -10,6 +10,7 @@ const COMMAND_NAMES = [
   'verification',
   'verify',
   'check-decision',
+  'review-archive',
   'archive',
 ];
 

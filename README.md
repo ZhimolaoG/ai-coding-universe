@@ -7,7 +7,7 @@
 AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。当前源码提供十一个 `/acu-*` 入口技能，不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
 
 - **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
-- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行、已确认的检查登记决定与规范合并。
+- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu review-archive`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行、已确认的检查登记决定、审核历史归档与规范合并。
 - **由你掌控节奏**：十一个入口都只由用户显式调用；每个阶段结束展示摘要、关键决定、待确认事项与下一步建议，并等待你确认。
 - **默认安全**：不自动推进、不覆盖用户正文、不提交无关文件、不强制推送、不伪造检查结果。
 
@@ -28,7 +28,7 @@ AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包
 | 项目原则 | 项目级长期开发与协作准则，文件为 `acu/constitution.md`。 |
 | 原型 | 为验证尚未确定的需求或设计问题而做的可丢弃试验品，放在变更的 `prototype/`，结论回写规范或设计。 |
 | 阶段闸门 | 每个阶段结束时的确认点：展示摘要与待决项，用户明确确认后才能进入下一阶段。 |
-| 审核 | 从规范轴与质量轴检查本次变更差异，逐项核对验证项当前状态与真实证据，实际运行已配置检查，并在 `review.md` 分开记录已配置检查、补充验证与验证证据后给出“通过”或“阻塞”。 |
+| 审核 | 从规范轴与质量轴检查本次变更差异，逐项核对验证项当前状态与真实证据，实际运行已配置检查，并在 `review.md` 分开记录已配置检查、补充验证与验证证据后给出“通过”或“阻塞”；复审先把上一轮完整报告归档到 `review-history/`，逐项核对旧阻塞编号的关闭情况。 |
 | 归档 | 审核通过后把规范增量合并进主规格，并把整个变更目录移动到 `acu/archive/<change-id>/`。 |
 
 更完整的术语说明见仓库根目录的 `GLOSSARY.md`。
@@ -131,6 +131,7 @@ acu status --json
 acu verification --change <change-id> --json
 acu verify --change <change-id> --item <V#>
 acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm
+acu review-archive --change <change-id>
 ```
 
 `acu status --json` 输出一个合法 JSON 文档，顶层字段是 `version`、`ok`、`configured`、`changes`；每个变更包含 `{ id, title, size, stage, tasks, next, reason }`：
@@ -162,13 +163,15 @@ acu check-decision --change <change-id> --candidate <candidate-id> --decision re
 
 `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register|not-applicable> --confirm [--json]` 是记录用户已明确确认结果的非交互入口，不询问用户，也不得在未获明确确认时调用。只有 `--decision register --confirm` 才把 `checks.<checkKey>` 差量更新为候选命令；`not-applicable` 只关闭该候选的当前登记缺口，不改配置也不解除真实验证义务，后续脚本、命令或验证项改变会重新评估。决定追加保存在 `acu/changes/<change-id>/check-decisions.json`，含决定前后命令、适用验证项、决定内容、时间与范围指纹；更完整的字段、状态与错误说明见[CLI 参考](site/guide/cli.md)。
 
+审核报告是当前最新一轮；复审前运行 `acu review-archive --change <change-id> [--json]`，把当前 `review.md` 原样移动到 `acu/changes/<change-id>/review-history/001.md`、`002.md`……，已有历史文件从不覆盖。随后写新一轮报告：`- 轮次：N`、阻塞项稳定编号 `B1：`、`B2：`……（新问题用从未使用过的更大编号，同一问题回归沿用原编号），以及 `## 旧阻塞关闭核对`——上一轮每个阻塞都必须逐项写「已关闭」或「未关闭」并给出具体 `证据：`。`acu validate` 拒绝漏项、含糊证据（如只写“已处理”）、重复/非法编号、历史缺失与轮次回退；审核自身与校验只读旧报告，不修改、覆盖或删除 `review-history/`。顺序固定为**先归档、再撰写、最后校验**。
+
 归档由 `/acu-commit` 调用，也可以手动执行：
 
 ```bash
 acu archive <change-id>
 ```
 
-它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu archive` 均支持 `--json`。
+它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）、审核历史关系合法且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu review-archive`、`acu archive` 均支持 `--json`。
 
 ## 文档站
 

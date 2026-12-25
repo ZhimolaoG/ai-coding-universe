@@ -1,5 +1,6 @@
 import { runArchive } from './commands/archive.js';
 import { runInit } from './commands/init.js';
+import { runReviewArchive } from './commands/review-archive.js';
 import { runStatus } from './commands/status.js';
 import { runUpdate } from './commands/update.js';
 import { runValidate } from './commands/validate.js';
@@ -81,6 +82,10 @@ export async function runCli(
 
   if (command === 'check-decision') {
     return runCheckDecision(rest, io, runtime);
+  }
+
+  if (command === 'review-archive') {
+    return runReviewArchive(rest, io, runtime);
   }
 
   if (command === 'archive') {
