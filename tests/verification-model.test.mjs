@@ -71,12 +71,14 @@ function taskBlock({
   requirements = 'REQ-AUTH-001',
   dependencies = '无',
   verification = '运行 npm test，并人工核对缺失字段时的提示。',
+  environment,
 } = {}) {
   return [
     `- [${status}] **${id}** ${description}`,
     `  - 对应需求：${requirements}`,
     `  - 依赖：${dependencies}`,
     `  - 验证：${verification}`,
+    ...(environment === undefined ? [] : [`  - 环境：${environment}`]),
     '',
   ].join('\n');
 }
@@ -527,6 +529,7 @@ describe('acu validate：结构化验证项', () => {
           id: 'T2',
           description: '在真实浏览器中确认登录成功与失败提示',
           dependencies: 'T1',
+          environment: '外部',
         }),
       items: [
         verificationItem({ id: 'V1', title: '登录表单自动校验', tasks: 'T1' }),
@@ -534,7 +537,7 @@ describe('acu validate：结构化验证项', () => {
           id: 'V2',
           title: '真实浏览器中的登录体验',
           evidence: '观察证据',
-          tasks: 'T1、T2',
+          tasks: 'T2',
           extraFields: [
             '- 环境：外部',
             '- 环境前提：存在可用的真实浏览器',
@@ -576,13 +579,14 @@ describe('acu verification：只读验证状态', () => {
           description: '在真实浏览器中确认登录成功与失败提示',
           status: 'x',
           dependencies: 'T1',
+          environment: '外部',
         }),
       items: [
         verificationItem({
           id: 'V1',
           title: '登录表单自动校验',
           criteria: passCriteria,
-          tasks: 'T1、T2',
+          tasks: 'T1',
         }),
         verificationItem({
           id: 'V2',
@@ -630,7 +634,7 @@ describe('acu verification：只读验证状态', () => {
         total: 2,
         tasks: [
           { id: 'T1', completed: true, verificationItems: ['V1'] },
-          { id: 'T2', completed: true, verificationItems: ['V1', 'V2'] },
+          { id: 'T2', completed: true, verificationItems: ['V2'] },
         ],
       });
       assert.equal(state.currentlyVerified, false);
@@ -644,7 +648,10 @@ describe('acu verification：只读验证状态', () => {
         'id',
         'observationMethod',
         'passCriteria',
+        'prerequisiteStatus',
+        'prerequisites',
         'requiredEvidence',
+        'requiresUserConfirmation',
         'requirements',
         'status',
         'tasks',
@@ -657,11 +664,14 @@ describe('acu verification：只读验证状态', () => {
         requiredEvidence: ['execution-record'],
         command: 'node -e "process.exit(0)"',
         passCriteria,
-        tasks: ['T1', 'T2'],
+        tasks: ['T1'],
         requirements: ['REQ-AUTH-001'],
         environment: 'project',
         environmentPrerequisites: [],
         observationMethod: null,
+        requiresUserConfirmation: false,
+        prerequisites: [],
+        prerequisiteStatus: 'none',
         status: 'not-run',
         currentEvidence: null,
         evidenceHistory: [],
@@ -677,6 +687,22 @@ describe('acu verification：只读验证状态', () => {
         environment: 'external',
         environmentPrerequisites: ['存在可用的真实浏览器', '用户提供测试账号'],
         observationMethod,
+        requiresUserConfirmation: false,
+        prerequisites: [
+          {
+            text: '存在可用的真实浏览器',
+            envVariables: [],
+            status: 'unknown',
+            missing: [],
+          },
+          {
+            text: '用户提供测试账号',
+            envVariables: [],
+            status: 'unknown',
+            missing: [],
+          },
+        ],
+        prerequisiteStatus: 'unknown',
         status: 'not-run',
         currentEvidence: null,
         evidenceHistory: [],
@@ -696,7 +722,7 @@ describe('acu verification：只读验证状态', () => {
           {
             code: 'verification.not-run',
             verificationItem: 'V1',
-            tasks: ['T1', 'T2'],
+            tasks: ['T1'],
             requirements: ['REQ-AUTH-001'],
           },
           {

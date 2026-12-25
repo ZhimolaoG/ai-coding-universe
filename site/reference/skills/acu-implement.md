@@ -25,6 +25,7 @@
 - 更新 `acu/changes/<change-id>/tasks.md` 中真正完成的复选框（`- [ ]` → `- [x]`），不重排、不重新编号；验证失败不得勾选。
 - 阶段摘要中记录每项实际运行的检查命令与结果（含“未配置”项）、测试先行的红-绿证据与豁免理由。
 - 对接受 `工具执行` 的验证项，用 `acu verify --change <change-id> --item <V#>` 真实运行其 `命令：` 并保存执行记录；失败记录与证据过期不得写成通过，默认不保存环境变量值与完整输出，附件只经显式 `--attach` 添加。
+- 对外部与观察验收：先读 `acu verification --change <change-id> --json` 的 `prerequisites` / `prerequisiteStatus`；环境变量缺失时保持任务未完成并报告缺少的变量名（只报名称，不写值），不用测试桩、手写通过或风险接受替代。补齐环境后，工具驱动的外部验收用 `acu verify`，真实观察用 `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--attach <path>]... [--confirm]`；代理观察与用户观察明确区分，`需要用户确认：是` 的签收只有用户明确确认后才带 `--confirm`。
 - 校验时先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。
 - 不创建 Git 提交或推送；不修改规范、设计、提案或其它变更；不创建 `review.md`。
 

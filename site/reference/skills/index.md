@@ -1,6 +1,6 @@
 # 命令参考：十一个入口技能
 
-ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu archive` 这些确定性命令（见 [CLI 参考](../../guide/cli.md)）。
+ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu archive` 这些确定性命令（见 [CLI 参考](../../guide/cli.md)）。
 
 所有入口技能在运行 `acu` 子命令前都先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`）；只有本地入口不存在时才回退 `npx --yes ai-coding-universe ...`。不要只检查 `acu` 是否在 PATH 中。
 
@@ -15,7 +15,7 @@ ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显�
 | [`/acu-tasks`](./acu-tasks.md) | 任务清单 | 拆成带编号、对应需求、依赖与验证标准的任务，并声明验证项 | `tasks.md`（任务与验证项） | `/acu-implement` |
 | [`/acu-implement`](./acu-implement.md) | 实现 | 测试先行地按任务顺序实现并更新复选框 | 代码、测试、更新后的 `tasks.md` | `/acu-review` |
 | [`/acu-bugfix`](./acu-bugfix.md) | 缺陷定位与修复 | 从异常日志或现象出发，建立反馈回路、定位根因、最小修复并保留回归保护 | 缺陷修复变更的 `proposal.md`、`diagnosis.md`、代码与回归测试 | 修复完成后 `/acu-review` |
-| [`/acu-review`](./acu-review.md) | 审核 | 规范轴 + 质量轴审查，逐项核对验证证据，运行已配置检查并区分补充验证 | `review.md` | 所有必需验证项当前通过且无验证阻断才 `/acu-commit`；阻塞则修复并复审 |
+| [`/acu-review`](./acu-review.md) | 审核 | 规范轴 + 质量轴审查，逐项核对验证证据、外部环境前提与观察证据，运行已配置检查并区分补充验证 | `review.md` | 所有必需验证项当前通过且无验证阻断才 `/acu-commit`；阻塞则修复并复审 |
 | [`/acu-commit`](./acu-commit.md) | 归档与提交 | 合并主规格、归档变更、确认后创建本地提交 | `acu/specs/`、`acu/archive/`、本地 Git 提交 | `/acu-push`（可选，另行显式调用） |
 | [`/acu-push`](./acu-push.md) | 推送 | 普通推送已提交的分支，首次推送设置 upstream | 远程分支更新（不创建 PR/MR） | 无 |
 | [`/acu-help`](./acu-help.md) | 帮助 | 只读判断活跃变更的阶段并给出下一步建议 | 无文件产物 | 无（由用户决定） |

@@ -30,7 +30,7 @@ features:
 - [工作流产物格式](/reference/artifacts) — proposal、diagnosis、规范增量、design、tasks 与 review 的格式与校验规则。
 - [跨平台安装指南](/guide/installation) — 七个平台的目录映射、安装选项与手动复制。
 - [完整示例走查](/guide/example) — 用一个中等变更走完 proposal → 规范增量 → design → tasks → review → 归档后的主规格。
-- [CLI 参考](/guide/cli) — `acu init`、`update`、`validate`、`status`、`verification`、`verify`、`archive` 的选项、输出与退出码。
+- [CLI 参考](/guide/cli) — `acu init`、`update`、`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`archive` 的选项、输出与退出码。
 
 ## 当前状态
 

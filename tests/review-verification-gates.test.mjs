@@ -79,6 +79,17 @@ function taskBlock({ status = 'x' } = {}) {
   ].join('\n');
 }
 
+function externalTaskBlock({ status = ' ' } = {}) {
+  return [
+    `- [${status}] **T2** 在真实浏览器中确认登录成功与失败提示`,
+    '  - 对应需求：REQ-AUTH-001',
+    '  - 环境：外部',
+    '  - 依赖：T1',
+    '  - 验证：补齐环境后按验证项 V2 取得观察证据。',
+    '',
+  ].join('\n');
+}
+
 function verificationItem({
   id = 'V1',
   title = '登录表单校验通过',
@@ -98,13 +109,18 @@ function verificationItem({
   return [`### ${id} ${title}`, '', ...fields, ...extraFields, ''].join('\n');
 }
 
-function tasksDocument({ status = 'x', items = [verificationItem()] } = {}) {
+function tasksDocument({
+  status = 'x',
+  items = [verificationItem()],
+  extraTasks = '',
+} = {}) {
   return [
     '# 任务清单：add-login',
     '',
     '## 任务',
     '',
     taskBlock({ status }),
+    extraTasks,
     ...(items.length === 0 ? [] : ['## 验证项', '', ...items]),
   ].join('\n');
 }
@@ -140,6 +156,7 @@ function reviewText({
   configured = 'acu/config.yaml 未配置检查命令，本轮没有可运行的已配置检查。',
   supplementary = '无。',
   verification = '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+  external = '无。',
   blockers = verdict === '通过' ? '无' : '1. 验证项 V1 尚未取得当前有效证据，需要修复后复审。',
   basis = '逐条核对 REQ-AUTH-001 与验收场景：登录页接受邮箱与密码，输入正确时进入工作台；无漏实现、无偏离、无未要求行为。',
 } = {}) {
@@ -171,6 +188,10 @@ function reviewText({
     '## 验证证据',
     '',
     verification,
+    '',
+    '## 外部与观察验收',
+    '',
+    external,
     '',
     '## 阻塞项',
     '',
@@ -476,13 +497,14 @@ describe('审核与提交闸门：验证项与真实证据', () => {
   it('人工观察或外部说明不能冒充自动验证，也不能满足只接受观察证据的验证项', () => {
     const project = createGateProject({
       tasks: tasksDocument({
+        extraTasks: externalTaskBlock({ status: 'x' }),
         items: [
           verificationItem(),
           verificationItem({
             id: 'V2',
             title: '真实浏览器中的登录体验',
             evidence: '观察证据',
-            tasks: 'T1',
+            tasks: 'T2',
             extraFields: [
               '- 环境：外部',
               '- 环境前提：存在可用的真实浏览器',
@@ -501,6 +523,7 @@ describe('审核与提交闸门：验证项与真实证据', () => {
             `- V1：当前通过；证据：${record.id}（执行记录，退出码 0）。`,
             '- V2：当前通过；证据：用户口头确认已人工观察，没有执行记录。',
           ].join('\n'),
+          external: '- V2：当前通过；证据：用户口头确认已人工观察，没有执行记录。',
           supplementary: `- \`${SUCCESS_COMMAND}\`：通过（退出码 0）；执行记录 ${record.id}。`,
         }),
       );
@@ -533,6 +556,8 @@ describe('审核与提交闸门：验证项与真实证据', () => {
             `- V1：当前通过；证据：${record.id}（执行记录，退出码 0）。`,
             '- V2：未运行，尚无真实观察证据。',
           ].join('\n'),
+          external:
+            '- V2：未运行；外部前提尚未确认：存在可用的真实浏览器。',
           supplementary: `- \`${SUCCESS_COMMAND}\`：通过（退出码 0）；执行记录 ${record.id}。`,
           blockers: '1. 验证项 V2 需要真实浏览器中的观察证据，目前未运行，不能用口头或人工说明替代。',
         }),

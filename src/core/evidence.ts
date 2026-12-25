@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { ConfiguredCheck } from './checks.js';
 import { readConfiguredChecks } from './config.js';
 import { makeIssue, type ValidationIssue } from './issues.js';
@@ -51,8 +51,44 @@ export interface ExecutionRecord {
   readonly failureReason: string | null;
 }
 
+/** 观察证据的观察者：代理实际观察与用户观察必须明确区分。 */
+export type ObservationObserver = 'agent' | 'user';
+
+/**
+ * 一次实际观察留下的验证证据。记录观察者、实际操作、结果与时间；
+ * 主观体验或业务签收还要求 `userConfirmed` 为 true。记录不保存环境变量值。
+ */
+export interface ObservationRecord {
+  readonly version: typeof EVIDENCE_RECORD_VERSION;
+  readonly id: string;
+  readonly kind: 'observation-evidence';
+  readonly verificationItem: string;
+  readonly observer: ObservationObserver;
+  /** 观察者实际执行的操作、观察对象与可见结果。 */
+  readonly operation: string;
+  readonly outcome: 'passed' | 'failed';
+  /** 实际观察发生的时间（ISO 8601）。 */
+  readonly observedAt: string;
+  /** 记入 ACU 证据目录的时间（ISO 8601）；用于按追加顺序选取当前证据。 */
+  readonly recordedAt: string;
+  /** 用户是否明确确认了这次观察/签收；只有用户确认的主观或业务签收才成立。 */
+  readonly userConfirmed: boolean;
+  readonly confirmedAt: string | null;
+  readonly inputFingerprint: string;
+  readonly inputFingerprintVersion: number;
+  readonly attachments: readonly EvidenceAttachment[];
+}
+
+/** 任一可接受的验证证据记录；执行记录与观察证据由 `kind` 区分。 */
+export type VerificationRecord = ExecutionRecord | ObservationRecord;
+
 export interface EvidenceReadResult {
   readonly records: readonly ExecutionRecord[];
+  readonly issues: readonly ValidationIssue[];
+}
+
+export interface ObservationReadResult {
+  readonly records: readonly ObservationRecord[];
   readonly issues: readonly ValidationIssue[];
 }
 
@@ -64,6 +100,11 @@ export function evidenceRootDirectory(cwd: string, changeId: string): string {
 /** 执行记录的存放目录（绝对路径）。 */
 export function executionsDirectory(cwd: string, changeId: string): string {
   return join(evidenceRootDirectory(cwd, changeId), 'executions');
+}
+
+/** 观察证据的存放目录（绝对路径）。 */
+export function observationsDirectory(cwd: string, changeId: string): string {
+  return join(evidenceRootDirectory(cwd, changeId), 'observations');
 }
 
 function compareEvidenceNames(a: string, b: string): number {
@@ -289,6 +330,230 @@ export function writeExecutionRecord(
   return target;
 }
 
+/** 只保留文件名作为附件名，避免附件路径跳出当前证据记录的附件目录。 */
+export function attachmentFileName(originalPath: string): string {
+  const name = [...basename(originalPath)]
+    .filter((character) => character.charCodeAt(0) >= 0x20)
+    .join('')
+    .trim();
+  if (name.length === 0 || name === '.' || name === '..') {
+    return 'attachment';
+  }
+  return name;
+}
+
+/** 已读入内存、等待显式保存的附件。 */
+export interface PendingAttachment {
+  readonly name: string;
+  readonly content: Buffer;
+}
+
+/**
+ * 把显式传入的附件复制到证据目录。只有调用者通过 `--attach` 传入的文件才会被保存；
+ * 返回记录所需的附件元数据。写入失败由调用者清理本次新建的附件目录。
+ */
+export function storeEvidenceAttachments(
+  cwd: string,
+  changeId: string,
+  evidenceId: string,
+  attachments: readonly PendingAttachment[],
+): EvidenceAttachment[] {
+  const stored: EvidenceAttachment[] = [];
+  const usedNames = new Set<string>();
+  const attachmentDirectory = join(evidenceRootDirectory(cwd, changeId), 'attachments', evidenceId);
+  for (const [index, attachment] of attachments.entries()) {
+    let storedName = attachment.name;
+    if (usedNames.has(storedName)) {
+      storedName = `${index + 1}-${storedName}`;
+    }
+    usedNames.add(storedName);
+    mkdirSync(attachmentDirectory, { recursive: true });
+    writeFileSync(join(attachmentDirectory, storedName), attachment.content);
+    stored.push({
+      name: attachment.name,
+      storedAs: `evidence/attachments/${evidenceId}/${storedName}`,
+      bytes: attachment.content.length,
+      sha256: createHash('sha256').update(attachment.content).digest('hex'),
+    });
+  }
+  return stored;
+}
+
+/** 校验从磁盘读回的观察记录；无效记录作为可定位问题返回，绝不当作证据。 */
+function invalidObservationReason(value: unknown, expectedId: string): string | null {
+  if (!isRecord(value)) {
+    return '顶层必须是对象';
+  }
+  if (value.version !== EVIDENCE_RECORD_VERSION) {
+    return '不支持的记录版本';
+  }
+  if (value.kind !== 'observation-evidence') {
+    return '未知的证据类型';
+  }
+  if (value.id !== expectedId) {
+    return '记录 ID 与文件名不一致';
+  }
+  if (typeof value.verificationItem !== 'string' || value.verificationItem.length === 0) {
+    return '缺少验证项引用';
+  }
+  if (value.observer !== 'agent' && value.observer !== 'user') {
+    return '观察者必须是 agent 或 user';
+  }
+  if (typeof value.operation !== 'string' || value.operation.trim().length === 0) {
+    return '缺少实际操作';
+  }
+  if (value.outcome !== 'passed' && value.outcome !== 'failed') {
+    return '结果必须是 passed 或 failed';
+  }
+  if (
+    typeof value.observedAt !== 'string' ||
+    typeof value.recordedAt !== 'string' ||
+    Number.isNaN(Date.parse(value.observedAt)) ||
+    Number.isNaN(Date.parse(value.recordedAt))
+  ) {
+    return '缺少合法的观察或记录时间';
+  }
+  if (typeof value.userConfirmed !== 'boolean') {
+    return '必须说明是否经用户确认';
+  }
+  if (value.userConfirmed) {
+    if (typeof value.confirmedAt !== 'string' || Number.isNaN(Date.parse(value.confirmedAt))) {
+      return '用户确认缺少确认时间';
+    }
+  } else if (value.confirmedAt !== null) {
+    return '未经用户确认时不能记录确认时间';
+  }
+  if (typeof value.inputFingerprint !== 'string' || value.inputFingerprint.length === 0) {
+    return '缺少输入指纹';
+  }
+  if (
+    typeof value.inputFingerprintVersion !== 'number' ||
+    !Number.isInteger(value.inputFingerprintVersion)
+  ) {
+    return '缺少输入指纹版本';
+  }
+  if (!Array.isArray(value.attachments) || !value.attachments.every(isAttachment)) {
+    return '附件列表不合法';
+  }
+  return null;
+}
+
+/**
+ * 读取某个变更的全部观察记录（按记录编号顺序）。记录目录不存在时视为尚无记录。
+ * 只读：不创建目录、不改写任何文件。
+ */
+export function readObservationRecords(cwd: string, changeId: string): ObservationReadResult {
+  const directory = observationsDirectory(cwd, changeId);
+  if (!existsSync(directory)) {
+    return { records: [], issues: [] };
+  }
+  let names: string[];
+  try {
+    if (!statSync(directory).isDirectory()) {
+      throw new Error('not a directory');
+    }
+    names = readdirSync(directory, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+      .map((entry) => entry.name)
+      .sort(compareEvidenceNames);
+  } catch {
+    return {
+      records: [],
+      issues: [
+        makeIssue({
+          code: 'evidence.unreadable',
+          file: `acu/changes/${changeId}/evidence/observations`,
+          changeId,
+          message: `无法读取变更 ${changeId} 的观察记录目录；验证证据必须保存在普通目录中。`,
+        }),
+      ],
+    };
+  }
+
+  const records: ObservationRecord[] = [];
+  const issues: ValidationIssue[] = [];
+  for (const name of names) {
+    const file = `acu/changes/${changeId}/evidence/observations/${name}`;
+    const expectedId = name.slice(0, -'.json'.length);
+    if (!/^O[1-9]\d*$/u.test(expectedId)) {
+      issues.push(
+        makeIssue({
+          code: 'evidence.invalid-record',
+          file,
+          changeId,
+          message: `观察记录文件名「${name}」不合法；观察记录必须命名为 O<N>.json（O 后接不带前导零的正整数）。`,
+        }),
+      );
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(join(directory, name), 'utf8'));
+    } catch {
+      issues.push(
+        makeIssue({
+          code: 'evidence.invalid-record',
+          file,
+          changeId,
+          message: `观察记录 ${name} 不是可读取的 JSON；不能安全地把它当作验证证据。`,
+        }),
+      );
+      continue;
+    }
+    const reason = invalidObservationReason(parsed, expectedId);
+    if (reason !== null) {
+      issues.push(
+        makeIssue({
+          code: 'evidence.invalid-record',
+          file,
+          changeId,
+          message: `观察记录 ${name} 结构不合法（${reason}）；不能安全地把它当作验证证据。`,
+        }),
+      );
+      continue;
+    }
+    records.push(parsed as ObservationRecord);
+  }
+  return { records, issues };
+}
+
+/** 下一份观察记录编号；只查看既有文件名，不创建任何东西。 */
+export function nextObservationId(cwd: string, changeId: string): string {
+  let maximum = 0;
+  try {
+    for (const entry of readdirSync(observationsDirectory(cwd, changeId), {
+      withFileTypes: true,
+    })) {
+      if (!entry.isFile()) {
+        continue;
+      }
+      const number = Number.parseInt(/^O([1-9]\d*)\.json$/u.exec(entry.name)?.[1] ?? '', 10);
+      if (Number.isFinite(number) && number > maximum) {
+        maximum = number;
+      }
+    }
+  } catch {
+    // 目录尚不存在或不可读：从 O1 开始；写入时会再次报告真实错误。
+  }
+  return `O${maximum + 1}`;
+}
+
+/**
+ * 写入一份新的观察记录。使用独占创建：已有记录永远不会被覆盖或改写。
+ * 返回记录文件的绝对路径。
+ */
+export function writeObservationRecord(
+  cwd: string,
+  changeId: string,
+  record: ObservationRecord,
+): string {
+  const directory = observationsDirectory(cwd, changeId);
+  mkdirSync(directory, { recursive: true });
+  const target = join(directory, `${record.id}.json`);
+  writeFileSync(target, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' });
+  return target;
+}
+
 export interface WorkspaceFileDigest {
   readonly path: string;
   readonly sha256: string;
@@ -439,6 +704,8 @@ export function computeInputFingerprint(item: VerificationItem, inputs: Workspac
       environment: item.environment,
       environmentPrerequisites: [...item.environmentPrerequisites],
       observationMethod: item.observationMethod,
+      // 只对需要用户确认的验证项加入该字段，保持既有不需要确认的验证项指纹不变。
+      ...(item.requiresUserConfirmation ? { requiresUserConfirmation: true } : {}),
       command: item.command,
     },
     command: item.command,
