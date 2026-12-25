@@ -1,20 +1,6 @@
 import { isValidChangeId } from '../core/proposal.js';
 import type { ValidationIssue } from '../core/issues.js';
-import { readConfiguredChecks } from '../core/config.js';
 import {
-  evaluateCheckRegistration,
-  readCheckDecisions,
-  readPackageScripts,
-} from '../core/check-registration.js';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import {
-  collectWorkspaceInputs,
-  computeInputFingerprint,
-  readExecutionRecords,
-} from '../core/evidence.js';
-import {
-  deriveVerificationState,
   type VerificationItemState,
   type VerificationItemStatus,
   type VerificationState,
@@ -23,7 +9,7 @@ import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
 import { formatIssues, parseJsonChangeArgs } from './options.js';
-import { listActiveChangeIds, loadVerificationContext } from './verification-context.js';
+import { listActiveChangeIds, loadVerificationState } from './verification-context.js';
 
 const VERIFICATION_USAGE = 'acu verification --change <change-id> [--json]';
 
@@ -135,18 +121,6 @@ function writeIssues(io: CliIo, json: boolean, issues: readonly ValidationIssue[
   return 1;
 }
 
-function readConfiguredChecksFromProject(cwd: string) {
-  try {
-    const path = join(cwd, 'acu', 'config.yaml');
-    if (!existsSync(path) || !statSync(path).isFile()) {
-      return [];
-    }
-    return readConfiguredChecks(readFileSync(path, 'utf8'));
-  } catch {
-    return [];
-  }
-}
-
 export function runVerification(
   argv: readonly string[],
   io: CliIo,
@@ -191,46 +165,11 @@ export function runVerification(
     );
   }
 
-  const context = loadVerificationContext(cwd, changeId);
-  if (context.issues.length > 0) {
-    return writeIssues(io, options.json, context.issues, '验证');
+  const loaded = loadVerificationState(cwd, changeId);
+  if (loaded.state === null) {
+    return writeIssues(io, options.json, loaded.issues, '验证');
   }
-
-  const evidence = readExecutionRecords(cwd, changeId);
-  if (evidence.issues.length > 0) {
-    return writeIssues(io, options.json, evidence.issues, '验证');
-  }
-  const decisions = readCheckDecisions(cwd, changeId);
-  if (decisions.issues.length > 0) {
-    return writeIssues(io, options.json, decisions.issues, '验证');
-  }
-
-  const inputFingerprints: Record<string, string> = {};
-  if (context.items.length > 0) {
-    const inputs = collectWorkspaceInputs(cwd);
-    for (const item of context.items) {
-      inputFingerprints[item.id] = computeInputFingerprint(item, inputs);
-    }
-  }
-
-  const checkRegistration = evaluateCheckRegistration({
-    items: context.items,
-    configuredChecks: readConfiguredChecksFromProject(cwd),
-    packageScripts: readPackageScripts(cwd),
-    decisions: decisions.decisions,
-  });
-  const state = deriveVerificationState({
-    changeId,
-    tasks: context.tasks.map((task) => ({
-      id: task.id,
-      done: task.done,
-      requirements: task.requirements,
-    })),
-    items: context.items,
-    evidence: evidence.records,
-    inputFingerprints,
-    checkRegistration,
-  });
+  const state = loaded.state;
   if (options.json) {
     writeJsonState(io, state);
   } else {

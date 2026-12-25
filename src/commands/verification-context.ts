@@ -1,5 +1,12 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { readConfiguredChecks } from '../core/config.js';
+import { readCheckDecisions, evaluateCheckRegistration, readPackageScripts } from '../core/check-registration.js';
+import {
+  collectWorkspaceInputs,
+  computeInputFingerprint,
+  readExecutionRecords,
+} from '../core/evidence.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import {
   analyzeDeltaDocuments,
@@ -10,6 +17,10 @@ import {
 } from '../core/spec-files.js';
 import { parseTasks, validateTasksText, type TaskItem } from '../core/tasks.js';
 import { parseVerificationItems, type VerificationItem } from '../core/verification.js';
+import {
+  deriveVerificationState,
+  type VerificationState,
+} from '../core/verification-state.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 
 /** 列出 acu/changes/ 下的直接子目录名（活跃变更 ID），按名称排序。 */
@@ -135,5 +146,71 @@ export function loadVerificationContext(cwd: string, changeId: string): Verifica
     items: parseVerificationItems(tasksText),
     issues: [],
     tasksText,
+  };
+}
+
+/** 读取 acu/config.yaml 中合法的检查命令；缺失、不可读或不合法时视为没有可用检查。 */
+export function readConfiguredChecksFromProject(cwd: string) {
+  try {
+    const path = join(cwd, 'acu', 'config.yaml');
+    if (!existsSync(path) || !statSync(path).isFile()) {
+      return [];
+    }
+    return readConfiguredChecks(readFileSync(path, 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
+export interface LoadedVerificationState {
+  /** 验证项、执行记录、检查登记决定或工作输入不合法时为 null。 */
+  readonly state: VerificationState | null;
+  readonly issues: readonly ValidationIssue[];
+}
+
+/**
+ * 只读地计算一个活跃变更的完整验证状态。`acu verification`、`acu validate`、
+ * `acu archive` 与状态推断都调用这里，避免各自从 Markdown 或任务复选框重算第二份真相。
+ * 失败时不写入任何文件，并返回可定位的问题。
+ */
+export function loadVerificationState(cwd: string, changeId: string): LoadedVerificationState {
+  const context = loadVerificationContext(cwd, changeId);
+  if (context.issues.length > 0) {
+    return { state: null, issues: context.issues };
+  }
+  const evidence = readExecutionRecords(cwd, changeId);
+  const decisions = readCheckDecisions(cwd, changeId);
+  const issues = [...evidence.issues, ...decisions.issues];
+  if (issues.length > 0) {
+    return { state: null, issues };
+  }
+
+  const inputFingerprints: Record<string, string> = {};
+  if (context.items.length > 0) {
+    const inputs = collectWorkspaceInputs(cwd);
+    for (const item of context.items) {
+      inputFingerprints[item.id] = computeInputFingerprint(item, inputs);
+    }
+  }
+  const checkRegistration = evaluateCheckRegistration({
+    items: context.items,
+    configuredChecks: readConfiguredChecksFromProject(cwd),
+    packageScripts: readPackageScripts(cwd),
+    decisions: decisions.decisions,
+  });
+  return {
+    state: deriveVerificationState({
+      changeId,
+      tasks: context.tasks.map((task) => ({
+        id: task.id,
+        done: task.done,
+        requirements: task.requirements,
+      })),
+      items: context.items,
+      evidence: evidence.records,
+      inputFingerprints,
+      checkRegistration,
+    }),
+    issues: [],
   };
 }

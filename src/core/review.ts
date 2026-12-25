@@ -1,10 +1,38 @@
 import { CHECK_KEYS, type ConfiguredCheck, type CheckKey } from './checks.js';
 import { makeIssue, type ValidationIssue } from './issues.js';
 import { scanMarkdown, sectionEndIndex } from './markdown.js';
+import type {
+  VerificationEvidenceState,
+  VerificationItemState,
+  VerificationItemStatus,
+  VerificationState,
+} from './verification-state.js';
 
 /** 审核报告必须包含的二级章节（design 4.5）。 */
-export const REVIEW_SECTIONS = ['规范轴', '质量轴', '自动检查', '阻塞项', '建议项'] as const;
+export const REVIEW_SECTIONS = [
+  '规范轴',
+  '质量轴',
+  '已配置检查',
+  '补充验证',
+  '验证证据',
+  '阻塞项',
+  '建议项',
+] as const;
 export type ReviewSectionName = (typeof REVIEW_SECTIONS)[number];
+
+/**
+ * 兼容旧报告的章节别名：已配置检查、补充验证与验证证据必须分开呈现，
+ * 解析时接受历史名称，但模板与新报告只使用规范名称。
+ */
+const REVIEW_SECTION_ALIASES: Readonly<Record<ReviewSectionName, readonly string[]>> = {
+  规范轴: ['规范轴'],
+  质量轴: ['质量轴'],
+  已配置检查: ['已配置检查', '已配置的检查', '已配置自动检查', '自动检查'],
+  补充验证: ['补充验证', '本次补充验证'],
+  验证证据: ['验证证据', '验证证据状态', '验证项证据', '证据状态', '验证项状态', '验证项当前状态'],
+  阻塞项: ['阻塞项'],
+  建议项: ['建议项'],
+};
 
 /** 审核结论只允许两种取值。 */
 export const REVIEW_VERDICTS = ['通过', '阻塞'] as const;
@@ -38,6 +66,11 @@ export interface ReviewValidationContext {
   readonly changeId?: string;
   /** acu/config.yaml 中实际配置的检查命令；缺省视为没有配置。 */
   readonly checks?: readonly ConfiguredCheck[];
+  /**
+   * 由 ACU 统一计算的当前验证状态。传入时审核校验按验证项与真实证据判定：
+   * 缺失、未运行、失败、过期或未决登记都会阻止「通过」。省略时只做结构校验。
+   */
+  readonly verificationState?: VerificationState;
 }
 
 export interface ReviewInspection {
@@ -255,21 +288,36 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
     );
   }
 
-  // ── 五个必需二级章节 ──────────────────────────────────────────────────
-  const sectionInfo = new Map<ReviewSectionName, { headingIndex: number; line: number; content: string }>();
+  // ── 必需二级章节：已配置检查、补充验证与验证证据必须分开 ──────────────
+  const sectionInfo = new Map<
+    ReviewSectionName,
+    { headingIndex: number; line: number; endIndex: number; content: string }
+  >();
   for (const name of REVIEW_SECTIONS) {
-    const heading = scan.headings.find((candidate) => candidate.level === 2 && candidate.text === name);
+    const matchingHeadings = scan.headings.filter(
+      (candidate) =>
+        candidate.level === 2 &&
+        REVIEW_SECTION_ALIASES[name].includes(candidate.text.trim()),
+    );
+    const heading = matchingHeadings[0];
     if (heading === undefined) {
       issue(
         'review.missing-section',
-        `审核报告缺少必需章节「## ${name}」；必须包含「## 规范轴」「## 质量轴」「## 自动检查」「## 阻塞项」「## 建议项」。`,
+        `审核报告缺少必需章节「## ${name}」；必须包含「## 规范轴」「## 质量轴」「## 已配置检查」「## 补充验证」「## 验证证据」「## 阻塞项」「## 建议项」，把项目已配置检查、本次补充验证与验证项当前证据状态分开写出。`,
         1,
       );
       continue;
     }
     const endIndex = sectionEndIndex(scan, heading);
     const content = lines.slice(heading.index + 1, endIndex).join('\n').trim();
-    sectionInfo.set(name, { headingIndex: heading.index, line: heading.line, content });
+    sectionInfo.set(name, { headingIndex: heading.index, line: heading.line, endIndex, content });
+    for (const duplicate of matchingHeadings.slice(1)) {
+      issue(
+        'review.duplicate-section',
+        `审核报告的「## ${name}」章节重复出现；每个必需章节只能出现一次。`,
+        duplicate.line,
+      );
+    }
     if (content.length === 0) {
       issue(
         'review.empty-section',
@@ -310,21 +358,16 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
     if (blockersContent !== undefined && blockers.length === 0) {
       issue(
         'review.blocked-without-blockers',
-        '审核结论为「阻塞」，但「## 阻塞项」为空或只写了「无」；阻塞结论必须列出至少一个具体的阻塞项。若阻塞已全部修复，请复审并更新自动检查证据后再改为通过。',
+        '审核结论为「阻塞」，但「## 阻塞项」为空或只写了「无」；阻塞结论必须列出至少一个具体的阻塞项。若阻塞已全部修复，请复审并更新验证证据后再改为通过。',
         blockersSection.line,
       );
     }
   }
 
-  // ── 自动检查证据 ──────────────────────────────────────────────────────
-  const autoSection = sectionInfo.get('自动检查');
+  // ── 已配置检查证据 ────────────────────────────────────────────────────
+  const autoSection = sectionInfo.get('已配置检查');
   if (autoSection !== undefined && autoSection.content.length > 0) {
-    const endIndex = sectionEndIndex(scan, {
-      index: autoSection.headingIndex,
-      line: autoSection.line,
-      level: 2,
-      text: '自动检查',
-    });
+    const endIndex = autoSection.endIndex;
     const configured = context.checks ?? [];
     const configuredCommands = configured.map((check) => check.command);
     const entries = collectEvidenceEntries(scan, autoSection.headingIndex + 1, endIndex);
@@ -364,7 +407,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
         if (candidates.length === 0) {
           issue(
             'review.missing-check-evidence',
-            `「## 自动检查」没有记录已配置的检查命令「${check.command}」（acu/config.yaml 的 checks.${check.key}）；必须实际运行并记录命令与结果。`,
+            `「## 已配置检查」没有记录已配置的检查命令「${check.command}」（acu/config.yaml 的 checks.${check.key}）；必须实际运行并记录命令与结果。`,
             autoSection.line,
           );
           continue;
@@ -378,7 +421,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
           const commandLine = mentionsCommand(firstCandidate);
           issue(
             'review.missing-check-evidence',
-            `「## 自动检查」记录了已配置的检查命令「${check.command}」（checks.${check.key}），但没有写出结果证据（例如「通过（退出码 0）」或「失败（退出码 1）」）；未运行不能算检查证据。`,
+            `「## 已配置检查」记录了已配置的检查命令「${check.command}」（checks.${check.key}），但没有写出结果证据（例如「通过（退出码 0）」或「失败（退出码 1）」）；未运行不能算检查证据。`,
             (commandLine?.index ?? firstCandidate.start) + 1,
           );
         }
@@ -399,7 +442,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
           }
           issue(
             'review.unconfigured-check-result',
-            `「## 自动检查」记录了未配置的检查「${key}」（checks.${key}）的通过结果；acu/config.yaml 没有配置该命令，不得为未提供的检查编造通过结果。`,
+            `「## 已配置检查」记录了未配置的检查「${key}」（checks.${key}）的通过结果；acu/config.yaml 没有配置该命令。未配置但真实运行的验证应写在「## 补充验证」并引用真实执行记录，不得把未配置命令写进「## 已配置检查」或编造通过结果。`,
             mentioned.index + 1,
           );
         }
@@ -423,10 +466,174 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
       if (failed !== undefined) {
         issue(
           'review.passed-with-failed-check',
-          '「## 自动检查」记录了失败的检查结果，但审核结论为「通过」；自动检查失败时结论必须为「阻塞」，修复并复审后才能改为通过。',
+          '「## 已配置检查」记录了失败的检查结果，但审核结论为「通过」；已配置检查失败时结论必须为「阻塞」，修复并复审后才能改为通过。',
           failed.index + 1,
         );
       }
+    }
+  }
+
+  // ── 补充验证：真实运行但未登记为已配置检查的验证 ─────────────────────
+  const verificationState = context.verificationState;
+  const recordsById = new Map<string, VerificationEvidenceState>(
+    (verificationState?.evidence ?? []).map((record) => [record.id, record]),
+  );
+  const supplementarySection = sectionInfo.get('补充验证');
+  if (supplementarySection !== undefined && supplementarySection.content.length > 0) {
+    const entries = collectEvidenceEntries(
+      scan,
+      supplementarySection.headingIndex + 1,
+      supplementarySection.endIndex,
+    );
+    for (const entry of entries) {
+      if (isNoneText(entry.text)) {
+        continue;
+      }
+      let sawPass = false;
+      let sawFail = false;
+      for (const line of entry.lines) {
+        const outcome = lineOutcome(line.text);
+        if (outcome === 'fail') {
+          sawFail = true;
+        } else if (outcome === 'pass') {
+          sawPass = true;
+        }
+      }
+      if (!sawPass && !sawFail) {
+        continue;
+      }
+      if (sawFail && verdict === '通过') {
+        issue(
+          'review.passed-with-failed-check',
+          '「## 补充验证」记录了失败的验证结果，但审核结论为「通过」；必需验证失败时结论必须为「阻塞」，修复并重新取得当前证据、复审后才能改为通过。',
+          entry.start + 1,
+        );
+      }
+      if (verificationState === undefined) {
+        continue;
+      }
+      const referenced = findEvidenceIds(entry.text)
+        .map((id) => recordsById.get(id))
+        .filter((record): record is VerificationEvidenceState => record !== undefined);
+      const valid = referenced.some(
+        (record) =>
+          record.applicable &&
+          record.current &&
+          ((sawPass && record.outcome === 'passed') ||
+            (!sawPass && sawFail && record.outcome === 'failed')) &&
+          entry.text.includes(record.command),
+      );
+      if (!valid) {
+        const hasCurrentRecord = referenced.some(
+          (record) => record.applicable && record.current,
+        );
+        issue(
+          hasCurrentRecord
+            ? 'review.supplementary-evidence-mismatch'
+            : 'review.supplementary-evidence-missing',
+          hasCurrentRecord
+            ? '「## 补充验证」的结果与引用的执行记录不一致：必须引用当前适用、结果相符的执行记录，并写出该记录的真实命令；不能用别的命令或手写的“通过”冒充。'
+            : '「## 补充验证」写了验证结果，但没有引用由 acu verify 产生且当前适用的执行记录（例如「执行记录 E1」）；手写的“通过”没有对应记录，不能作为工具执行的验证证据。',
+          entry.start + 1,
+        );
+      }
+    }
+  }
+
+  // ── 验证证据：逐项核对当前状态与实际记录 ──────────────────────────────
+  const evidenceSection = sectionInfo.get('验证证据');
+  if (
+    verificationState !== undefined &&
+    evidenceSection !== undefined &&
+    evidenceSection.content.length > 0
+  ) {
+    const entries = collectEvidenceEntries(
+      scan,
+      evidenceSection.headingIndex + 1,
+      evidenceSection.endIndex,
+    );
+    const segmentsById = new Map<string, VerificationEvidenceSegment[]>();
+    for (const entry of entries) {
+      for (const segment of splitVerificationEvidenceSegments(entry)) {
+        const existing = segmentsById.get(segment.id) ?? [];
+        existing.push(segment);
+        segmentsById.set(segment.id, existing);
+      }
+    }
+    const itemsById = new Map<string, VerificationItemState>(
+      verificationState.verificationItems.map((item) => [item.id, item]),
+    );
+    for (const item of verificationState.verificationItems) {
+      const segments = segmentsById.get(item.id) ?? [];
+      if (segments.length === 0) {
+        issue(
+          'review.missing-verification-item',
+          `「## 验证证据」没有逐项记录验证项 ${item.id} 的当前状态与实际证据；每项都必须写出当前状态，并在当前通过或失败时引用对应的当前执行记录编号。`,
+          evidenceSection.line,
+        );
+        continue;
+      }
+      const segment =
+        segments.find((candidate) => reportedVerificationStatus(candidate.text) !== null) ??
+        segments[0]!;
+      const reported = reportedVerificationStatus(segment.text);
+      if (reported !== item.status) {
+        issue(
+          'review.verification-status-mismatch',
+          `「## 验证证据」把验证项 ${item.id} 写为「${
+            reported === null ? '未写当前状态' : VERIFICATION_STATUS_LABELS[reported]
+          }」，但 ACU 当前计算的真实状态是「${VERIFICATION_STATUS_LABELS[item.status]}」；审核必须逐项引用真实验证状态，不能手写通过。`,
+          segment.line,
+        );
+      }
+      const evidenceIds = findEvidenceIds(segment.text);
+      for (const id of evidenceIds) {
+        if (!recordsById.has(id)) {
+          issue(
+            'review.unknown-evidence',
+            `「## 验证证据」中验证项 ${item.id} 引用了不存在的执行记录 ${id}；必须引用 acu verify 实际产生的记录。`,
+            segment.line,
+          );
+        }
+      }
+      if (
+        (item.status === 'passed' || item.status === 'failed') &&
+        item.currentEvidence !== null &&
+        !evidenceIds.includes(item.currentEvidence)
+      ) {
+        issue(
+          'review.verification-evidence-mismatch',
+          `验证项 ${item.id} 当前${item.status === 'passed' ? '通过' : '失败'}的真实证据是当前执行记录 ${item.currentEvidence}，但「## 验证证据」没有引用它；旧记录、未运行或手写的“通过”不能作为当前证据。`,
+          segment.line,
+        );
+      }
+    }
+    for (const [id, segments] of segmentsById) {
+      if (!itemsById.has(id)) {
+        issue(
+          'review.unknown-verification-item',
+          `「## 验证证据」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
+          segments[0]!.line,
+        );
+      }
+    }
+  }
+
+  if (verificationState !== undefined && verdict === '通过') {
+    if (verificationState.verificationBlocks.length > 0) {
+      for (const block of verificationState.verificationBlocks) {
+        issue(
+          'review.verification-blocked',
+          `验证阻断 [${block.code}]：${block.message} 必需验证没有全部成立，审核结论不得为「通过」；本流程不提供有条件通过。`,
+          evidenceSection?.line ?? verdictLine ?? 1,
+        );
+      }
+    } else if (!verificationState.currentlyVerified) {
+      issue(
+        'review.verification-blocked',
+        '当前验证没有通过：并非全部必需验证项都取得了当前适用的验证证据，审核结论不得为「通过」。',
+        evidenceSection?.line ?? verdictLine ?? 1,
+      );
     }
   }
 
@@ -468,7 +675,7 @@ interface EvidenceLine {
   readonly text: string;
 }
 
-/** 一条自动检查证据：列表项或段落及其续行，围栏代码块整体属于所在证据。 */
+/** 一条检查或验证证据：列表项或段落及其续行，围栏代码块整体属于所在证据。 */
 interface EvidenceEntry {
   readonly start: number;
   readonly lines: readonly EvidenceLine[];
@@ -476,7 +683,7 @@ interface EvidenceEntry {
 }
 
 /**
- * 把「## 自动检查」正文切成证据条目：空行（围栏之外）与下一个列表项分隔条目；
+ * 把证据章节正文切成条目：空行（围栏之外）与下一个列表项分隔条目；
  * 缩进续行与围栏代码块（含围栏内的空行与看起来像列表项的行）都属于所在条目。
  */
 function collectEvidenceEntries(
@@ -517,6 +724,81 @@ function collectEvidenceEntries(
     });
   }
   return entries;
+}
+
+const VERIFICATION_STATUS_LABELS: Readonly<Record<VerificationItemStatus, string>> = {
+  'not-run': '未运行',
+  passed: '当前通过',
+  failed: '失败',
+  stale: '证据过期',
+};
+
+interface VerificationEvidenceSegment {
+  readonly id: string;
+  readonly text: string;
+  readonly line: number;
+}
+
+/** 找出文本中以 V 开头的稳定验证项编号及其起始位置。 */
+function findVerificationIds(text: string): Array<{ readonly id: string; readonly start: number }> {
+  const found: Array<{ readonly id: string; readonly start: number }> = [];
+  const pattern = /(^|[^A-Za-z0-9])(V[1-9]\d*)(?![0-9])/gu;
+  for (const match of text.matchAll(pattern)) {
+    const id = match[2];
+    if (id === undefined) {
+      continue;
+    }
+    found.push({ id, start: (match.index ?? 0) + (match[1]?.length ?? 0) });
+  }
+  return found;
+}
+
+/** 找出文本中以 E 开头的执行记录编号。 */
+function findEvidenceIds(text: string): string[] {
+  const found: string[] = [];
+  const pattern = /(^|[^A-Za-z0-9])(E[1-9]\d*)(?![0-9])/gu;
+  for (const match of text.matchAll(pattern)) {
+    if (match[2] !== undefined) {
+      found.push(match[2]);
+    }
+  }
+  return [...new Set(found)];
+}
+
+/**
+ * 把一段证据条目按出现的验证项编号切成多个片段。每条列表项通常只写一项；
+ * 同一段里并排写多项时也能分别核对各自的状态与证据。
+ */
+function splitVerificationEvidenceSegments(entry: EvidenceEntry): VerificationEvidenceSegment[] {
+  const matches = findVerificationIds(entry.text);
+  return matches.map((match, index) => {
+    const end = matches[index + 1]?.start ?? entry.text.length;
+    const text = entry.text.slice(match.start, end);
+    const newlines = entry.text.slice(0, match.start).split('\n').length - 1;
+    return { id: match.id, text, line: entry.start + newlines + 1 };
+  });
+}
+
+/** 读取审核报告里为某个验证项写下的状态标签；无法识别时为 null。 */
+function reportedVerificationStatus(text: string): VerificationItemStatus | null {
+  // 只看状态所在的短句，忽略括号内的退出码/记录说明，避免“通过（退出码 0）”之外的
+  // 解释文字（例如证据描述）干扰状态判断；也支持把状态写在验证项下一行的写法。
+  const cleaned = text.replace(/[（(][^）)]*[）)]/gu, '');
+  for (const clause of cleaned.split(/[；;\n]/u)) {
+    if (clause.includes('未运行')) {
+      return 'not-run';
+    }
+    if (clause.includes('过期')) {
+      return 'stale';
+    }
+    if (clause.includes('失败') || clause.includes('未通过') || clause.includes('不通过')) {
+      return 'failed';
+    }
+    if (clause.includes('当前通过') || clause.includes('通过')) {
+      return 'passed';
+    }
+  }
+  return null;
 }
 
 /** 校验审核报告文本，返回全部问题；不抛出异常。 */

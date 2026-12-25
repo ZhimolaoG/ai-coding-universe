@@ -141,10 +141,10 @@ describe('/acu-review 两轴审核技能', () => {
     ]);
   });
 
-  it('自动检查实际运行并记录 acu/config.yaml 的 test/typecheck/lint/build 命令与结果；未配置如实说明、不得编造', () => {
+  it('已配置检查实际运行并记录 acu/config.yaml 的 test/typecheck/lint/build 命令与结果；未配置如实说明、不得编造', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
-      '自动检查',
+      '已配置检查',
       'checks.test',
       'checks.typecheck',
       'checks.lint',
@@ -227,6 +227,52 @@ describe('/acu-review 两轴审核技能', () => {
     assert.match(source, /CLI 无法运行[\s\S]{0,120}未运行 acu validate/, 'CLI 不可用时必须诚实说明未校验');
   });
 
+  it('调用同一验证状态，逐项记录验证证据，缺失/未运行/失败/过期/未决登记都阻止通过且没有有条件通过', () => {
+    const source = readBody(readSkill());
+    expectPhrases(source, [
+      'acu verification --change <change-id> --json',
+      'currentlyVerified',
+      'verificationBlocks',
+      'verification.missing',
+      'verification.not-run',
+      'verification.failed',
+      'verification.stale',
+      'verification.registration-gap',
+      'currentEvidence',
+      '验证证据',
+      '当前通过',
+      '未运行',
+      '证据过期',
+      '有条件通过',
+      '回退到 `npx --yes ai-coding-universe verification',
+    ]);
+    assert.match(
+      source,
+      /(?:missing|缺失)[\s\S]{0,120}(?:not-run|未运行)[\s\S]{0,120}(?:failed|失败)[\s\S]{0,120}(?:stale|过期)[\s\S]{0,160}(?:registration-gap|未决)/i,
+      '验证项缺失、未运行、失败、过期与未决登记都必须成为阻断',
+    );
+    assert.match(source, /不得提供有条件通过|不存在「有条件通过」|没有“有条件通过”/, '必须明确没有有条件通过');
+    assert.match(source, /不得从任务 `\[x\]` 推断当前验证通过|不得从任务 `\[x\]` 推断/, '不能从复选框推断当前验证通过');
+  });
+
+  it('分开已配置检查、补充验证与验证证据；未登记但真实运行并有记录的补充验证被接受，手写通过不能冒充', () => {
+    const source = readBody(readSkill());
+    expectPhrases(source, [
+      '## 已配置检查',
+      '## 补充验证',
+      '## 验证证据',
+      '补充验证',
+      '真实执行记录',
+      '执行记录编号',
+      '不能冒充',
+      '被判成编造',
+      '不得把未配置命令的成功实跑放进「## 已配置检查」',
+      '不改写任务、证据、配置或实现',
+    ]);
+    assert.match(source, /补充验证[\s\S]{0,300}(?:实际运行|真实运行|真实执行)[\s\S]{0,300}(?:执行记录|E ?编号)/, '补充验证必须对应真实执行记录');
+    assert.match(source, /不改写任务、证据、配置或实现|不改业务代码、测试、依赖、配置/, '审核只读，不修改任务、证据、配置或实现');
+  });
+
   it('只在本技能 references/ 内引用支持文件，模板与检查清单存在、非空且不越出技能目录', () => {
     const source = readBody(readSkill());
     const referenced = new Set(
@@ -258,7 +304,9 @@ describe('/acu-review 两轴审核技能', () => {
         '- 结论：阻塞',
         '## 规范轴',
         '## 质量轴',
-        '## 自动检查',
+        '## 已配置检查',
+        '## 补充验证',
+        '## 验证证据',
         '## 阻塞项',
         '## 建议项',
         '比较基线',
@@ -270,6 +318,12 @@ describe('/acu-review 两轴审核技能', () => {
         'checks.test',
         '未配置',
         '退出码',
+        'E1',
+        '当前通过',
+        '未运行',
+        '证据过期',
+        'currentlyVerified',
+        '有条件通过',
         '无',
       ],
       '审核报告模板',
@@ -284,7 +338,15 @@ describe('/acu-review 两轴审核技能', () => {
         '非 Git 范围',
         '规范轴',
         '质量轴',
-        '自动检查',
+        '已配置检查',
+        '补充验证',
+        '验证证据',
+        '当前通过',
+        '未运行',
+        '证据过期',
+        'verificationBlocks',
+        'currentlyVerified',
+        '有条件通过',
         '阻塞项',
         '建议项',
         '复审',

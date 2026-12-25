@@ -28,7 +28,7 @@ AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包
 | 项目原则 | 项目级长期开发与协作准则，文件为 `acu/constitution.md`。 |
 | 原型 | 为验证尚未确定的需求或设计问题而做的可丢弃试验品，放在变更的 `prototype/`，结论回写规范或设计。 |
 | 阶段闸门 | 每个阶段结束时的确认点：展示摘要与待决项，用户明确确认后才能进入下一阶段。 |
-| 审核 | 从规范轴与质量轴检查本次变更差异，实际运行配置的检查，并在 `review.md` 给出“通过”或“阻塞”。 |
+| 审核 | 从规范轴与质量轴检查本次变更差异，逐项核对验证项当前状态与真实证据，实际运行已配置检查，并在 `review.md` 分开记录已配置检查、补充验证与验证证据后给出“通过”或“阻塞”。 |
 | 归档 | 审核通过后把规范增量合并进主规格，并把整个变更目录移动到 `acu/archive/<change-id>/`。 |
 
 更完整的术语说明见仓库根目录的 `GLOSSARY.md`。
@@ -60,7 +60,7 @@ AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包
 | `/acu-tasks` | 把规范与设计拆成有依赖、可独立验证的垂直切片，并声明验证项 | `tasks.md`（任务与结构化验证项） |
 | `/acu-implement` | 按任务顺序实现，行为变更默认测试先行，更新复选框 | 代码、测试、更新后的 `tasks.md` |
 | `/acu-bugfix` | 从异常日志或现象描述出发，建立反馈回路、定位根因并最小修复，保留回归保护 | 缺陷修复变更的 `proposal.md`、`diagnosis.md`、代码与回归测试 |
-| `/acu-review` | 对本次变更差异做规范轴与质量轴审查，实际运行自动检查 | `review.md` |
+| `/acu-review` | 对本次变更差异做规范轴与质量轴审查，核对验证项状态与真实证据，实际运行已配置检查 | `review.md` |
 | `/acu-commit` | 归档并合并主规格，在你确认后创建一个本地提交 | `acu/specs/`、`acu/archive/`、本地 Git 提交 |
 | `/acu-push` | 推送已提交的分支；首次推送设置 upstream | 远程分支更新（不创建 PR/MR） |
 | `/acu-help` | 只读当前状态，说明活跃变更、可能阶段与下一步建议 | 无文件产物 |
@@ -168,7 +168,7 @@ acu check-decision --change <change-id> --candidate <candidate-id> --decision re
 acu archive <change-id>
 ```
 
-它只在 `review.md` 结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu archive` 均支持 `--json`。
+它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu archive` 均支持 `--json`。
 
 ## 文档站
 

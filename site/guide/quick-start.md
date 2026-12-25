@@ -80,7 +80,7 @@ npx ai-coding-universe init --agent dsh --yes
 /acu-spec       → 规范增量与 design.md
 /acu-tasks      → tasks.md
 /acu-implement  → 测试先行的实现，更新任务复选框
-/acu-review     → review.md（规范轴、质量轴与自动检查证据）
+/acu-review     → review.md（规范轴、质量轴、已配置检查、补充验证与验证证据）
 /acu-commit     → 归档、合并主规格、确认后创建本地提交
 ```
 
@@ -110,7 +110,7 @@ acu verify --change <change-id> --item <V#>
 acu archive <change-id>
 ```
 
-它只在审核结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行，把规范增量合并进 `acu/specs/` 并将变更目录移动到 `acu/archive/<change-id>/`。
+它只在审核结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）且合并校验通过时执行，把规范增量合并进 `acu/specs/` 并将变更目录移动到 `acu/archive/<change-id>/`；审核后证据、配置或输入变化会停止归档。
 
 ## 接下来
 

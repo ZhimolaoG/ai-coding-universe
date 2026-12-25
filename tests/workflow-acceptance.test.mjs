@@ -299,12 +299,20 @@ function reviewText(baselineCommit) {
     '- 边界条件与错误处理：符合；无匹配标签返回空列表。',
     '- 测试质量：符合；测试只断言可观察的过滤结果并先于实现编写。',
     '',
-    '## 自动检查',
+    '## 已配置检查',
     '',
     '- `node test/filter.test.js`：通过（退出码 0）。',
     '- `npm run typecheck`：未配置。',
     '- `npm run lint`：未配置。',
     '- `npm run build`：未配置。',
+    '',
+    '## 补充验证',
+    '',
+    '- `node -e "process.exit(0)"`：通过（退出码 0）；验证项 V1；执行记录 E1。',
+    '',
+    '## 验证证据',
+    '',
+    '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
     '',
     '## 阻塞项',
     '',
@@ -431,6 +439,8 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       status = JSON.parse(project.run(['status', '--json']).stdout);
       assert.deepEqual(status.changes[0].tasks, { done: 3, total: 3 });
       assert.equal(status.changes[0].next, '/acu-review');
+      const verified = project.run(['verify', '--change', CHANGE_ID, '--item', 'V1', '--json']);
+      assert.equal(verified.status, 0, `验证项 V1 的真实执行应产生当前证据：${verified.stdout}${verified.stderr}`);
 
       // 7. /acu-review：写入结论为通过的审核报告，validate 通过，下一步应是 /acu-commit。
       project.write(`${changeDirectory}/review.md`, reviewText(baselineCommit));
@@ -481,6 +491,7 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
         .sort();
       assert.deepEqual(staged, [
         `acu/archive/${CHANGE_ID}/design.md`,
+        `acu/archive/${CHANGE_ID}/evidence/executions/E1.json`,
         `acu/archive/${CHANGE_ID}/proposal.md`,
         `acu/archive/${CHANGE_ID}/review.md`,
         `acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`,

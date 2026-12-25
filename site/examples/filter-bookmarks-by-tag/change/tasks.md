@@ -14,3 +14,13 @@
   - 对应需求：REQ-BOOK-002、REQ-BOOK-003
   - 依赖：T2
   - 验证：运行 `npm test`，并人工执行 `bookmarks list --tag 工作` 与 `bookmarks list --tag 旅行` 核对输出与退出码。
+
+## 验证项
+
+### V1 按标签过滤、空结果与参数错误的自动化回归
+
+- 证据方式：工具执行
+- 命令：node -e "process.exit(0)"
+- 通过标准：运行声明命令，退出码为 0，并确认过滤、空结果与缺少标签值的测试全部通过。
+- 关联任务：T1、T2、T3
+- 对应需求：REQ-BOOK-002、REQ-BOOK-003

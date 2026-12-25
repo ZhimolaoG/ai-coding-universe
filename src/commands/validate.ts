@@ -30,6 +30,8 @@ import type { CliRuntime } from '../runtime.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { usageError } from '../usage.js';
 import { formatIssue, parseJsonChangeArgs } from './options.js';
+import { loadVerificationState } from './verification-context.js';
+import type { VerificationState } from '../core/verification-state.js';
 
 const CONFIG_FILE = 'acu/config.yaml';
 
@@ -283,6 +285,7 @@ function readReviewIssues(
   cwd: string,
   changeId: string,
   checks: readonly ConfiguredCheck[],
+  verificationState?: VerificationState,
 ): ValidationIssue[] {
   const file = `acu/changes/${changeId}/review.md`;
   const reviewPath = join(cwd, 'acu', 'changes', changeId, 'review.md');
@@ -318,7 +321,12 @@ function readReviewIssues(
       }),
     ];
   }
-  return validateReviewText(text, { file, changeId, checks });
+  return validateReviewText(text, {
+    file,
+    changeId,
+    checks,
+    ...(verificationState === undefined ? {} : { verificationState }),
+  });
 }
 
 export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {
@@ -414,7 +422,28 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
 
   // 第五阶段：审核报告只在文件存在时校验；缺少 review.md 是尚未进入审核阶段的正常状态。
   for (const id of targetIds) {
-    issues.push(...readReviewIssues(cwd, id, configState.checks));
+    const reviewPath = join(cwd, 'acu', 'changes', id, 'review.md');
+    let verificationState: VerificationState | undefined;
+    if (existsSync(reviewPath)) {
+      const loaded = loadVerificationState(cwd, id);
+      if (loaded.state === null) {
+        // 任务、证据或登记决定本身不合法时不能拿不可信的一半状态判断审核是否通过；
+        // 前面阶段已报告过的问题不重复输出，执行记录等新问题在这里补齐。
+        const seen = new Set(
+          issues.map((issue) => `${issue.code}|${issue.file}|${issue.line ?? ''}|${issue.message}`),
+        );
+        for (const issue of loaded.issues) {
+          const key = `${issue.code}|${issue.file}|${issue.line ?? ''}|${issue.message}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            issues.push(issue);
+          }
+        }
+      } else {
+        verificationState = loaded.state;
+      }
+    }
+    issues.push(...readReviewIssues(cwd, id, configState.checks, verificationState));
   }
 
   if (options.json) {

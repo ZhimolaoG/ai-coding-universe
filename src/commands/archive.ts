@@ -23,6 +23,7 @@ import type { CliRuntime } from '../runtime.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { reasonOf, usageError } from '../usage.js';
 import { formatIssues, type ParseResult } from './options.js';
+import { loadVerificationState } from './verification-context.js';
 
 interface ArchiveOptions {
   readonly json: boolean;
@@ -397,6 +398,30 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
       'archive.merge-invalid',
       '规范增量合并校验失败，不能归档；未修改任何文件：',
       plan.issues,
+    );
+  }
+
+  // 写入前再次核对最新审核与当前验证状态：证据、配置或输入在审核后变化，
+  // 或必需验证项缺失/未运行/失败/过期/仍有未决登记时，停止归档且不写任何文件。
+  const loadedVerification = loadVerificationState(cwd, changeId);
+  if (loadedVerification.state === null) {
+    return reject(
+      'archive.verification-invalid',
+      `无法计算变更「${changeId}」的当前验证状态，不能归档；请先修复下列任务、验证项、证据或检查登记问题：`,
+      loadedVerification.issues,
+    );
+  }
+  const finalInspection = inspectReviewText(reviewText, {
+    file: reviewFile,
+    changeId,
+    checks: readChecks(cwd),
+    verificationState: loadedVerification.state,
+  });
+  if (finalInspection.issues.length > 0) {
+    return reject(
+      'archive.verification-blocked',
+      `当前验证状态与审核报告不一致，不能归档（保证 latest review 仍对应当前证据与配置）：`,
+      finalInspection.issues,
     );
   }
 

@@ -69,7 +69,7 @@ acu validate [--change <change-id>] [--json]
 ```
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions（若存在，校验检查登记决定记录）→ review（若存在）。缺失检查登记决定或未决登记缺口不是校验错误，由 `acu verification` 作为验证阻断报告。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions（若存在，校验检查登记决定记录）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
 - 发现问题时以退出码 1 结束，并输出带文件、可得时的行号、稳定错误码与中文说明的问题。
 
@@ -199,6 +199,7 @@ acu archive <change-id> [--json]
 
 - `acu/changes/<change-id>/` 存在且 `acu/archive/<change-id>/` 不存在；
 - `review.md` 存在、结构有效、结论为“通过”且阻塞项为“无”；
+- 审核报告与 ACU 统一计算的当前验证状态一致（`currentlyVerified` 为 true 且没有验证阻断）；证据、配置或输入在审核后变化时会以 `archive.verification-blocked` 拒绝；
 - 缺陷修复流程的 `diagnosis.md` 存在、结构有效且状态为“已修复”；
 - 适用流程包含“任务清单”时存在 `tasks.md`；只要 `tasks.md` 存在，其中每个任务必须已完成（`[x]`）；
 - 全部主规格与增量通过语法、编号唯一性与新增 / 修改 / 删除目标校验。
