@@ -46,6 +46,13 @@ export const PROPOSAL_STAGES = [
 
 export const OPTIONAL_PROPOSAL_STAGES: readonly string[] = ['原型'];
 export const NON_SKIPPABLE_PROPOSAL_STAGES: readonly string[] = ['需求讨论'];
+/** 缺陷修复独立路径的阶段名；该路径不需要先经过需求讨论、规范设计或任务清单。 */
+export const BUGFIX_FLOW_STAGE = '缺陷修复';
+
+/** 适用流程是否选择了症状驱动的缺陷修复路径。 */
+export function isBugfixFlow(flow: string): boolean {
+  return flow.includes(BUGFIX_FLOW_STAGE);
+}
 
 /** 解析后的提案头信息：字段原文（未去掉括号注记）与所在行号（1 起始）。 */
 export interface ParsedProposal {

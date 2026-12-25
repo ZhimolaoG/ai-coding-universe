@@ -57,6 +57,14 @@ npx ai-coding-universe init --agent dsh --yes
 
 结束时它会展示阶段闸门摘要并停下，不会自动调用下一个技能。
 
+如果手上是异常日志、报错或现象描述，也可以直接显式输入：
+
+```text
+/acu-bugfix
+```
+
+它不要求根因已知，也不需要先经过 `/acu-discuss`、`/acu-spec` 或 `/acu-tasks`。`/acu-bugfix` 会建立或接续缺陷修复变更，先建立能判定用户具体症状的反馈回路，再复现、最小化、证实根因、实施最小修复并保留回归保护；证据记录在 `acu/changes/<change-id>/diagnosis.md`。它停在阶段闸门，修复后仍需你显式调用 `/acu-review` 与 `/acu-commit`。
+
 ## 4. 按流程继续，由你显式调用每一步
 
 | 你确认的规模 | 典型流程 |
@@ -64,6 +72,7 @@ npx ai-coding-universe init --agent dsh --yes
 | 小改动 | 需求讨论 → 实现 → 审核 → 提交 |
 | 中等变更 | 需求讨论 → 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
 | 大功能 | 需求讨论 → 原型（可选）→ 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
+| 缺陷修复 | 直接 `/acu-bugfix` → 审核 → 提交（不经过常规需求讨论、规范设计、任务清单） |
 
 例如中等变更：
 
@@ -88,7 +97,7 @@ acu status --json
 ```
 
 - `acu status` 列出活跃变更、标题、规模、任务进度、阶段与下一步建议，不写任何文件。
-- `acu validate --change <change-id>` 校验配置、提案、规范增量、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
+- `acu validate --change <change-id>` 校验配置、提案、已存在的诊断记录、规范增量、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
 - `acu status --json` 的顶层字段为 `version`、`ok`、`configured`、`changes`，每个变更包含 `id`、`title`、`size`、`stage`、`tasks`、`next`、`reason`。
 
 归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，没有独立的 `/acu-archive` 技能：

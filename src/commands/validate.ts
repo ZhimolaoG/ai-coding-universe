@@ -6,8 +6,14 @@ import {
   type ConfigIssue,
   type ConfiguredCheck,
 } from '../core/config.js';
+import { inspectDiagnosisText } from '../core/diagnosis.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
-import { isValidChangeId, validateProposalText } from '../core/proposal.js';
+import {
+  isBugfixFlow,
+  isValidChangeId,
+  parseProposalText,
+  validateProposalText,
+} from '../core/proposal.js';
 import {
   analyzeDeltaDocuments,
   inspectDeltaSpecTree,
@@ -154,6 +160,74 @@ function readProposalIssues(
   }).map((issue) => ({ ...issue, changeId }));
 }
 
+/** 读取提案声明的适用流程；无法读取时返回 null。 */
+function readProposalFlow(cwd: string, changeId: string): string | null {
+  const proposalPath = join(cwd, 'acu', 'changes', changeId, 'proposal.md');
+  try {
+    if (!statSync(proposalPath).isFile()) {
+      return null;
+    }
+    return parseProposalText(readFileSync(proposalPath, 'utf8')).fields['适用流程']?.trim() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 读取并校验 diagnosis.md；缺陷修复流程要求它存在，其它流程存在时才校验。 */
+function readDiagnosisIssues(
+  cwd: string,
+  changeId: string,
+  required: boolean,
+): ValidationIssue[] {
+  const file = `acu/changes/${changeId}/diagnosis.md`;
+  const diagnosisPath = join(cwd, 'acu', 'changes', changeId, 'diagnosis.md');
+
+  if (!existsSync(diagnosisPath)) {
+    return required
+      ? [
+          {
+            code: 'diagnosis.missing',
+            file,
+            message: `缺陷修复变更 ${changeId} 缺少诊断记录 ${file}；请运行 /acu-bugfix 建立反馈回路并记录定位与修复证据。`,
+            changeId,
+          },
+        ]
+      : [];
+  }
+
+  let isFile = false;
+  try {
+    isFile = statSync(diagnosisPath).isFile();
+  } catch {
+    isFile = false;
+  }
+  if (!isFile) {
+    return [
+      {
+        code: 'diagnosis.unreadable',
+        file,
+        message: `无法读取 ${file}：诊断记录必须是可读的普通文件。`,
+        changeId,
+      },
+    ];
+  }
+
+  let text: string;
+  try {
+    text = readFileSync(diagnosisPath, 'utf8');
+  } catch {
+    return [
+      {
+        code: 'diagnosis.unreadable',
+        file,
+        message: `无法读取 ${file}：诊断记录必须是可读的普通文件。`,
+        changeId,
+      },
+    ];
+  }
+  return [...inspectDiagnosisText(text, { file, changeId }).issues];
+}
+
 /** 读取一个活跃变更的 tasks.md 并校验；文件不存在时视为尚未进入任务阶段。 */
 function readTaskIssues(
   cwd: string,
@@ -284,6 +358,8 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
 
   for (const id of targetIds) {
     issues.push(...readProposalIssues(cwd, id, activeIds, archiveIds));
+    const flow = readProposalFlow(cwd, id);
+    issues.push(...readDiagnosisIssues(cwd, id, flow !== null && isBugfixFlow(flow)));
   }
 
   // 第三阶段：主规格基本语法与所有活跃变更的规范增量。main spec 与 config 一样
@@ -344,7 +420,7 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     const changeNote =
       targetIds.length === 0
         ? '未发现活跃变更。'
-        : `${targetIds.length} 个活跃变更的提案、规范增量、已存在的任务清单与审核报告合法。`;
+        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、规范增量、任务清单与审核报告合法。`;
     io.out(`校验通过：acu/config.yaml 结构合法；${changeNote}\n`);
     return 0;
   }

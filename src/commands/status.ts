@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
+import { inspectDiagnosisText, type DiagnosisStatus } from '../core/diagnosis.js';
 import { isValidChangeId, parseProposalText } from '../core/proposal.js';
 import { inspectReviewText, type ReviewVerdict } from '../core/review.js';
 import {
@@ -137,6 +138,12 @@ interface ReviewInfo {
   readonly valid: boolean;
 }
 
+interface DiagnosisInfo {
+  readonly exists: boolean;
+  readonly status: DiagnosisStatus | null;
+  readonly valid: boolean;
+}
+
 function readReview(
   changeDirectory: string,
   changeId: string,
@@ -162,6 +169,26 @@ function readReview(
   }
 }
 
+function readDiagnosis(changeDirectory: string, changeId: string): DiagnosisInfo {
+  const text = readRegularText(join(changeDirectory, 'diagnosis.md'));
+  if (text === null) {
+    return { exists: false, status: null, valid: false };
+  }
+  try {
+    const inspection = inspectDiagnosisText(text, {
+      file: `acu/changes/${changeId}/diagnosis.md`,
+      changeId,
+    });
+    return {
+      exists: true,
+      status: inspection.report.status,
+      valid: inspection.issues.length === 0,
+    };
+  } catch {
+    return { exists: true, status: null, valid: false };
+  }
+}
+
 function readConfigured(cwd: string): boolean {
   return readRegularText(join(cwd, 'acu', 'config.yaml')) !== null;
 }
@@ -180,6 +207,7 @@ function inspectChange(
   const changeDirectory = join(cwd, 'acu', 'changes', changeId);
   const proposal = readProposal(changeDirectory);
   const review = readReview(changeDirectory, changeId, checks);
+  const diagnosis = readDiagnosis(changeDirectory, changeId);
   const tasks = readTaskProgress(changeDirectory);
   const inference = inferChangeStatus({
     configured,
@@ -190,6 +218,7 @@ function inspectChange(
     reviewExists: review.exists,
     reviewVerdict: review.verdict,
     reviewValid: review.valid,
+    diagnosis,
   });
   return {
     id: changeId,
@@ -265,7 +294,9 @@ export function runStatus(argv: readonly string[], io: CliIo, runtime: CliRuntim
         '尚未配置 ACU：未找到可读取的 acu/config.yaml。\n建议先运行 npx ai-coding-universe init 安装技能，再在 Agent 中运行 /acu-init 初始化项目配置与原则。\n',
       );
     } else {
-      io.out('未发现活跃变更。\n下一步建议：/acu-discuss — 讨论新需求并创建变更提案。\n');
+      io.out(
+        '未发现活跃变更。\n下一步建议：有新需求时运行 /acu-discuss 讨论并创建变更提案；有异常日志或现象描述时运行 /acu-bugfix 定位并修复缺陷。\n',
+      );
     }
     return 0;
   }

@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** 票据与规格约定的十个入口技能。 */
+/** 当前包内的全部入口技能。 */
 export const ENTRY_SKILLS = [
   'acu-init',
   'acu-discuss',
@@ -22,6 +22,7 @@ export const ENTRY_SKILLS = [
   'acu-prototype',
   'acu-tasks',
   'acu-implement',
+  'acu-bugfix',
   'acu-review',
   'acu-commit',
   'acu-push',

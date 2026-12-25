@@ -437,11 +437,12 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
     const hasBasis =
       ACCEPTANCE_ID_PATTERN.test(content) ||
       content.includes('验收场景') ||
-      content.includes('预期结果');
+      content.includes('预期结果') ||
+      content.includes('诊断记录');
     if (!hasBasis) {
       issue(
         'review.missing-acceptance-basis',
-        '「## 规范轴」没有写明验收依据（规范增量中的需求编号与验收场景，或小改动流程中提案的预期结果）；无法证明逐条核对过验收场景。',
+        '「## 规范轴」没有写明验收依据（规范增量中的需求编号与验收场景、小改动流程中提案的预期结果，或缺陷修复流程中提案的预期结果与诊断记录）；无法证明逐条核对过验收依据。',
         specSection.line,
       );
     }

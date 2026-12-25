@@ -25,6 +25,7 @@ license: MIT
 2. CLI 不可用（本地 CLI 入口与 `npx --yes ai-coding-universe` 都无法运行或返回错误）时，明确告诉用户**未运行 acu status**，然后直接读取文件做同样的判断：
    - `acu/config.yaml` 是否存在且可读，`acu/constitution.md` 了解项目约定（若存在）；
    - `acu/changes/<change-id>/proposal.md`：标题、规模、适用流程、跳过阶段；
+   - `acu/changes/<change-id>/diagnosis.md`：缺陷修复流程的状态（进行中 / 已定位 / 已修复 / 受阻）与证据是否完整；
    - `acu/changes/<change-id>/specs/`：是否存在规范增量；
    - `acu/changes/<change-id>/tasks.md`：任务总数与已完成数（没有则写“无任务清单”）；
    - `acu/changes/<change-id>/review.md`：审核结论（通过 / 阻塞 / 缺失）；
@@ -44,7 +45,7 @@ license: MIT
 - 对每个活跃变更，列出 `<change-id>`、标题、规模、任务进度（例如 `2/5`；没有 `tasks.md` 时写“无任务清单”）、最可能所处的阶段，以及下一步建议的入口技能与理由。
 - 使用 `acu status` 给出的阶段与建议（或按同一规则从文件手工推断）。如果用户只关心某个变更，可对其使用 `--change <change-id>`；否则列出全部活跃变更。
 - 存在多个活跃变更时逐个说明每个变更的下一步，提醒用户先选定 `<change-id>` 再显式调用入口技能；不要替用户挑选或修改其中一个。
-- 已初始化但没有任何活跃变更时，说明当前没有活跃变更，并建议用户用 `/acu-discuss` 讨论新需求、创建变更提案。
+- 已初始化但没有任何活跃变更时，说明当前没有活跃变更；新需求建议 `/acu-discuss`，有异常日志或现象描述的缺陷建议 `/acu-bugfix`。
 
 ### 3. 按阶段给出下一步入口技能与理由
 
@@ -57,6 +58,7 @@ license: MIT
 - 任务全部完成、没有审核报告或结论为阻塞：建议 `/acu-review`；阻塞时说明应先修复阻塞项，再由用户重新运行 `/acu-review` 复审。
 - 审核结论为通过：建议 `/acu-commit`，理由是审核已通过、可以归档并在确认后创建本地提交。
 - 小改动流程：提案后建议 `/acu-implement`；实现完成后由用户运行 `/acu-review` 审核，之后按审核结论走 `/acu-commit`。
+- 缺陷修复流程：`diagnosis.md` 缺失、无效或状态不是 `已修复` 时建议 `/acu-bugfix`；`已修复` 后按审核结论走 `/acu-review` 与 `/acu-commit`。
 - 提交之后：`/acu-push` 是用户可选的独立下一步，只有用户显式调用时才会推送；本技能不执行推送。
 - 需要先验证方案时，可按提案的适用流程建议可选的 `/acu-prototype`。
 

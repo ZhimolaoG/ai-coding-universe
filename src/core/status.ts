@@ -1,4 +1,6 @@
 import type { ReviewVerdict } from './review.js';
+import type { DiagnosisStatus } from './diagnosis.js';
+import { isBugfixFlow } from './proposal.js';
 
 /** `acu status` 能给出的下一阶段建议技能。 */
 export type StatusSkill =
@@ -7,16 +9,32 @@ export type StatusSkill =
   | '/acu-spec'
   | '/acu-tasks'
   | '/acu-implement'
+  | '/acu-bugfix'
   | '/acu-review'
   | '/acu-commit';
 
 /** 状态推断使用的稳定阶段标签。 */
-export const STATUS_STAGES = ['初始化', '待讨论', '规范设计', '任务清单', '实现', '审核', '提交'] as const;
+export const STATUS_STAGES = [
+  '初始化',
+  '待讨论',
+  '缺陷修复',
+  '规范设计',
+  '任务清单',
+  '实现',
+  '审核',
+  '提交',
+] as const;
 export type StatusStage = (typeof STATUS_STAGES)[number];
 
 export interface StatusTaskProgress {
   readonly done: number;
   readonly total: number;
+}
+
+export interface StatusDiagnosisProgress {
+  readonly exists: boolean;
+  readonly status: DiagnosisStatus | null;
+  readonly valid: boolean;
 }
 
 /** 推断一个活跃变更所处阶段所需的全部事实；这些事实由命令层从磁盘读取。 */
@@ -30,6 +48,8 @@ export interface StatusInferenceInput {
   readonly reviewVerdict: ReviewVerdict | null;
   /** review.md 的结构与语义校验是否全部通过；结构无效的“通过”不算通过。 */
   readonly reviewValid: boolean;
+  /** 缺陷修复流程的 diagnosis.md 事实；其它流程忽略。 */
+  readonly diagnosis?: StatusDiagnosisProgress;
 }
 
 export interface StatusInference {
@@ -70,8 +90,40 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
   const includesTasks = flow.includes('任务清单');
   /** 小改动流程：不包含规范设计，也不包含任务清单。 */
   const smallFlow = !includesSpec && !includesTasks;
+  const bugfixFlow = isBugfixFlow(flow);
 
-  if (includesSpec && !input.hasSpecDelta) {
+  if (bugfixFlow) {
+    const diagnosis = input.diagnosis;
+    if (diagnosis === undefined || !diagnosis.exists) {
+      return {
+        stage: '缺陷修复',
+        next: '/acu-bugfix',
+        reason: '这是缺陷修复流程，但缺少 diagnosis.md；请运行 /acu-bugfix 建立反馈回路并记录定位与修复证据。',
+      };
+    }
+    if (!diagnosis.valid) {
+      return {
+        stage: '缺陷修复',
+        next: '/acu-bugfix',
+        reason: 'diagnosis.md 的结构或证据不合法；请运行 /acu-bugfix 修正诊断记录。',
+      };
+    }
+    if (diagnosis.status !== '已修复') {
+      const detail =
+        diagnosis.status === '已定位'
+          ? '根因已定位，但尚未完成修复与回归验证'
+          : diagnosis.status === '受阻'
+            ? '诊断受阻，需要补充可复现环境、现场产物或插桩许可'
+            : '根因尚未定位或修复尚未完成';
+      return {
+        stage: '缺陷修复',
+        next: '/acu-bugfix',
+        reason: `这是缺陷修复流程：${detail}；请继续运行 /acu-bugfix，完成后再由用户运行 /acu-review 审核。`,
+      };
+    }
+  }
+
+  if (!bugfixFlow && includesSpec && !input.hasSpecDelta) {
     return {
       stage: '规范设计',
       next: '/acu-spec',
@@ -80,7 +132,7 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
   }
 
   const tasks = input.tasks;
-  if (includesTasks && (tasks === null || tasks.total === 0)) {
+  if (!bugfixFlow && includesTasks && (tasks === null || tasks.total === 0)) {
     return {
       stage: '任务清单',
       next: '/acu-tasks',
@@ -91,7 +143,7 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
     };
   }
 
-  if (tasks !== null && tasks.done < tasks.total) {
+  if (!bugfixFlow && tasks !== null && tasks.done < tasks.total) {
     const remaining = tasks.total - tasks.done;
     return {
       stage: '实现',
@@ -102,7 +154,7 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
 
   // 小改动流程没有规范设计与任务清单可作完成标记；还没有 review.md 时仍视为在实现阶段，
   // 由用户在实现完成后自行运行 /acu-review。
-  if (smallFlow && !input.reviewExists && (tasks === null || tasks.total === 0)) {
+  if (!bugfixFlow && smallFlow && !input.reviewExists && (tasks === null || tasks.total === 0)) {
     return {
       stage: '实现',
       next: '/acu-implement',

@@ -12,7 +12,7 @@ acu --version
 |---|---|
 | `acu init` | 安装 ACU 技能、创建数据目录并写入受管入口指引 |
 | `acu update` | 更新已安装的 ACU 技能与受管入口指引 |
-| `acu validate` | 校验 ACU 配置、变更提案、规范增量、任务与审核报告 |
+| `acu validate` | 校验 ACU 配置、变更提案、诊断记录、规范增量、任务与审核报告 |
 | `acu status` | 查看活跃变更、任务进度与下一步建议 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
@@ -66,7 +66,7 @@ acu validate [--change <change-id>] [--json]
 ```
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → spec deltas → tasks（若存在）→ review（若存在）。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在）→ review（若存在）。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
 - 发现问题时以退出码 1 结束，并输出带文件、可得时的行号、稳定错误码与中文说明的问题。
 
@@ -97,7 +97,7 @@ acu status [--change <change-id>] [--json]
 | `id` | 变更 ID（目录名） |
 | `title` | 提案一级标题去掉“变更提案：”前缀；缺失时回退为变更 ID |
 | `size` | 提案声明的规模（`小` / `中` / `大`）；未声明或非法时为 `null` |
-| `stage` | 推断阶段：`初始化`、`待讨论`、`规范设计`、`任务清单`、`实现`、`审核` 或 `提交` |
+| `stage` | 推断阶段：`初始化`、`待讨论`、`缺陷修复`、`规范设计`、`任务清单`、`实现`、`审核` 或 `提交` |
 | `tasks` | 无 `tasks.md` 时为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }` |
 | `next` | 建议显式调用的入口，例如 `/acu-spec`、`/acu-implement`、`/acu-review`、`/acu-commit` |
 | `reason` | 中文理由 |
@@ -123,7 +123,7 @@ acu status [--change <change-id>] [--json]
 }
 ```
 
-未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。
+未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；流程含缺陷修复且 `diagnosis.md` 缺失、无效或状态不是 `已修复` → `/acu-bugfix`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。缺陷修复流程有 `diagnosis.md` 但状态为 `进行中`、`已定位` 或 `受阻` 时，阶段为 `缺陷修复`、下一步为 `/acu-bugfix`；`已修复` 且审核通过后下一步为 `/acu-commit`。
 
 ## `acu archive`
 
@@ -135,6 +135,7 @@ acu archive <change-id> [--json]
 
 - `acu/changes/<change-id>/` 存在且 `acu/archive/<change-id>/` 不存在；
 - `review.md` 存在、结构有效、结论为“通过”且阻塞项为“无”；
+- 缺陷修复流程的 `diagnosis.md` 存在、结构有效且状态为“已修复”；
 - 适用流程包含“任务清单”时存在 `tasks.md`；只要 `tasks.md` 存在，其中每个任务必须已完成（`[x]`）；
 - 全部主规格与增量通过语法、编号唯一性与新增 / 修改 / 删除目标校验。
 
@@ -160,4 +161,4 @@ acu archive <change-id> [--json]
 - [跨平台安装指南](./installation.md)
 - [工作流产物格式](../reference/artifacts.md)
 - [完整示例走查](./example.md)
-- [十个命令参考](../reference/skills/index.md)
+- [十一个命令参考](../reference/skills/index.md)

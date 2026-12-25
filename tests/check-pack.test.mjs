@@ -35,11 +35,11 @@ function validate(paths, overrides = {}) {
 }
 
 describe('npm 发布包内容校验（scripts/check-pack.mjs）', () => {
-  it('包含十个入口技能的全部文件、CLI 产物、README 与 LICENSE 时通过', () => {
+  it('包含十一个入口技能的全部文件、CLI 产物、README 与 LICENSE 时通过', () => {
     const paths = validPackFiles();
     assert.deepEqual(validate(paths), []);
 
-    // 仓库里十个入口技能都有 SKILL.md，并且至少带一个 reference 文件。
+    // 仓库里十一个入口技能都有 SKILL.md，并且至少带一个 reference 文件。
     for (const skill of ENTRY_SKILLS) {
       assert.ok(
         paths.includes(`skills/${skill}/SKILL.md`),

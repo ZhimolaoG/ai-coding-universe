@@ -8,6 +8,7 @@
 - [ ] 当前目录是 **Git 仓库**：`git rev-parse --is-inside-work-tree` 输出 `true`。不是 Git 仓库时停止，说明原因，不归档。
 - [ ] `acu/changes/<change-id>/review.md` 存在且有效：有一级标题与唯一结论行，包含规范轴、质量轴、自动检查、阻塞项、建议项；`acu validate --change <change-id>` 通过。
 - [ ] `review.md` 的结论为「通过」，且 `## 阻塞项` 为「无」；结论为「阻塞」、结论缺失、通过但仍有阻塞项、自动检查证据失败时停止。不得只改结论或删除阻塞项来绕过审核。
+- [ ] 缺陷修复流程的 `diagnosis.md` 存在且有效，状态为「已修复」，反馈回路、回归保护与验证证据完整；否则停止并建议继续 `/acu-bugfix`，不得伪造或改写状态。
 - [ ] 读取 `proposal.md` 的「适用流程」：包含「任务清单」时必须有 `tasks.md`；只要 `tasks.md` 存在，所有任务都必须是 `- [x]`，不得还有 `- [ ]` 或未勾选的复选框。任务未完成时列出任务编号并停止，回到 `/acu-implement`。
 - [ ] 已阅读 `acu/config.yaml` 与 `acu/constitution.md`，知道要实际运行哪些最终检查。
 

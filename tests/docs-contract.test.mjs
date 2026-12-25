@@ -16,6 +16,7 @@ const SKILLS = [
   'acu-prototype',
   'acu-tasks',
   'acu-implement',
+  'acu-bugfix',
   'acu-review',
   'acu-commit',
   'acu-push',
@@ -42,6 +43,7 @@ function readChinese(relativePath) {
 }
 
 const README = read('README.md');
+const QUICK_START = readChinese('site/guide/quick-start.md');
 const INSTALLATION = readChinese('site/guide/installation.md');
 const WORKFLOW = readChinese('site/guide/workflow.md');
 const ARTIFACTS = readChinese('site/reference/artifacts.md');
@@ -50,7 +52,7 @@ const ACKNOWLEDGEMENTS = readChinese('site/guide/acknowledgements.md');
 const SCOPE = readChinese('site/guide/scope.md');
 
 describe('文档契约：README', () => {
-  it('用中文说明 ACU 简介、核心概念、三档流程与十个入口技能', () => {
+  it('用中文说明 ACU 简介、核心概念、三档流程、缺陷修复路径与十一个入口技能', () => {
     assert.match(README, /[\u4e00-\u9fff]/u);
     for (const phrase of ['简介', '核心概念', '小改动', '中等变更', '大功能']) {
       assert.ok(README.includes(phrase), `README 应包含「${phrase}」`);
@@ -339,7 +341,7 @@ describe('文档契约：命令参考与安装指南', () => {
     });
   }
 
-  it('命令总览列出全部十个入口技能', () => {
+  it('命令总览列出全部十一个入口技能', () => {
     const index = readChinese('site/reference/skills/index.md');
     for (const skill of SKILLS) {
       assert.ok(index.includes(`/${skill}`), `命令总览应包含 /${skill}`);
@@ -438,6 +440,42 @@ describe('文档契约：工作流、产物与示例', () => {
     ]) {
       assert.ok(WORKFLOW.includes(phrase), `工作流总览应包含「${phrase}」`);
     }
+  });
+
+  it('文档说明症状驱动的缺陷修复路径、诊断记录与先红后改边界', () => {
+    for (const phrase of [
+      '缺陷修复',
+      '/acu-bugfix',
+      '反馈回路',
+      '诊断记录',
+      '先红后改',
+      '根因',
+      '回归保护',
+      '受阻',
+      '已修复',
+      '不经过常规需求讨论、规范设计或任务清单',
+    ]) {
+      assert.ok(WORKFLOW.includes(phrase), `工作流总览应包含缺陷修复说明「${phrase}」`);
+    }
+    for (const phrase of [
+      'diagnosis.md',
+      '# 缺陷诊断：<change-id>',
+      '- 状态：已修复',
+      '## 症状与期望',
+      '## 反馈回路',
+      '## 复现与最小化',
+      '## 假设与证据',
+      '## 根因',
+      '## 修复与回归保护',
+      '## 验证',
+      '## 清理',
+      '已定位',
+      '受阻',
+      '缺陷修复 → 审核 → 提交',
+    ]) {
+      assert.ok(ARTIFACTS.includes(phrase), `产物格式页应包含诊断记录规则「${phrase}」`);
+    }
+    assert.ok(QUICK_START.includes('/acu-bugfix'), '快速开始应说明缺陷修复入口');
   });
 
   it('产物格式页覆盖 proposal、规范增量、design、tasks、review、config 与主规格', () => {

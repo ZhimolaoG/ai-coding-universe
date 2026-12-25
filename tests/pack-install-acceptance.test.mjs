@@ -123,7 +123,7 @@ describe('干净环境 tarball 验收：npm pack → 离线安装 → init → v
     }
   });
 
-  it('npm pack 的 tarball 只包含十个技能的 SKILL.md 与 references、CLI 产物、README 与 LICENSE', () => {
+  it('npm pack 的 tarball 只包含十一个技能的 SKILL.md 与 references、CLI 产物、README 与 LICENSE', () => {
     assert.equal(packEntry.name, 'ai-coding-universe');
     assert.equal(packEntry.version, manifest.version);
     assert.equal(packEntry.filename, `ai-coding-universe-${manifest.version}.tgz`);

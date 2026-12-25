@@ -41,7 +41,7 @@ npm run check:pack             # 自动检查文件清单，失败时非零退�
 `prepack` 会先运行 `npm run build`。发布包由 `package.json` 的 `files` 白名单决定，只包含：
 
 - `dist/`（CLI 构建产物，入口 `dist/cli.js` 对应 `acu` 可执行文件）；
-- 十个 `acu-*` 技能的 `SKILL.md` 与全部 `references/`；
+- 当前源码的十一个 `acu-*` 技能的 `SKILL.md` 与全部 `references/`；
 - `README.md`、`LICENSE`（npm 始终会收录，`files` 中也显式声明）。
 
 `tests/`、`.scratch/`、`site/`（含构建成品）、`scripts/`、`src/`、`docs/` 与仓库自己的 `acu/` 都不进入发布包。`dependencies` 必须保持为空；`devDependencies` 只在开发与 CI 中安装，不会成为使用者的运行时依赖。
@@ -85,7 +85,7 @@ npm 版本发布后不可覆盖：如需回滚，优先用 `npm deprecate` 标�
 3. 部署成功后，`deploy` job 的 `github-pages` 环境会给出页面地址。本仓库的实际文档站地址是 <https://zhimolaog.github.io/ai-coding-universe/>。
 4. 仓库改名时，同步修改 `site/.vitepress/config.mjs` 的默认 `base`、`pages.yml` 中的 `DOCS_BASE` 以及 README 的文档站链接。
 
-README 的「文档站」一节已指向实际的 GitHub Pages URL。后续每次部署成功后，确认首页与十个命令参考页可以打开；若仓库改名，按上一条同步更新链接。
+README 的「文档站」一节已指向实际的 GitHub Pages URL。后续每次部署成功后，确认首页与十一个命令参考页可以打开；若仓库改名，按上一条同步更新链接。
 
 ## 上线清单
 

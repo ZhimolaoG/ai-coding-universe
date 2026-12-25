@@ -15,14 +15,14 @@
 ## 典型输入
 
 - 仓库状态：先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），优先运行只读的 `acu status`（可加 `--json`），或 `acu status --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe status`。
-- 当 CLI 也不可用时，直接只读检查 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/<change-id>/proposal.md`、`specs/`、`tasks.md` 与 `review.md`，并如实告诉用户“未运行 acu status”。
+- 当 CLI 也不可用时，直接只读检查 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/<change-id>/proposal.md`、`diagnosis.md`、`specs/`、`tasks.md` 与 `review.md`，并如实告诉用户“未运行 acu status”。
 - `acu/GLOSSARY.md`、`acu/adr/`、`acu/specs/`、`acu/archive/` 可作为只读背景。
 
 ## 典型输出
 
 - 不产生任何文件或提交。输出中文状态说明：每个活跃变更的 `<change-id>`、标题、规模、任务进度（例如 `2/5`；没有任务清单时写“无任务清单”）、最可能所处的阶段、下一步建议的入口技能与理由。
 - 存在多个活跃变更时逐个说明每个变更的下一步，提醒用户先选定 `<change-id>` 再显式调用入口技能。
-- 已初始化但没有活跃变更时，说明当前没有活跃变更，并建议用 `/acu-discuss` 讨论新需求、创建变更提案。
+- 已初始化但没有活跃变更时，说明当前没有活跃变更；新需求建议 `/acu-discuss`，异常日志或现象描述的缺陷建议 `/acu-bugfix`。
 
 ## 流程要点
 
@@ -35,6 +35,7 @@
 - 任务全部完成但无审核报告或结论为阻塞：建议 `/acu-review`；阻塞时先修复阻塞项，再重新运行 `/acu-review` 复审。
 - 审核结论为通过：建议 `/acu-commit`。
 - 小改动流程：提案后建议 `/acu-implement`；实现完成后由用户运行 `/acu-review`，之后按审核结论走 `/acu-commit`。
+- 缺陷修复流程：`diagnosis.md` 缺失、无效、状态为 `进行中` / `已定位` / `受阻` 时建议 `/acu-bugfix`；`已修复` 后按审核结论走 `/acu-review` 与 `/acu-commit`。
 - 提交之后：`/acu-push` 是用户可选的独立下一步，只有用户显式调用时才会推送；本技能不执行推送。
 - 需要先验证方案时，可按提案的适用流程建议可选的 `/acu-prototype`。
 - 未初始化时：先 `npx ai-coding-universe init` 安装，再 `/acu-init` 初始化。

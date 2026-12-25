@@ -10,6 +10,7 @@
 - `acu/changes/<change-id>/proposal.md`（标题、规模、适用流程、跳过阶段）；
 - `acu/changes/<change-id>/specs/<capability>/spec.md`（是否有规范增量）；
 - `acu/changes/<change-id>/tasks.md`（任务未完成与已完成数）；
+- `acu/changes/<change-id>/diagnosis.md`（缺陷修复流程的状态：进行中、已定位、已修复或受阻）；
 - `acu/changes/<change-id>/review.md`（审核结论：通过、阻塞或缺失）。
 
 `acu status --json` 的稳定字段：顶层 `version`、`configured`、`changes`；每个变更含 `id`、`title`、`size`、`stage`、`tasks`（`{ done, total }` 或 `null`）、`next`、`reason`。
@@ -19,7 +20,8 @@
 | 当前最可能的阶段 | 判断依据（只读） | 建议下一步 | 理由 |
 | --- | --- | --- | --- |
 | 未初始化 | 没有可读取的 `acu/config.yaml` | 先 `npx ai-coding-universe init`，再 `/acu-init` | 先安装 ACU 技能，再生成项目配置与原则 |
-| 已初始化、待讨论 | 有配置，但没有活跃变更，或变更缺少 `proposal.md` | `/acu-discuss` | 讨论需求与规模，创建或补全 `proposal.md` |
+| 已初始化、待讨论 | 有配置，但没有活跃变更，或变更缺少 `proposal.md` | `/acu-discuss`（新需求）；`/acu-bugfix`（异常日志或现象） | 讨论需求并创建提案；有缺陷症状时可直接走缺陷修复路径 |
+| 缺陷修复 | 适用流程含 `缺陷修复`，`diagnosis.md` 缺失、无效或状态为进行中 / 已定位 / 受阻 | `/acu-bugfix` | 建立并收紧反馈回路、证实根因、完成最小修复与回归保护 |
 | 规范设计 | 适用流程包含规范设计，但没有规范增量 | `/acu-spec` | 需要写出带需求编号与验收场景的规范增量及设计 |
 | 任务清单 | 适用流程包含任务清单，但没有 `tasks.md`（或还没有任务） | `/acu-tasks` | 需要把规范增量与设计拆成可验证的任务 |
 | 实现 | `tasks.md` 中还有未完成任务；或小改动流程提案后 | `/acu-implement` | 按任务清单（或提案范围）实现并勾选完成项 |
@@ -33,6 +35,12 @@
 - 适用流程不包含规范设计与任务清单（例如 `需求讨论 → 实现 → 审核 → 提交`）时，提案写完后建议 `/acu-implement`。
 - 实现完成后由用户显式运行 `/acu-review` 审核；审核通过后建议 `/acu-commit`。
 - 小改动流程即使没有 `tasks.md`，也不能跳过审核；`review.md` 缺失或结论阻塞时建议 `/acu-review`。
+
+### 缺陷修复流程
+
+- 适用流程含 `缺陷修复`（通常为 `缺陷修复 → 审核 → 提交`）时，以 `acu status` 与 `diagnosis.md` 的状态为准。
+- `diagnosis.md` 缺失、无效、状态为 `进行中`、`已定位` 或 `受阻` 时，建议 `/acu-bugfix`；`已修复` 后尚无有效审核报告时建议 `/acu-review`；审核通过后建议 `/acu-commit`。
+- 缺陷修复路径不经过常规需求讨论、规范设计或任务清单；如果发现其实是新功能或需要大型重构，建议 `/acu-discuss`。
 
 ### 多个活跃变更
 

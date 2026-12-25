@@ -10,10 +10,11 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
+import { inspectDiagnosisText } from '../core/diagnosis.js';
 import type { ValidationIssue } from '../core/issues.js';
 import { planSpecMerge, type PlannedSpecWrite } from '../core/main-spec.js';
 import { scanMarkdown } from '../core/markdown.js';
-import { isValidChangeId, parseProposalText } from '../core/proposal.js';
+import { isBugfixFlow, isValidChangeId, parseProposalText } from '../core/proposal.js';
 import { inspectReviewText } from '../core/review.js';
 import { inspectDeltaSpecTree, inspectMainSpecTree } from '../core/spec-files.js';
 import { parseTasks } from '../core/tasks.js';
@@ -299,6 +300,37 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
     );
   }
   const requiresTasks = flow.includes('任务清单');
+
+  // ── 缺陷修复：诊断记录必须完整且已修复，才能进入审核后的归档 ──────────
+  if (isBugfixFlow(flow)) {
+    const diagnosisFile = `${relativeChange}/diagnosis.md`;
+    const diagnosisText = readRegularText(join(changeDirectory, 'diagnosis.md'));
+    if (diagnosisText === null) {
+      return reject(
+        'archive.missing-diagnosis',
+        existsSync(join(changeDirectory, 'diagnosis.md'))
+          ? `无法读取诊断记录 ${diagnosisFile}：它必须是可读的普通文件，不能归档。`
+          : `缺少诊断记录 ${diagnosisFile}；缺陷修复流程必须先运行 /acu-bugfix 记录可重跑的反馈回路、根因与修复证据。`,
+      );
+    }
+    const inspection = inspectDiagnosisText(diagnosisText, {
+      file: diagnosisFile,
+      changeId,
+    });
+    if (inspection.issues.length > 0) {
+      return reject(
+        'archive.diagnosis-invalid',
+        `诊断记录不合格，不能归档（${diagnosisFile}）：`,
+        inspection.issues,
+      );
+    }
+    if (inspection.report.status !== '已修复') {
+      return reject(
+        'archive.bugfix-not-fixed',
+        `缺陷修复状态不是「已修复」（当前为「${inspection.report.status ?? '缺失'}」），不能归档；请先运行 /acu-bugfix 完成修复与回归验证。`,
+      );
+    }
+  }
 
   // ── 任务清单：流程要求时必须存在；存在时全部任务必须已完成 ──────────
   const tasksFile = `${relativeChange}/tasks.md`;

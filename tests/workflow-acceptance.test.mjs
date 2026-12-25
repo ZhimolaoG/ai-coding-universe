@@ -25,6 +25,7 @@ const ENTRY_SKILLS = [
   'acu-prototype',
   'acu-tasks',
   'acu-implement',
+  'acu-bugfix',
   'acu-review',
   'acu-commit',
   'acu-push',

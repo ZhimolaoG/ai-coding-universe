@@ -346,13 +346,14 @@ describe('包内 acu-* 技能契约', () => {
     }
   });
 
-  it('除 acu-init 外的六个阶段技能在领域文档缺失时静默继续、不主动创建', () => {
+  it('除 acu-init 外的阶段技能在领域文档缺失时静默继续、不主动创建', () => {
     for (const skill of [
       'acu-discuss',
       'acu-spec',
       'acu-prototype',
       'acu-tasks',
       'acu-implement',
+      'acu-bugfix',
       'acu-review',
     ]) {
       const source = readFileSync(join(SKILLS_DIRECTORY, skill, 'SKILL.md'), 'utf8');
