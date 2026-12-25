@@ -1,6 +1,7 @@
 import { makeIssue, type ValidationIssue } from './issues.js';
 import { scanMarkdown } from './markdown.js';
 import { isValidRequirementId } from './requirement.js';
+import { validateVerificationItemsText } from './verification.js';
 
 /** 一条任务：稳定编号、复选框状态、需求引用、依赖与验证标准。 */
 export interface TaskItem {
@@ -415,5 +416,14 @@ export function validateTasksText(text: string, context: TaskValidationContext):
       );
     }
   }
+  issues.push(
+    ...validateVerificationItemsText(text, {
+      file: context.file,
+      ...(context.changeId === undefined ? {} : { changeId: context.changeId }),
+      activeRequirements: context.activeRequirements,
+      removedRequirements: context.removedRequirements ?? [],
+      knownTasks: parsedItems.map((task) => task.id),
+    }),
+  );
   return [...issues].sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
 }

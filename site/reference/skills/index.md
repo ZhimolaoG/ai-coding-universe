@@ -1,6 +1,6 @@
 # 命令参考：十一个入口技能
 
-ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu archive` 这五个确定性命令（见 [CLI 参考](../../guide/cli.md)）。
+ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu verification`、`acu archive` 这六个确定性命令（见 [CLI 参考](../../guide/cli.md)）。
 
 所有入口技能在运行 `acu` 子命令前都先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`）；只有本地入口不存在时才回退 `npx --yes ai-coding-universe ...`。不要只检查 `acu` 是否在 PATH 中。
 
@@ -12,7 +12,7 @@ ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显�
 | [`/acu-discuss`](./acu-discuss.md) | 需求讨论 | 设计树逐轮提问，确认规模、流程与提案 | `proposal.md` | `/acu-spec`（中等/大功能）；`/acu-implement`（小改动）；可选 `/acu-prototype` |
 | [`/acu-spec`](./acu-spec.md) | 规范设计 | 按能力编写规范增量并产出独立设计 | 规范增量、`design.md` | `/acu-tasks`（或跳过任务清单时 `/acu-implement`） |
 | [`/acu-prototype`](./acu-prototype.md) | 验证原型 | 可选的、可丢弃的最便宜原型验证不确定需求 | `prototype/`、`prototype/NOTES.md`，结论回写 | `/acu-spec`、`/acu-tasks` 或 `/acu-discuss` |
-| [`/acu-tasks`](./acu-tasks.md) | 任务清单 | 拆成带编号、对应需求、依赖与验证标准的任务 | `tasks.md` | `/acu-implement` |
+| [`/acu-tasks`](./acu-tasks.md) | 任务清单 | 拆成带编号、对应需求、依赖与验证标准的任务，并声明验证项 | `tasks.md`（任务与验证项） | `/acu-implement` |
 | [`/acu-implement`](./acu-implement.md) | 实现 | 测试先行地按任务顺序实现并更新复选框 | 代码、测试、更新后的 `tasks.md` | `/acu-review` |
 | [`/acu-bugfix`](./acu-bugfix.md) | 缺陷定位与修复 | 从异常日志或现象出发，建立反馈回路、定位根因、最小修复并保留回归保护 | 缺陷修复变更的 `proposal.md`、`diagnosis.md`、代码与回归测试 | 修复完成后 `/acu-review` |
 | [`/acu-review`](./acu-review.md) | 审核 | 规范轴 + 质量轴审查，运行自动检查并记录证据 | `review.md` | 通过后 `/acu-commit`；阻塞则修复后重新审核 |

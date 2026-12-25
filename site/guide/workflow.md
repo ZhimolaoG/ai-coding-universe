@@ -104,7 +104,7 @@ your-project/
 - **提交与推送分离**：`/acu-commit` 归档并创建一个本地提交，**不自动推送**；推送必须由用户另行显式运行 `/acu-push`。
 - **只推送**：`/acu-push` 只执行普通推送；不创建 PR/MR、不自动合并、不删除分支，绝不 force push。
 - **没有 `/acu-archive`**：归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，它是 CLI 子命令而不是入口技能。
-- **状态与校验**：`acu status` / `acu validate` 只读；`acu status --json` 的顶层字段是 `version`、`ok`、`configured`、`changes`，每个变更是 `{ id, title, size, stage, tasks, next, reason }`。缺陷修复流程的阶段为“缺陷修复”，未修复时下一步建议 `/acu-bugfix`，`已修复` 后按审核状态建议 `/acu-review` 或 `/acu-commit`。
+- **状态与校验**：`acu status` / `acu validate` / `acu verification` 只读；`acu status --json` 的顶层字段是 `version`、`ok`、`configured`、`changes`，每个变更是 `{ id, title, size, stage, tasks, next, reason }`；`acu verification --change <change-id> --json` 单独给出任务完成、当前验证通过与验证阻断，不能从任务复选框推断当前验证通过。缺陷修复流程的阶段为“缺陷修复”，未修复时下一步建议 `/acu-bugfix`，`已修复` 后按审核状态建议 `/acu-review` 或 `/acu-commit`。
 - **不对接外部 issue tracker**：第一版不读写 GitHub Issues、Linear 等外部追踪器；变更与规范保存在仓库 Markdown 中。
 - **ACU 有自己的目录**：状态、领域文档（`acu/GLOSSARY.md`、`acu/adr/`）、约定层（`acu/agents/`）与约定入口（ACU 受管区块）都归 ACU；仓库根目录的其它工作流文档保持原样。
 

@@ -3,6 +3,7 @@ import { runInit } from './commands/init.js';
 import { runStatus } from './commands/status.js';
 import { runUpdate } from './commands/update.js';
 import { runValidate } from './commands/validate.js';
+import { runVerification } from './commands/verification.js';
 import { commandNames, isKnownCommand } from './commands.js';
 import { renderHelp } from './help.js';
 import type { CliIo } from './io.js';
@@ -66,6 +67,10 @@ export async function runCli(
 
   if (command === 'status') {
     return runStatus(rest, io, runtime);
+  }
+
+  if (command === 'verification') {
+    return runVerification(rest, io, runtime);
   }
 
   if (command === 'archive') {

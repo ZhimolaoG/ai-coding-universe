@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createTempProject } from './support/temp-project.mjs';
 
-const COMMAND_NAMES = ['init', 'update', 'validate', 'status', 'archive'];
+const COMMAND_NAMES = ['init', 'update', 'validate', 'status', 'verification', 'archive'];
 
 describe('未知命令与用法错误', () => {
   /** @type {ReturnType<typeof createTempProject>} */

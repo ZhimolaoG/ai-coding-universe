@@ -14,6 +14,7 @@ acu --version
 | `acu update` | 更新已安装的 ACU 技能与受管入口指引 |
 | `acu validate` | 校验 ACU 配置、变更提案、诊断记录、规范增量、任务与审核报告 |
 | `acu status` | 查看活跃变更、任务进度与下一步建议 |
+| `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过与验证阻断的版本化状态 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
 `acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
@@ -26,7 +27,7 @@ acu --version
 | `1` | 校验失败或操作被拒绝 |
 | `2` | 用法错误（未知命令或选项、缺少参数、无效参数） |
 
-普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON。未知命令不产生任何写操作并返回用法错误。
+普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON。未知命令不产生任何写操作并返回用法错误。
 
 ## `acu init`
 
@@ -66,7 +67,7 @@ acu validate [--change <change-id>] [--json]
 ```
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在）→ review（若存在）。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ review（若存在）。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
 - 发现问题时以退出码 1 结束，并输出带文件、可得时的行号、稳定错误码与中文说明的问题。
 
@@ -124,6 +125,28 @@ acu status [--change <change-id>] [--json]
 ```
 
 未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；流程含缺陷修复且 `diagnosis.md` 缺失、无效或状态不是 `已修复` → `/acu-bugfix`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。缺陷修复流程有 `diagnosis.md` 但状态为 `进行中`、`已定位` 或 `受阻` 时，阶段为 `缺陷修复`、下一步为 `/acu-bugfix`；`已修复` 且审核通过后下一步为 `/acu-commit`。
+
+## `acu verification`
+
+```text
+acu verification --change <change-id> [--json]
+```
+
+只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。
+
+`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`verificationBlocks`：
+
+| 字段 | 含义 |
+|---|---|
+| `version` | 只读状态契约版本，当前为 `1` |
+| `ok` | 本次查询是否成功；不代表当前验证通过 |
+| `changeId` | 被读取的活跃变更 ID |
+| `taskCompletion` | `state` 为 `not-declared` / `incomplete` / `complete`，并给出 `completed`、`total` 与每项任务的 `{ id, completed, verificationItems }`；只记录任务交付事实 |
+| `currentlyVerified` | 必需验证项当前是否都有适用且满足标准的验证证据；不能从任务复选框推断 |
+| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, tasks, requirements, environment, environmentPrerequisites, observationMethod, status }` |
+| `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项 |
+
+`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`；当前 `status` 只可能是 `not-run`，`verificationBlocks[].code` 在当前版本是 `verification.not-run`（已有验证项但尚无证据）或 `verification.missing`（没有声明任何验证项）。当前实现只包含任务完成与验证项尚未运行的初始状态：不包含当前证据或历史引用，也不会把任务 `[x]` 当成当前验证通过。即使存在验证阻断，只要状态读取成功，退出码仍为 `0`；无效或不存在的 `--change` 以 `1` 退出并输出 JSON 错误；`tasks.md` 或验证项不合法时输出 `{ "version": 1, "ok": false, "issues": [...] }` 并以 `1` 退出，不输出半份状态。
 
 ## `acu archive`
 

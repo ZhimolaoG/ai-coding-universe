@@ -7,7 +7,7 @@
 AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。当前源码提供十一个 `/acu-*` 入口技能，不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
 
 - **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
-- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu archive` 负责校验、状态推断与规范合并。
+- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu archive` 负责校验、状态推断、只读验证状态与规范合并。
 - **由你掌控节奏**：十一个入口都只由用户显式调用；每个阶段结束展示摘要、关键决定、待确认事项与下一步建议，并等待你确认。
 - **默认安全**：不自动推进、不覆盖用户正文、不提交无关文件、不强制推送、不伪造检查结果。
 
@@ -24,7 +24,7 @@ AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包
 | 规范增量 | 一次变更对主规格提出的新增、修改或删除，文件为 `acu/changes/<change-id>/specs/<capability>/spec.md`。 |
 | 需求 | 带全局唯一稳定编号 `REQ-<AREA>-<NNN>` 的可验证行为，只写外部可观察行为，并附“假如……那么……”验收场景。 |
 | 设计 | 说明如何满足规范增量的独立文档 `design.md`：模块边界、接口、数据流、测试接缝、备选方案与风险。 |
-| 任务清单 | 把规范与设计拆成带稳定编号 `T1`、`T2`……、对应需求、依赖与验证标准的 `tasks.md`。 |
+| 任务清单 | 把规范与设计拆成带稳定编号 `T1`、`T2`……、对应需求、依赖与验证标准的 `tasks.md`，并声明带稳定编号的验证项。 |
 | 项目原则 | 项目级长期开发与协作准则，文件为 `acu/constitution.md`。 |
 | 原型 | 为验证尚未确定的需求或设计问题而做的可丢弃试验品，放在变更的 `prototype/`，结论回写规范或设计。 |
 | 阶段闸门 | 每个阶段结束时的确认点：展示摘要与待决项，用户明确确认后才能进入下一阶段。 |
@@ -57,7 +57,7 @@ AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包
 | `/acu-discuss` | 按设计树逐轮提问，确认规模、流程与需求共识 | `acu/changes/<change-id>/proposal.md` |
 | `/acu-spec` | 按能力编写带稳定编号与验收场景的规范增量，并写独立设计 | 规范增量、`design.md` |
 | `/acu-prototype` | 可选：用最便宜的可丢弃原型验证不确定需求 | `prototype/` 与 `prototype/NOTES.md`，结论回写 |
-| `/acu-tasks` | 把规范与设计拆成有依赖、可独立验证的垂直切片 | `tasks.md` |
+| `/acu-tasks` | 把规范与设计拆成有依赖、可独立验证的垂直切片，并声明验证项 | `tasks.md`（任务与结构化验证项） |
 | `/acu-implement` | 按任务顺序实现，行为变更默认测试先行，更新复选框 | 代码、测试、更新后的 `tasks.md` |
 | `/acu-bugfix` | 从异常日志或现象描述出发，建立反馈回路、定位根因并最小修复，保留回归保护 | 缺陷修复变更的 `proposal.md`、`diagnosis.md`、代码与回归测试 |
 | `/acu-review` | 对本次变更差异做规范轴与质量轴审查，实际运行自动检查 | `review.md` |
@@ -128,6 +128,7 @@ acu update
 acu status
 acu validate --change <change-id>
 acu status --json
+acu verification --change <change-id> --json
 ```
 
 `acu status --json` 输出一个合法 JSON 文档，顶层字段是 `version`、`ok`、`configured`、`changes`；每个变更包含 `{ id, title, size, stage, tasks, next, reason }`：
@@ -153,13 +154,15 @@ acu status --json
 
 没有任务清单时 `tasks` 为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }`；提案未声明规模时 `size` 也可为 `null`。
 
+`acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过与验证阻断。顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`verificationBlocks`：`ok` 只表示读取是否成功，`currentlyVerified` 才表示当前验证通过；任务复选框驱动的 `taskCompletion` 不能代替它。验证项声明 `requiredEvidence`（`execution-record` 或 `observation-evidence`）、`passCriteria`、关联的 `tasks` 与 `requirements`、环境维度及观察方式；当前版本只含验证项尚未运行的初始状态，不执行检查、不写配置、不改审核结论，也不会把 `[x]` 推断成当前验证通过。验证项的 Markdown 语法与示例见[任务模板](skills/acu-tasks/references/tasks-template.md)。
+
 归档由 `/acu-commit` 调用，也可以手动执行：
 
 ```bash
 acu archive <change-id>
 ```
 
-它只在 `review.md` 结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu archive` 均支持 `--json`。
+它只在 `review.md` 结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu archive` 均支持 `--json`。
 
 ## 文档站
 

@@ -94,11 +94,13 @@ npx ai-coding-universe init --agent dsh --yes
 acu status
 acu validate --change <change-id>
 acu status --json
+acu verification --change <change-id> --json
 ```
 
 - `acu status` 列出活跃变更、标题、规模、任务进度、阶段与下一步建议，不写任何文件。
 - `acu validate --change <change-id>` 校验配置、提案、已存在的诊断记录、规范增量、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
 - `acu status --json` 的顶层字段为 `version`、`ok`、`configured`、`changes`，每个变更包含 `id`、`title`、`size`、`stage`、`tasks`、`next`、`reason`。
+- `acu verification --change <change-id> --json` 只读输出 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`verificationBlocks`；它区分任务完成与当前验证通过，当前只含验证项尚未运行的初始状态。
 
 归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，没有独立的 `/acu-archive` 技能：
 

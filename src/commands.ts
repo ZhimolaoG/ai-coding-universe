@@ -10,6 +10,7 @@ export const COMMANDS: readonly CommandSummary[] = [
   { name: 'update', summary: '更新已安装的 ACU 技能与受管入口指引' },
   { name: 'validate', summary: '校验 ACU 配置、变更提案、规范增量、任务与审核报告' },
   { name: 'status', summary: '查看活跃变更、任务进度与下一步建议' },
+  { name: 'verification', summary: '只读输出任务完成、当前验证通过与验证阻断的版本化状态' },
   { name: 'archive', summary: '归档审核通过的变更并把规范增量合并到主规格' },
 ];
 
