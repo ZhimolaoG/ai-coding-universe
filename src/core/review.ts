@@ -67,6 +67,13 @@ export interface ReviewBlocker {
   readonly description: string;
   readonly text: string;
   readonly line: number;
+  /**
+   * 阻塞项用「不实任务：T#」明确质疑的已勾选任务；没有该字段时为空。
+   * 只有这里的任务才授权实现阶段重开；仅写验证项证据过期不会进入这个列表。
+   */
+  readonly falseTasks: readonly string[];
+  /** 阻塞项用「关联验证项：V#」引用的验证项；没有该字段时为空。 */
+  readonly verificationItems: readonly string[];
 }
 
 export type ReviewClosureStatus = 'closed' | 'open';
@@ -154,6 +161,24 @@ const BLOCKER_ID_LIKE_PATTERN = /^(?:\*\*)?B\d/u;
 const CLOSURE_PREFIX_PATTERN = /^(?:\*\*)?(B[1-9]\d*)(?:\*\*)?\s*[：:、.．)）]\s*(.*)$/u;
 const CLOSURE_STATUS_PATTERN = /^(?:状态\s*[：:]\s*)?(已关闭|未关闭)\s*(.*)$/u;
 const CLOSURE_EVIDENCE_PATTERN = /证据\s*[：:]\s*(.+)$/u;
+const BLOCKER_REFERENCE_SEPARATOR = /[\s、,，]+/u;
+const TASK_REFERENCE_ID_PATTERN = /^T[1-9]\d*$/u;
+const VERIFICATION_REFERENCE_ID_PATTERN = /^V[1-9]\d*$/u;
+
+/** 读取阻塞项里同名引用字段的所有取值（如「不实任务：T1、T2」），去重并保持顺序。 */
+function blockerReferenceIds(text: string, label: string): string[] {
+  const pattern = new RegExp(`${label}\\s*[：:]\\s*([^；;。\\n]+)`, 'gu');
+  const ids: string[] = [];
+  for (const match of text.matchAll(pattern)) {
+    for (const part of (match[1] ?? '').split(BLOCKER_REFERENCE_SEPARATOR)) {
+      const id = part.trim();
+      if (id.length > 0 && !ids.includes(id)) {
+        ids.push(id);
+      }
+    }
+  }
+  return ids;
+}
 
 /** 只写这些词（或只有标点变化）不算给出了关闭依据。 */
 const VAGUE_EVIDENCE_WORDS = new Set([
@@ -290,15 +315,19 @@ function findEntryLine(
 function parseBlockerEntry(text: string, line: number): ReviewBlocker {
   const trimmed = text.trim();
   const match = BLOCKER_PREFIX_PATTERN.exec(trimmed);
+  const falseTasks = blockerReferenceIds(trimmed, '不实任务');
+  const verificationItems = blockerReferenceIds(trimmed, '关联验证项');
   if (match?.[1] !== undefined) {
     return {
       id: match[1],
       description: (match[2] ?? '').trim(),
       text: trimmed,
       line,
+      falseTasks,
+      verificationItems,
     };
   }
-  return { id: null, description: trimmed, text: trimmed, line };
+  return { id: null, description: trimmed, text: trimmed, line, falseTasks, verificationItems };
 }
 
 type LineOutcome = 'pass' | 'fail' | 'none';
@@ -644,6 +673,78 @@ function inspectOneRound(
         );
       }
       seenBlockerIds.add(item.id);
+    }
+  }
+
+  // ── 阻塞项的任务与验证项引用：只报告关联，不修改任务或验证项 ──────────
+  const referenceState = context.verificationState;
+  const knownReferenceTasks = new Set(
+    (referenceState?.taskCompletion.tasks ?? []).map((task) => task.id),
+  );
+  const knownReferenceItems = new Map(
+    (referenceState?.verificationItems ?? []).map((item) => [item.id, item]),
+  );
+  for (const item of blockerItems) {
+    for (const taskId of item.falseTasks) {
+      if (!TASK_REFERENCE_ID_PATTERN.test(taskId)) {
+        issue(
+          'review.invalid-false-task-reference',
+          `阻塞项引用的不实任务编号「${taskId}」不合法；必须在阻塞项中写「不实任务：T1」「不实任务：T1、T2」这样的任务编号。`,
+          item.line,
+        );
+      } else if (referenceState !== undefined && !knownReferenceTasks.has(taskId)) {
+        issue(
+          'review.unknown-task-reference',
+          `阻塞项引用的不实任务 ${taskId} 不在当前任务清单中；只能引用已存在的任务编号。`,
+          item.line,
+        );
+      }
+    }
+    for (const verificationId of item.verificationItems) {
+      if (!VERIFICATION_REFERENCE_ID_PATTERN.test(verificationId)) {
+        issue(
+          'review.invalid-verification-reference',
+          `阻塞项引用的验证项编号「${verificationId}」不合法；必须在阻塞项中写「关联验证项：V1」「关联验证项：V1、V2」这样的验证项编号。`,
+          item.line,
+        );
+      } else if (referenceState !== undefined && !knownReferenceItems.has(verificationId)) {
+        issue(
+          'review.unknown-verification-reference',
+          `阻塞项引用的验证项 ${verificationId} 未在任务清单中声明；只能引用「## 验证项」中的稳定编号。`,
+          item.line,
+        );
+      }
+    }
+    if (item.falseTasks.length === 0) {
+      continue;
+    }
+    if (item.verificationItems.length === 0) {
+      issue(
+        'review.false-task-without-verification',
+        `阻塞项${item.id === null ? '' : ` ${item.id}`} 声称任务不实，却没有在同一阻塞项中写「关联验证项：V#」；审核只报告问题，必须同时写明被质疑任务与对应验证项，供实现阶段依据最新审核重开。`,
+        item.line,
+      );
+      continue;
+    }
+    if (referenceState === undefined) {
+      continue;
+    }
+    for (const taskId of item.falseTasks) {
+      if (!TASK_REFERENCE_ID_PATTERN.test(taskId) || !knownReferenceTasks.has(taskId)) {
+        continue;
+      }
+      const linked = item.verificationItems.some((verificationId) =>
+        knownReferenceItems.get(verificationId)?.tasks.includes(taskId),
+      );
+      if (!linked) {
+        issue(
+          'review.false-task-verification-mismatch',
+          `阻塞项把任务 ${taskId} 标为不实，但所列的关联验证项（${item.verificationItems.join(
+            '、',
+          )}）都没有关联任务 ${taskId}；请在「关联验证项：」中引用与 ${taskId} 相关的验证项。`,
+          item.line,
+        );
+      }
     }
   }
 

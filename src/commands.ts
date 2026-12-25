@@ -14,6 +14,7 @@ export const COMMANDS: readonly CommandSummary[] = [
   { name: 'verify', summary: '真实执行验证项的命令并保存可过期的执行记录' },
   { name: 'check-decision', summary: '记录用户明确确认的检查登记或不适用决定' },
   { name: 'review-archive', summary: '开始新一轮审核前归档当前完整审核报告，保留不可变历史' },
+  { name: 'reopen', summary: '依据最新审核重开不实任务及其已完成的下游任务，保留原因与旧证据' },
   { name: 'archive', summary: '归档审核通过的变更并把规范增量合并到主规格' },
 ];
 

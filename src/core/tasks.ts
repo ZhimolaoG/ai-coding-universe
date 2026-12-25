@@ -385,6 +385,26 @@ export function validateTasksText(text: string, context: TaskValidationContext):
   }
 
   const parsedItems = parsedTasks.map(toTaskItem);
+  // 依赖语义：依赖尚未完成时，下游任务不能保持已完成；重开必须覆盖全部已完成下游任务。
+  for (const task of parsedItems) {
+    if (!task.done) {
+      continue;
+    }
+    for (const dependency of task.dependencies) {
+      const dependencyTask = taskById.get(dependency);
+      if (dependencyTask === undefined || dependencyTask.done) {
+        continue;
+      }
+      issues.push(
+        issueFor(
+          context,
+          'task.completed-with-incomplete-dependency',
+          `任务 ${task.id} 已勾选完成，但它依赖的任务 ${dependency} 尚未完成；依赖未完成时下游任务不能保持完成。请依据最新审核用 acu reopen 连带重开依赖它的已完成任务，或先完成依赖再勾选。`,
+          task.line,
+        ),
+      );
+    }
+  }
   for (const requirement of findUncoveredRequirements(parsedItems, context.activeRequirements)) {
     issues.push(
       issueFor(
