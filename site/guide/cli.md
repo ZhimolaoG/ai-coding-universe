@@ -18,6 +18,7 @@ acu --version
 | `acu verify --change <change-id> --item <V#>` | 真实执行工具执行验证项的命令并保存可过期的执行记录 |
 | `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register\|not-applicable> --confirm` | 记录用户明确确认的检查登记或不适用决定；只有登记才差量修改配置 |
 | `acu review-archive --change <change-id>` | 开始新一轮审核前把当前完整审核报告原样归档到 `review-history/`，不覆盖已有历史 |
+| `acu reopen --change <change-id> --task <T#> --reason <text>` | 依据最新审核重开被质疑的不实任务及其已完成下游任务，追加原因与关联审核记录 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
 `acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
@@ -30,7 +31,7 @@ acu --version
 | `1` | 校验失败或操作被拒绝 |
 | `2` | 用法错误（未知命令或选项、缺少参数、无效参数） |
 
-普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`review-archive`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`observe` 在观察结果为 `failed` 时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
+普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`review-archive`、`reopen`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`observe` 在观察结果为 `failed` 时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
 
 ## `acu init`
 
@@ -70,7 +71,8 @@ acu validate [--change <change-id>] [--json]
 ```
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions（若存在，校验检查登记决定记录）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions / reopens（若存在，校验检查登记决定与重开记录）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
+- 任务校验拒绝依赖未完成却仍勾选为完成的下游任务（`task.completed-with-incomplete-dependency`），因此 `acu reopen` 的连带范围必须覆盖全部已完成下游；只改回上游任务而留下下游 `[x]` 的状态不能继续验收。
 - 存在 `acu/changes/<change-id>/review-history/` 时，同时校验审核历史关系：当前 `review.md` 声明 `- 轮次：N`，第 1…N−1 轮完整报告必须按 `001.md`、`002.md`……保存且轮次连续；上一轮每个阻塞项必须在 `## 旧阻塞关闭核对` 中逐项写「已关闭」或「未关闭」并给出具体 `证据：`；已关闭的不得仍在当前 `## 阻塞项`，未关闭的必须保留；当前阻塞编号不得重复，新问题必须使用从未使用过的更大编号，同一问题回归沿用原编号。缺项、含糊证据、非法引用、旧轮次被改写或历史缺失分别报告稳定错误码（如 `review.missing-blocker-closure`、`review.blocker-closure-evidence-missing`、`review.invalid-blocker-reference`、`review.history-missing`、`review.history-ahead`），并要求把旧报告原文补齐到对应 `review-history/NNN.md`。`validate` 只读，不修改当前或历史报告。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
 - 发现问题时以退出码 1 结束，并输出带文件、可得时的行号、稳定错误码与中文说明的问题。
@@ -220,6 +222,21 @@ acu review-archive --change <change-id> [--json]
 - 新报告要求 `- 轮次：N`、稳定阻塞编号 `B1：`/`B2：`……与 `## 旧阻塞关闭核对`：上一轮每个未关闭阻塞都以 `已关闭` 或 `未关闭` 出现并写 `证据：`；只写“已处理”、空泛描述、遗漏、重复编号或引用上一轮不存在的编号都会被 `acu validate` 拒绝。历史缺失时校验会要求把对应轮次完整报告原文补齐到 `review-history/NNN.md`，不能删除旧项或改写旧结论。
 
 `--json` 成功输出 `{ version: 1, ok: true, changeId, archivedRound, archivedFile, nextRound }`，例如 `archivedRound: 1, archivedFile: "acu/changes/<change-id>/review-history/001.md", nextRound: 2`。失败时输出 `{ version: 1, ok: false, code, message, changeId, issues? }`（例如 `review-archive.missing-review`、`review-archive.invalid-report`、`review-archive.target-exists`），退出码为 1。
+
+## `acu reopen`
+
+```text
+acu reopen --change <change-id> --task <T#> --reason <text> [--json]
+```
+
+这条**非交互**命令由用户再次显式调用 `/acu-implement` 后的实现阶段使用，依据当前**最新** `review.md` 重开不实任务，不询问用户、不调用模型。审核只报告问题：它不得取消任务勾选或自行新增任务；发现已勾选任务实际未完成或验证不实时，只在同一条 `B#` 阻塞中写 `不实任务：T#；关联验证项：V#`（任务与验证项必须存在且相互关联），校验会以 `review.unknown-task-reference`、`review.unknown-verification-reference`、`review.false-task-without-verification`、`review.false-task-verification-mismatch` 等错误拒绝无效引用。仅证据过期、未运行或失败时只写验证项阻塞与 `关联验证项：V#`，不写「不实任务：」。
+
+- 必须存在当前 `review.md`，且其中至少一条 `B#` 阻塞把 `--task` 写进 `不实任务：`；旧审核历史、缺失审核或未被最新审核质疑的任务都不能授权重开。`--reason` 非空并写入记录。
+- 重开范围由依赖图确定：目标任务，以及依赖它（含间接）且原本已完成的所有后续任务；未依赖它的已完成任务保持完成，前置依赖不被重开。命令只把这些任务行的 `[x]` 改为 `[ ]`，不新增、不删除、不重排、不重新编号任务。
+- 记录追加在 `acu/changes/<change-id>/reopens.json`：`{ version: 1, changeId, records }`，每条为 `{ version: 1, id, targetTask, reopenedTasks, reason, reviewRound, reviewBlockers, reopenedAt }`；`id` 为 `R1`、`R2`……，`reviewRound`/`reviewBlockers` 指向作为依据的最新审核轮次与阻塞编号。旧证据、旧审核与 `review-history/` 原样保留；记录结构不合法会让 `acu validate` 报告 `reopen.invalid-records`。
+- 仅证据过期不自动取消任务完成，也不能作为重开依据：没有「不实任务：」时命令以 `reopen.task-not-challenged` 拒绝且不修改任何文件。需要新的修复或回归工作时，仍经用户的 `/acu-tasks` 阶段确认增加任务，`acu reopen` 不会自动新增。
+
+`--json` 成功输出 `{ version: 1, ok: true, changeId, record }`；拒绝时输出 `{ version: 1, ok: false, code, message, changeId, issues? }`（例如 `reopen.review-missing`、`reopen.task-not-found`、`reopen.task-not-challenged`、`reopen.task-not-completed`、`reopen.review-invalid`、`reopen.write-failed`），退出码为 1；缺少 `--change`/`--task`/`--reason` 或编号不合法时是用法错误 `2`。
 
 ## `acu archive`
 

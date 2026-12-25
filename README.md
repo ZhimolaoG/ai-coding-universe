@@ -7,7 +7,7 @@
 AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。当前源码提供十一个 `/acu-*` 入口技能，不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
 
 - **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
-- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu review-archive`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行、实际观察记录、已确认的检查登记决定、审核历史归档与规范合并。
+- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu review-archive`、`acu reopen`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行、实际观察记录、已确认的检查登记决定、审核历史归档、不实任务重开与规范合并。
 - **由你掌控节奏**：十一个入口都只由用户显式调用；每个阶段结束展示摘要、关键决定、待确认事项与下一步建议，并等待你确认。
 - **默认安全**：不自动推进、不覆盖用户正文、不提交无关文件、不强制推送、不伪造检查结果。
 
@@ -133,6 +133,7 @@ acu verify --change <change-id> --item <V#>
 acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--confirm]
 acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm
 acu review-archive --change <change-id>
+acu reopen --change <change-id> --task <T#> --reason "<原因>"
 ```
 
 `acu status --json` 输出一个合法 JSON 文档，顶层字段是 `version`、`ok`、`configured`、`changes`；每个变更包含 `{ id, title, size, stage, tasks, next, reason }`：
@@ -166,7 +167,9 @@ acu review-archive --change <change-id>
 
 `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register|not-applicable> --confirm [--json]` 是记录用户已明确确认结果的非交互入口，不询问用户，也不得在未获明确确认时调用。只有 `--decision register --confirm` 才把 `checks.<checkKey>` 差量更新为候选命令；`not-applicable` 只关闭该候选的当前登记缺口，不改配置也不解除真实验证义务，后续脚本、命令或验证项改变会重新评估。决定追加保存在 `acu/changes/<change-id>/check-decisions.json`，含决定前后命令、适用验证项、决定内容、时间与范围指纹；更完整的字段、状态与错误说明见[CLI 参考](site/guide/cli.md)。
 
-审核报告是当前最新一轮；复审前运行 `acu review-archive --change <change-id> [--json]`，把当前 `review.md` 原样移动到 `acu/changes/<change-id>/review-history/001.md`、`002.md`……，已有历史文件从不覆盖。随后写新一轮报告：`- 轮次：N`、阻塞项稳定编号 `B1：`、`B2：`……（新问题用从未使用过的更大编号，同一问题回归沿用原编号），以及 `## 旧阻塞关闭核对`——上一轮每个阻塞都必须逐项写「已关闭」或「未关闭」并给出具体 `证据：`。`acu validate` 拒绝漏项、含糊证据（如只写“已处理”）、重复/非法编号、历史缺失与轮次回退；审核自身与校验只读旧报告，不修改、覆盖或删除 `review-history/`。顺序固定为**先归档、再撰写、最后校验**。
+审核报告是当前最新一轮；复审前运行 `acu review-archive --change <change-id> [--json]`，把当前 `review.md` 原样移动到 `acu/changes/<change-id>/review-history/001.md`、`002.md`……，已有历史文件从不覆盖。随后写新一轮报告：`- 轮次：N`、阻塞项稳定编号 `B1：`、`B2：`……（新问题用从未使用过的更大编号，同一问题回归沿用原编号），以及 `## 旧阻塞关闭核对`——上一轮每个阻塞都必须逐项写「已关闭」或「未关闭」并给出具体 `证据：`。`acu validate` 拒绝漏项、含糊证据（如只写“已处理”）、重复/非法编号、历史缺失与轮次回退；审核自身与校验只读旧报告，不修改、覆盖或删除 `review-history/`。顺序固定为**先归档、再撰写、最后校验**。审核只报告问题：已勾选任务实际未完成或验证不实时，只在阻塞项中用「不实任务：T#；关联验证项：V#」明确关联被质疑任务与验证项，不取消任务勾选、不自行新增任务；仅证据过期时只写验证项阻塞，不写「不实任务：」。
+
+用户再次显式调用 `/acu-implement` 后，实现阶段可依据**最新**审核用 `acu reopen --change <change-id> --task <T#> --reason "<原因>"` 重开被质疑任务及依赖它且已完成的全部后续任务（未依赖它的已完成任务保持完成）。命令在 `acu/changes/<change-id>/reopens.json` 追加记录，包含原因、审核轮次与阻塞编号、目标任务/受影响任务与时间；不修改旧证据、旧审核或旧历史，不新增任务，仅证据过期时不能作为重开依据。需要新的修复或回归工作时仍须经 `/acu-tasks` 由用户确认增加任务。
 
 归档由 `/acu-commit` 调用，也可以手动执行：
 
@@ -174,7 +177,7 @@ acu review-archive --change <change-id>
 acu archive <change-id>
 ```
 
-它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期、外部前提缺失、待用户确认或未决检查登记）、任务全部完成（流程包含任务清单时）、审核历史关系合法且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu review-archive`、`acu archive` 均支持 `--json`。
+它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期、外部前提缺失、待用户确认或未决检查登记）、任务全部完成（流程包含任务清单时）、审核历史关系合法且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu review-archive`、`acu reopen`、`acu archive` 均支持 `--json`。
 
 ## 文档站
 
