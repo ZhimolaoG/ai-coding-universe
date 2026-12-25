@@ -285,6 +285,35 @@ describe('文档契约：VitePress 文档站', () => {
     }
   });
 
+  it('说明初始化只记录长期原则，检查配置作为当前事实由后续阶段重新读取', () => {
+    for (const phrase of ['长期适用', '当前配置事实', '后续阶段每次从真实项目重新读取']) {
+      assert.ok(README.includes(phrase), `README 应说明「${phrase}」`);
+    }
+
+    const initPage = readChinese('site/reference/skills/acu-init.md');
+    for (const phrase of [
+      '只记录长期适用的原则与约定',
+      '当前配置事实',
+      '后续阶段每次从真实项目重新读取',
+      '已有并经确认的检查命令仍按原规则',
+    ]) {
+      assert.ok(initPage.includes(phrase), `/acu-init 参考页应说明「${phrase}」`);
+    }
+
+    for (const phrase of [
+      '只记录长期适用的原则与约定',
+      '当前配置事实',
+      '后续阶段每次从真实项目重新读取',
+      '已有',
+    ]) {
+      assert.ok(QUICK_START.includes(phrase), `快速开始应说明「${phrase}」`);
+    }
+
+    for (const phrase of ['只记录长期适用', '当前配置事实', '后续阶段每次从真实项目重新读取']) {
+      assert.ok(ARTIFACTS.includes(phrase), `产物格式页应说明「${phrase}」`);
+    }
+  });
+
   it('文档站各阶段技能页都先解析本地 CLI，再回退 npx', () => {
     for (const skill of SKILLS) {
       const page = readChinese(`site/reference/skills/${skill}.md`);

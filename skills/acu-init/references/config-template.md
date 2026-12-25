@@ -41,11 +41,12 @@ version: 1
 language: zh-CN
 project:
   name: example-project
-  summary: 一个尚未配置检查命令的示例项目。
+  summary: 一个用于演示最小 ACU 配置的示例项目。
 ```
 
 ## 生成时注意
 
+- `checks` 只记录当前经用户确认、项目中真实存在的检查命令；当前没有或尚未确认的检查直接省略该键，不写空字符串、`null`，也不写进 `project.summary` 或 `conventions` 当作长期结论。检查配置是会随实现变化的当前事实，后续阶段每次从真实项目（`package.json`、`Makefile` 等）重新读取；已有并经确认的命令仍按原规则逐项写入对应键，不要因为某项缺失而省略其它已确认的命令。
 - 先用 `package.json` 的 `scripts`、`Makefile`、`pyproject.toml`、`Cargo.toml` 等事实推断候选命令，再由用户确认。不要为了填满四个检查项而写入不存在的命令。
 - 语言字段使用 BCP 47 风格标签（如 `zh-CN`、`en-US`），与 `language` 字段本身保持英文标识。
 - 更新模式先展示现有完整内容，只改用户确认的行；保留其它键、注释和顺序。不要自动重排或规范化整份 YAML。
