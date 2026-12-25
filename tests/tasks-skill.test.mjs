@@ -249,6 +249,8 @@ describe('/acu-tasks 任务清单技能', () => {
       '多个任务',
       '一个任务',
       'acu verification --change <change-id> --json',
+      'acu verify --change <change-id> --item <V#>',
+      '命令：',
       '不写证据',
       '证据过期',
     ]);
@@ -285,6 +287,8 @@ describe('/acu-tasks 任务清单技能', () => {
         '未运行',
         '多个任务',
         'acu verification --change <change-id> --json',
+        '命令：',
+        'acu verify --change <change-id> --item <V#>',
       ],
       '含验证项的任务模板',
     );
@@ -297,6 +301,8 @@ describe('/acu-tasks 任务清单技能', () => {
       guidance,
       [
         '验证项',
+        '命令：',
+        'acu verify --change <change-id> --item <V#>',
         'V1',
         '证据方式：',
         '通过标准：',

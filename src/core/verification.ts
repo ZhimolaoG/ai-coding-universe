@@ -16,6 +16,8 @@ export interface VerificationItem {
   readonly title: string;
   readonly requiredEvidence: readonly RequiredEvidence[];
   readonly passCriteria: string;
+  /** 工具执行时在项目根目录实际运行的命令；仅声明观察证据时为 null。 */
+  readonly command: string | null;
   readonly tasks: readonly string[];
   readonly requirements: readonly string[];
   readonly environment: VerificationEnvironment;
@@ -45,7 +47,7 @@ const ITEM_HEADING_PATTERN = /^###\s+(\S+)(?:\s+(.*?))?\s*$/u;
 const FIELD_LINE_PATTERN = /^\s*-\s+([^\s：:]+)\s*[：:]\s*(.*?)\s*$/u;
 const ID_LIST_SEPARATOR = /[\s、,，]+/u;
 const REQUIRED_FIELDS = ['证据方式', '通过标准', '关联任务', '对应需求'] as const;
-const SINGLE_FIELDS = [...REQUIRED_FIELDS, '环境', '观察方式'] as const;
+const SINGLE_FIELDS = [...REQUIRED_FIELDS, '命令', '环境', '观察方式'] as const;
 const ALLOWED_FIELDS: ReadonlySet<string> = new Set([...SINGLE_FIELDS, '环境前提']);
 
 interface RawField {
@@ -105,6 +107,7 @@ function toVerificationItem(draft: VerificationDraft): VerificationItem {
     title: draft.title,
     requiredEvidence,
     passCriteria: firstField(draft.fields, '通过标准')?.value ?? '',
+    command: firstField(draft.fields, '命令')?.value ?? null,
     tasks: splitIds(firstField(draft.fields, '关联任务')?.value ?? ''),
     requirements: splitIds(firstField(draft.fields, '对应需求')?.value ?? ''),
     environment: firstField(draft.fields, '环境')?.value === '外部' ? 'external' : 'project',
@@ -236,7 +239,7 @@ function scanVerificationItems(text: string): VerificationSectionScan {
         problems.push({
           code: 'verification.invalid-field',
           line: index + 1,
-          message: `验证项 ${current.id} 含未知字段「${fieldMatch[1]}」；可用字段是证据方式、通过标准、关联任务、对应需求、环境、环境前提、观察方式。`,
+          message: `验证项 ${current.id} 含未知字段「${fieldMatch[1]}」；可用字段是证据方式、命令、通过标准、关联任务、对应需求、环境、环境前提、观察方式。`,
         });
       } else {
         current.fields.push({
@@ -395,6 +398,30 @@ export function validateVerificationItemsText(
           validEvidence.push(evidence);
         }
       }
+    }
+
+    const commandField = firstField(fields, '命令');
+    const executionRequired = validEvidence.includes('execution-record');
+    if (commandField === undefined) {
+      if (executionRequired && evidenceField?.value !== undefined && evidenceField.value.length > 0) {
+        issues.push(
+          issueFor(
+            context,
+            'verification.missing-command',
+            `验证项 ${item.id} 接受「工具执行」证据，但没有声明要运行的命令；请写「- 命令：<在项目根目录执行的命令>」。`,
+            item.line,
+          ),
+        );
+      }
+    } else if (commandField.value.length === 0) {
+      issues.push(
+        issueFor(
+          context,
+          'verification.missing-command',
+          `验证项 ${item.id} 的「命令：」不能为空；请写真实要在项目根目录执行的命令。`,
+          commandField.line,
+        ),
+      );
     }
 
     const environmentField = firstField(fields, '环境');

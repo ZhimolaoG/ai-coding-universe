@@ -14,7 +14,8 @@ acu --version
 | `acu update` | 更新已安装的 ACU 技能与受管入口指引 |
 | `acu validate` | 校验 ACU 配置、变更提案、诊断记录、规范增量、任务与审核报告 |
 | `acu status` | 查看活跃变更、任务进度与下一步建议 |
-| `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过与验证阻断的版本化状态 |
+| `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过、证据与验证阻断的版本化状态 |
+| `acu verify --change <change-id> --item <V#>` | 真实执行工具执行验证项的命令并保存可过期的执行记录 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
 `acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
@@ -27,7 +28,7 @@ acu --version
 | `1` | 校验失败或操作被拒绝 |
 | `2` | 用法错误（未知命令或选项、缺少参数、无效参数） |
 
-普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON。未知命令不产生任何写操作并返回用法错误。
+普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出。
 
 ## `acu init`
 
@@ -132,9 +133,9 @@ acu status [--change <change-id>] [--json]
 acu verification --change <change-id> [--json]
 ```
 
-只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。
+只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。存在验证阻断时仍输出完整状态并以 `1` 退出；没有阻断时为 `0`。
 
-`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`verificationBlocks`：
+`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`verificationBlocks`：
 
 | 字段 | 含义 |
 |---|---|
@@ -143,10 +144,25 @@ acu verification --change <change-id> [--json]
 | `changeId` | 被读取的活跃变更 ID |
 | `taskCompletion` | `state` 为 `not-declared` / `incomplete` / `complete`，并给出 `completed`、`total` 与每项任务的 `{ id, completed, verificationItems }`；只记录任务交付事实 |
 | `currentlyVerified` | 必需验证项当前是否都有适用且满足标准的验证证据；不能从任务复选框推断 |
-| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, tasks, requirements, environment, environmentPrerequisites, observationMethod, status }` |
+| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, command, tasks, requirements, environment, environmentPrerequisites, observationMethod, status, currentEvidence, evidenceHistory }`：`status` 为 `not-run` / `passed` / `failed` / `stale`，`currentEvidence` 是当前证据记录编号或 `null`，`evidenceHistory` 是该验证项全部记录编号（含过期的历史） |
+| `evidence` | 按时间顺序列出全部执行记录摘要：`{ id, kind, verificationItem, command, workingDirectory, exitCode, signal, outcome, startedAt, endedAt, inputFingerprint, inputFingerprintVersion, attachments, failureReason, applicable, current }`；`applicable` 表示输入指纹仍与当前工作状态一致，`current` 表示它是当前证据 |
 | `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项 |
 
-`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`；当前 `status` 只可能是 `not-run`，`verificationBlocks[].code` 在当前版本是 `verification.not-run`（已有验证项但尚无证据）或 `verification.missing`（没有声明任何验证项）。当前实现只包含任务完成与验证项尚未运行的初始状态：不包含当前证据或历史引用，也不会把任务 `[x]` 当成当前验证通过。即使存在验证阻断，只要状态读取成功，退出码仍为 `0`；无效或不存在的 `--change` 以 `1` 退出并输出 JSON 错误；`tasks.md` 或验证项不合法时输出 `{ "version": 1, "ok": false, "issues": [...] }` 并以 `1` 退出，不输出半份状态。
+`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败执行）、`verification.stale`（有旧记录但输入指纹已变化）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
+
+无效或不存在的 `--change` 以 `1` 退出并输出 JSON 错误；`tasks.md`、验证项或执行记录不合法时输出 `{ "version": 1, "ok": false, "issues": [...] }` 并以 `1` 退出，不输出半份状态。
+
+## `acu verify`
+
+```text
+acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]
+```
+
+真实启动指定验证项声明的 `- 命令：`（在项目根目录经系统 shell 运行）。成功命令以 `0` 退出，失败命令以 `1` 退出；**成功与失败都会写入一份执行记录**，记录保存验证项、实际命令、工作目录、退出码、信号、结果、起止时间、输入指纹、输入指纹版本、附件与失败原因码，不保存环境变量值与完整输出。只有显式 `--attach <path>`（可重复）指向的普通文件才会被读入并复制到 `acu/changes/<change-id>/evidence/attachments/E<N>/`；记录只保存附件文件名、副本相对路径、字节数与内容 SHA-256。
+
+记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，独占创建，已有记录不删除也不改写。输入指纹覆盖除 `acu/` 记账外的相关项目文件（实现、测试、依赖、构建配置等）、该验证项定义、适用命令与项目已登记检查命令；相关输入变化后旧记录成为历史，`acu verification` 会把状态标为 `stale`。修改任务勾选、审核报告或新旧执行记录不会使指纹变化。
+
+`--json` 时成功和失败命令都输出 `{ version, ok, changeId, verificationItem, outcome, exitCode, evidence }`：`outcome` 为 `passed` 或 `failed`，`ok` 只在命令退出码为 `0` 且确实落盘时为 `true`，`evidence` 是完整执行记录。未知验证项、只接受观察证据的验证项、缺少命令或不可读附件不会启动命令，输出 `{ version: 1, ok: false, code, message }` 并以 `1` 退出。非 JSON 模式继承子进程的标准输出与标准错误，只把结果摘要写到标准输出。
 
 ## `acu archive`
 

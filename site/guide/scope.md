@@ -6,7 +6,7 @@ ACU 聚焦一件事：把一套中文优先、可移植的 AI 编程工作流做
 
 - 十一个入口技能：`/acu-init`、`/acu-discuss`、`/acu-spec`、`/acu-prototype`、`/acu-tasks`、`/acu-implement`、`/acu-bugfix`、`/acu-review`、`/acu-commit`、`/acu-push`、`/acu-help`。
 - 症状驱动的缺陷修复路径：`/acu-bugfix` 从异常日志或现象出发，写入 `proposal.md` 与 `diagnosis.md`，完成最小修复与回归保护后仍需审核与提交。
-- `acu` CLI：`init`、`update`、`validate`、`status`、`verification`、`archive`，以及 `--help`、`--version`。
+- `acu` CLI：`init`、`update`、`validate`、`status`、`verification`、`verify`、`archive`，以及 `--help`、`--version`。
 - 长期主规格 + 变更提案 + 规范增量 + 归档合并的模型。
 - 七个内置平台的安装映射与手动复制兼容。
 - 中文 README、VitePress 文档站与 MIT 许可证。

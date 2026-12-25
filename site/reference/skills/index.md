@@ -1,6 +1,6 @@
 # 命令参考：十一个入口技能
 
-ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu verification`、`acu archive` 这六个确定性命令（见 [CLI 参考](../../guide/cli.md)）。
+ACU 的入口技能以 `/acu-<名称>` 的形式由你在 Agent 对话中**显式调用**。它们都是 `skills/acu-<名称>/SKILL.md` 中的开放 Agent Skills 技能，不是 CLI 子命令：CLI 只提供 `acu init`、`acu update`、`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu archive` 这些确定性命令（见 [CLI 参考](../../guide/cli.md)）。
 
 所有入口技能在运行 `acu` 子命令前都先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`）；只有本地入口不存在时才回退 `npx --yes ai-coding-universe ...`。不要只检查 `acu` 是否在 PATH 中。
 

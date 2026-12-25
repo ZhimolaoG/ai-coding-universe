@@ -7,7 +7,7 @@
 AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。当前源码提供十一个 `/acu-*` 入口技能，不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
 
 - **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
-- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu archive` 负责校验、状态推断、只读验证状态与规范合并。
+- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行与规范合并。
 - **由你掌控节奏**：十一个入口都只由用户显式调用；每个阶段结束展示摘要、关键决定、待确认事项与下一步建议，并等待你确认。
 - **默认安全**：不自动推进、不覆盖用户正文、不提交无关文件、不强制推送、不伪造检查结果。
 
@@ -129,6 +129,7 @@ acu status
 acu validate --change <change-id>
 acu status --json
 acu verification --change <change-id> --json
+acu verify --change <change-id> --item <V#>
 ```
 
 `acu status --json` 输出一个合法 JSON 文档，顶层字段是 `version`、`ok`、`configured`、`changes`；每个变更包含 `{ id, title, size, stage, tasks, next, reason }`：
@@ -154,7 +155,9 @@ acu verification --change <change-id> --json
 
 没有任务清单时 `tasks` 为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }`；提案未声明规模时 `size` 也可为 `null`。
 
-`acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过与验证阻断。顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`verificationBlocks`：`ok` 只表示读取是否成功，`currentlyVerified` 才表示当前验证通过；任务复选框驱动的 `taskCompletion` 不能代替它。验证项声明 `requiredEvidence`（`execution-record` 或 `observation-evidence`）、`passCriteria`、关联的 `tasks` 与 `requirements`、环境维度及观察方式；当前版本只含验证项尚未运行的初始状态，不执行检查、不写配置、不改审核结论，也不会把 `[x]` 推断成当前验证通过。验证项的 Markdown 语法与示例见[任务模板](skills/acu-tasks/references/tasks-template.md)。
+`acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过、当前证据、历史引用与验证阻断。顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`verificationBlocks`：`ok` 只表示读取是否成功，`currentlyVerified` 才表示当前验证通过；任务复选框驱动的 `taskCompletion` 不能代替它。每个验证项声明 `requiredEvidence`（`execution-record` 或 `observation-evidence`）、`command`、`passCriteria`、关联的 `tasks` 与 `requirements`、环境维度及观察方式，并给出 `status`（`not-run` / `passed` / `failed` / `stale`）、`currentEvidence` 与 `evidenceHistory`；`evidence` 按时间列出全部执行记录及其 `exitCode`、`outcome`、`startedAt`、`endedAt`、`inputFingerprint`、`attachments`、`applicable` 与 `current`。存在验证阻断时 `verification` 仍输出完整状态，但退出码为 `1`；没有阻断时为 `0`。
+
+`acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]` 真实启动该验证项声明的 `命令：`，成功和失败都写入 `acu/changes/<change-id>/evidence/executions/E<N>.json`，记录验证项、实际命令、工作目录、退出码、起止时间与输入指纹。默认不保存环境变量值与完整输出；只有显式 `--attach` 的文件才复制到 `evidence/attachments/E<N>/`。失败命令、无效验证项或无法启动时不会把失败写成通过；失败记录和旧记录只读保留，从不删除或改写。输入指纹覆盖除 `acu/` 记账外的相关项目文件（实现、测试、依赖、构建配置等）、验证项定义、适用命令与项目已登记的检查命令；相关输入变化后旧记录成为历史，验证项状态变为证据过期，修改任务勾选、审核报告或旧证据本身不会使证据过期。验证项的 Markdown 语法与示例见[任务模板](skills/acu-tasks/references/tasks-template.md)。
 
 归档由 `/acu-commit` 调用，也可以手动执行：
 
@@ -162,7 +165,7 @@ acu verification --change <change-id> --json
 acu archive <change-id>
 ```
 
-它只在 `review.md` 结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu archive` 均支持 `--json`。
+它只在 `review.md` 结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu archive` 均支持 `--json`。
 
 ## 文档站
 

@@ -1,117 +1,44 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import { isValidChangeId } from '../core/proposal.js';
+import type { ValidationIssue } from '../core/issues.js';
 import {
-  analyzeDeltaDocuments,
-  inspectDeltaSpecTree,
-  inspectMainSpecTree,
-  requirementIdsByChange,
-  validateMainSpecDocuments,
-} from '../core/spec-files.js';
-import { parseTasks, validateTasksText } from '../core/tasks.js';
-import { parseVerificationItems } from '../core/verification.js';
+  collectWorkspaceInputs,
+  computeInputFingerprint,
+  readExecutionRecords,
+} from '../core/evidence.js';
 import {
   deriveVerificationState,
+  type VerificationItemState,
+  type VerificationItemStatus,
   type VerificationState,
 } from '../core/verification-state.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
-import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { usageError } from '../usage.js';
 import { formatIssues, parseJsonChangeArgs } from './options.js';
+import { listActiveChangeIds, loadVerificationContext } from './verification-context.js';
 
 const VERIFICATION_USAGE = 'acu verification --change <change-id> [--json]';
 
-/** 列出 acu/changes/ 下的直接子目录名（活跃变更 ID），按名称排序。 */
-function listChangeIds(directory: string): string[] {
-  let names: string[];
-  try {
-    names = readdirSync(directory, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return [];
+const ITEM_STATUS_LABELS: Readonly<Record<VerificationItemStatus, string>> = {
+  'not-run': '未运行',
+  passed: '当前通过',
+  failed: '失败',
+  stale: '证据过期',
+};
+
+function renderItemLine(item: VerificationItemState): string {
+  const details: string[] = [];
+  if (item.currentEvidence !== null) {
+    details.push(`当前证据 ${item.currentEvidence}`);
   }
-  return names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (item.evidenceHistory.length > 0) {
+    details.push(`历史 ${item.evidenceHistory.join('、')}`);
+  }
+  const suffix = details.length === 0 ? '' : `（${details.join('；')}）`;
+  return `  ${item.id} ${item.title}：${ITEM_STATUS_LABELS[item.status]}${suffix}`;
 }
 
-interface RequirementIds {
-  readonly active: readonly string[];
-  readonly removed: readonly string[];
-  readonly issues: readonly ValidationIssue[];
-}
-
-/** 用与 validate 相同的规范摘要取得该变更的任务/验证项必须引用的需求编号。 */
-function readRequirementIds(cwd: string, changeId: string): RequirementIds {
-  const mainTree = inspectMainSpecTree(snapshotSpecDirectory(join(cwd, 'acu', 'specs')));
-  const mainValidation = validateMainSpecDocuments(mainTree.documents);
-  const deltaTree = inspectDeltaSpecTree(
-    changeId,
-    snapshotSpecDirectory(join(cwd, 'acu', 'changes', changeId, 'specs')),
-  );
-  const analysis = analyzeDeltaDocuments(deltaTree.documents, {
-    mainSpecs: mainValidation.summaries,
-    archivedIds: readArchivedRequirementIds(cwd),
-    reportIssuesFor: [changeId],
-    reportDuplicatesFor: [changeId],
-  });
-  const ids = requirementIdsByChange(analysis.documents).get(changeId);
-  return {
-    active: ids?.active ?? [],
-    removed: ids?.removed ?? [],
-    issues: [...mainTree.issues, ...mainValidation.issues, ...deltaTree.issues, ...analysis.issues],
-  };
-}
-
-interface TaskManifest {
-  readonly text: string | null;
-  readonly issues: readonly ValidationIssue[];
-}
-
-function readTaskManifest(cwd: string, changeId: string): TaskManifest {
-  const file = `acu/changes/${changeId}/tasks.md`;
-  const tasksPath = join(cwd, 'acu', 'changes', changeId, 'tasks.md');
-  if (!existsSync(tasksPath)) {
-    return { text: null, issues: [] };
-  }
-  let isFile = false;
-  try {
-    isFile = statSync(tasksPath).isFile();
-  } catch {
-    isFile = false;
-  }
-  if (!isFile) {
-    return {
-      text: null,
-      issues: [
-        makeIssue({
-          code: 'task.unreadable',
-          file,
-          changeId,
-          message: `无法读取 ${file}：任务清单必须是可读的普通文件。`,
-        }),
-      ],
-    };
-  }
-  try {
-    return { text: readFileSync(tasksPath, 'utf8'), issues: [] };
-  } catch {
-    return {
-      text: null,
-      issues: [
-        makeIssue({
-          code: 'task.unreadable',
-          file,
-          changeId,
-          message: `无法读取 ${file}：任务清单必须是可读的普通文件。`,
-        }),
-      ],
-    };
-  }
-}
-
-function renderHumanState(state: VerificationState): string {
+export function renderHumanState(state: VerificationState): string {
   const delivery =
     state.taskCompletion.state === 'complete'
       ? `已完成（${state.taskCompletion.completed}/${state.taskCompletion.total}）`
@@ -128,8 +55,22 @@ function renderHumanState(state: VerificationState): string {
   } else {
     lines.push(`验证项（${state.verificationItems.length}）：`);
     for (const item of state.verificationItems) {
-      const status = item.status === 'not-run' ? '未运行' : item.status;
-      lines.push(`  ${item.id} ${item.title}：${status}`);
+      lines.push(renderItemLine(item));
+    }
+  }
+  if (state.evidence.length > 0) {
+    lines.push(`证据记录（${state.evidence.length}）：`);
+    for (const record of state.evidence) {
+      const mark = record.current
+        ? '当前证据'
+        : record.applicable
+          ? '当前输入适用'
+          : '历史记录（已过期或不适用）';
+      lines.push(
+        `  ${record.id} ${record.verificationItem} ${record.outcome === 'passed' ? '通过' : '失败'}，退出码 ${
+          record.exitCode === null ? '无' : record.exitCode
+        }；${mark}`,
+      );
     }
   }
   if (state.verificationBlocks.length > 0) {
@@ -144,6 +85,16 @@ function renderHumanState(state: VerificationState): string {
 function writeJsonState(io: CliIo, state: VerificationState): void {
   const { version, ...details } = state;
   io.out(`${JSON.stringify({ version, ok: true, ...details }, null, 2)}\n`);
+}
+
+function writeIssues(io: CliIo, json: boolean, issues: readonly ValidationIssue[], action: string): number {
+  if (json) {
+    io.out(`${JSON.stringify({ version: 1, ok: false, issues }, null, 2)}\n`);
+  } else {
+    io.err(`${action}失败：发现 ${issues.length} 个问题。\n`);
+    io.err(formatIssues(issues));
+  }
+  return 1;
 }
 
 export function runVerification(
@@ -176,7 +127,7 @@ export function runVerification(
   };
 
   const cwd = runtime.cwd;
-  const activeIds = listChangeIds(join(cwd, 'acu', 'changes'));
+  const activeIds = listActiveChangeIds(cwd);
   if (!isValidChangeId(changeId)) {
     return changeIdIssue(
       'change.invalid-id',
@@ -190,60 +141,40 @@ export function runVerification(
     );
   }
 
-  const manifest = readTaskManifest(cwd, changeId);
-  if (manifest.text === null) {
-    if (manifest.issues.length > 0) {
-      if (options.json) {
-        io.out(
-          `${JSON.stringify({ version: 1, ok: false, issues: manifest.issues }, null, 2)}\n`,
-        );
-      } else {
-        io.err(`验证失败：发现 ${manifest.issues.length} 个问题。\n${formatIssues(manifest.issues)}`);
-      }
-      return 1;
-    }
-    const earlyState = deriveVerificationState({ changeId, tasks: [], items: [] });
-    if (options.json) {
-      writeJsonState(io, earlyState);
-    } else {
-      io.out(`${renderHumanState(earlyState)}\n`);
-    }
-    return 0;
+  const context = loadVerificationContext(cwd, changeId);
+  if (context.issues.length > 0) {
+    return writeIssues(io, options.json, context.issues, '验证');
   }
 
-  const tasksText = manifest.text;
-  const tasks = parseTasks(tasksText);
-  const requirementIds = readRequirementIds(cwd, changeId);
-  const taskIssues = validateTasksText(tasksText, {
-    file: `acu/changes/${changeId}/tasks.md`,
-    changeId,
-    activeRequirements: requirementIds.active,
-    removedRequirements: requirementIds.removed,
-  });
-  const issues = [...requirementIds.issues, ...taskIssues];
-  if (issues.length > 0) {
-    if (options.json) {
-      io.out(`${JSON.stringify({ version: 1, ok: false, issues }, null, 2)}\n`);
-    } else {
-      io.err(`验证失败：发现 ${issues.length} 个问题。\n`);
-      io.err(formatIssues(issues));
+  const evidence = readExecutionRecords(cwd, changeId);
+  if (evidence.issues.length > 0) {
+    return writeIssues(io, options.json, evidence.issues, '验证');
+  }
+
+  const inputFingerprints: Record<string, string> = {};
+  if (context.items.length > 0) {
+    const inputs = collectWorkspaceInputs(cwd);
+    for (const item of context.items) {
+      inputFingerprints[item.id] = computeInputFingerprint(item, inputs);
     }
-    return 1;
   }
 
   const state = deriveVerificationState({
     changeId,
-    tasks: tasks.map((task) => ({
+    tasks: context.tasks.map((task) => ({
       id: task.id,
       done: task.done,
       requirements: task.requirements,
     })),
-    items: parseVerificationItems(tasksText),
+    items: context.items,
+    evidence: evidence.records,
+    inputFingerprints,
   });
   if (options.json) {
     writeJsonState(io, state);
   } else {
     io.out(`${renderHumanState(state)}\n`);
   }
-  return 0;
+  // 退出结果直接告诉调用阶段是否存在验证阻断；状态本身仍然在 stdout 中完整输出。
+  return state.verificationBlocks.length > 0 ? 1 : 0;
 }

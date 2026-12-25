@@ -85,6 +85,7 @@ function verificationItem({
   id = 'V1',
   title = '登录表单校验通过',
   evidence = '工具执行',
+  command = 'node -e "process.exit(0)"',
   criteria = '运行 `npm test -- test/login.test.js`，退出码为 0，并核对缺少字段的提示。',
   tasks = 'T1',
   requirements = 'REQ-AUTH-001',
@@ -93,6 +94,7 @@ function verificationItem({
 } = {}) {
   const fields = [
     ['证据方式', evidence],
+    ...(evidence.includes('工具执行') ? [['命令', command]] : []),
     ['通过标准', criteria],
     ['关联任务', tasks],
     ['对应需求', requirements],
@@ -601,7 +603,7 @@ describe('acu verification：只读验证状态', () => {
     try {
       const before = project.snapshot();
       const result = project.run(['verification', '--change', 'add-login', '--json']);
-      assert.equal(result.status, 0, `读取初始验证状态应成功；stdout：${result.stdout} stderr：${result.stderr}`);
+      assert.equal(result.status, 1, `初始状态存在未运行验证阻断，退出码应为 1；stdout：${result.stdout} stderr：${result.stderr}`);
       assert.equal(result.stderr, '');
       const state = JSON.parse(result.stdout);
 
@@ -610,6 +612,7 @@ describe('acu verification：只读验证状态', () => {
         [
           'changeId',
           'currentlyVerified',
+          'evidence',
           'ok',
           'taskCompletion',
           'verificationBlocks',
@@ -632,8 +635,11 @@ describe('acu verification：只读验证状态', () => {
       assert.equal(state.currentlyVerified, false);
 
       const expectedKeys = [
+        'command',
+        'currentEvidence',
         'environment',
         'environmentPrerequisites',
+        'evidenceHistory',
         'id',
         'observationMethod',
         'passCriteria',
@@ -648,6 +654,7 @@ describe('acu verification：只读验证状态', () => {
         id: 'V1',
         title: '登录表单自动校验',
         requiredEvidence: ['execution-record'],
+        command: 'node -e "process.exit(0)"',
         passCriteria,
         tasks: ['T1', 'T2'],
         requirements: ['REQ-AUTH-001'],
@@ -655,11 +662,14 @@ describe('acu verification：只读验证状态', () => {
         environmentPrerequisites: [],
         observationMethod: null,
         status: 'not-run',
+        currentEvidence: null,
+        evidenceHistory: [],
       });
       assert.deepEqual(state.verificationItems[1], {
         id: 'V2',
         title: '真实浏览器中的登录体验',
         requiredEvidence: ['observation-evidence'],
+        command: null,
         passCriteria,
         tasks: ['T2'],
         requirements: ['REQ-AUTH-001'],
@@ -667,6 +677,8 @@ describe('acu verification：只读验证状态', () => {
         environmentPrerequisites: ['存在可用的真实浏览器', '用户提供测试账号'],
         observationMethod,
         status: 'not-run',
+        currentEvidence: null,
+        evidenceHistory: [],
       });
       for (const item of state.verificationItems) {
         assert.deepEqual(Object.keys(item).sort(), expectedKeys, '初始状态不得伪装已有证据或历史');
@@ -701,7 +713,7 @@ describe('acu verification：只读验证状态', () => {
       assert.deepEqual(project.snapshot(), before, 'verification 不得写入任何文件');
 
       const human = project.run(['verification', '--change', 'add-login']);
-      assert.equal(human.status, 0, human.stderr);
+      assert.equal(human.status, 1, '存在验证阻断时人类可读状态也以 1 退出');
       assert.equal(human.stderr, '');
       assert.match(human.stdout, /任务完成：已完成（2\/2）/);
       assert.match(human.stdout, /当前验证通过：否/);
@@ -721,7 +733,7 @@ describe('acu verification：只读验证状态', () => {
     const legacyProject = createVerificationProject({ tasks: legacy });
     try {
       const result = legacyProject.run(['verification', '--change', 'add-login', '--json']);
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.status, 1, '未声明验证项形成验证阻断，退出码应为 1');
       assert.equal(result.stderr, '');
       const state = JSON.parse(result.stdout);
       assert.equal(state.taskCompletion.state, 'complete');
@@ -743,7 +755,7 @@ describe('acu verification：只读验证状态', () => {
     try {
       const before = earlyProject.snapshot();
       const result = earlyProject.run(['verification', '--change', 'add-login', '--json']);
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.status, 1, '缺少任务清单形成验证阻断，退出码应为 1');
       assert.equal(result.stderr, '');
       const state = JSON.parse(result.stdout);
       assert.deepEqual(state.taskCompletion, {
@@ -776,7 +788,7 @@ describe('acu verification：只读验证状态', () => {
     const project = createVerificationProject({ tasks });
     try {
       const result = project.run(['verification', '--change', 'add-login', '--json']);
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.status, 1, '验证项未运行形成验证阻断，退出码应为 1');
       const item = JSON.parse(result.stdout).verificationItems[0];
       assert.deepEqual(item.requiredEvidence, ['execution-record', 'observation-evidence']);
       assert.equal(item.environment, 'project');

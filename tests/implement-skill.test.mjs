@@ -209,6 +209,10 @@ describe('/acu-implement 测试先行的实现技能', () => {
       'acu validate --change <change-id>',
       'npx --yes ai-coding-universe validate --change <change-id>',
       '未运行 acu validate',
+      'acu verify --change <change-id> --item <V#>',
+      '证据过期',
+      '环境变量值',
+      '--attach',
     ]) {
       assert.ok(source.includes(phrase), `正文应明确包含“${phrase}”`);
     }
