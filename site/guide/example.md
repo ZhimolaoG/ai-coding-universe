@@ -120,7 +120,7 @@ acu archive filter-bookmarks-by-tag
 | 规范设计 | `/acu-spec` | `specs/bookmarks/spec.md`、`design.md` | 需求与验收场景、设计取舍 | 增量参与合并后原样归档；主规格被更新 |
 | 任务清单 | `/acu-tasks` | `tasks.md` | 任务切分、依赖、验证标准 | 随变更目录归档 |
 | 实现 | `/acu-implement` | 源码、测试、`tasks.md` 复选框 | 已完成项与检查结果 | 源码进入提交；任务状态随变更归档 |
-| 审核 | `/acu-review` | `review.md` | 两轴结论、已配置检查、补充验证、验证证据、阻塞项 | 随变更目录归档 |
+| 审核 | `/acu-review` | `review.md` | 两轴结论、已配置检查、补充验证、验证证据、外部与观察验收、阻塞项 | 随变更目录归档 |
 | 提交 | `/acu-commit` | 主规格、归档目录、本地提交 | 文件清单与提交说明 | `acu/specs/` + `acu/archive/<id>/` |
 | 推送（可选） | `/acu-push` | 远程分支更新 | 分支、远程与待推送提交 | 不产生工作流文件 |
 

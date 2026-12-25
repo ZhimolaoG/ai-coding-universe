@@ -31,7 +31,7 @@ acu --version
 | `1` | 校验失败或操作被拒绝 |
 | `2` | 用法错误（未知命令或选项、缺少参数、无效参数） |
 
-普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`check-decision`、`review-archive`、`reopen`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
+普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`review-archive`、`reopen`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`observe` 在观察结果为 `failed` 时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
 
 ## `acu init`
 
@@ -149,12 +149,14 @@ acu verification --change <change-id> [--json]
 | `changeId` | 被读取的活跃变更 ID |
 | `taskCompletion` | `state` 为 `not-declared` / `incomplete` / `complete`，并给出 `completed`、`total` 与每项任务的 `{ id, completed, verificationItems }`；只记录任务交付事实 |
 | `currentlyVerified` | 必需验证项当前是否都有适用且满足标准的验证证据；不能从任务复选框推断 |
-| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, command, tasks, requirements, environment, environmentPrerequisites, observationMethod, status, currentEvidence, evidenceHistory }`：`status` 为 `not-run` / `passed` / `failed` / `stale`，`currentEvidence` 是当前证据记录编号或 `null`，`evidenceHistory` 是该验证项全部记录编号（含过期的历史） |
-| `evidence` | 按时间顺序列出全部执行记录摘要：`{ id, kind, verificationItem, command, workingDirectory, exitCode, signal, outcome, startedAt, endedAt, inputFingerprint, inputFingerprintVersion, attachments, failureReason, applicable, current }`；`applicable` 表示输入指纹仍与当前工作状态一致，`current` 表示它是当前证据 |
+| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, command, tasks, requirements, environment, environmentPrerequisites, observationMethod, requiresUserConfirmation, prerequisites, prerequisiteStatus, status, currentEvidence, evidenceHistory }`：`status` 为 `not-run` / `passed` / `failed` / `stale`，`currentEvidence` 是当前证据记录编号（执行记录 `E#` 或观察记录 `O#`）或 `null`，`evidenceHistory` 是该验证项全部记录编号（含过期的历史）；`prerequisites` 逐条给出 `{ text, envVariables, status, missing }`，`status` 为 `satisfied` / `missing` / `unknown`，`missing` 只列缺失的环境变量名；`prerequisiteStatus` 汇总为 `none` / `satisfied` / `missing` / `unknown` |
+| `evidence` | 按时间顺序列出全部证据记录摘要。执行记录为 `{ id, kind: "execution-record", verificationItem, command, workingDirectory, exitCode, signal, outcome, startedAt, endedAt, inputFingerprint, inputFingerprintVersion, attachments, failureReason, applicable, current }`；观察证据为 `{ id, kind: "observation-evidence", verificationItem, observer, operation, outcome, observedAt, recordedAt, userConfirmed, confirmedAt, inputFingerprint, inputFingerprintVersion, attachments, applicable, current }`。`applicable` 表示输入指纹仍与当前工作状态一致且外部环境前提未缺失，`current` 表示它是当前证据 |
 | `checkRegistration` | `{ candidates, gaps, decisions }`：只针对接受工具执行且有相关脚本的已声明验证项列出检查登记候选，并报告仍未关闭的缺口与保留的用户决定（详见下节） |
 | `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项。登记缺口另带 `registrationCandidate`，其 `verificationItem` 为 `null`，只用 `tasks` 与 `requirements` 关联适用验证项 |
 
-`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败执行）、`verification.stale`（有旧记录但输入指纹已变化）、`verification.registration-gap`（仍有未决检查登记缺口）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。`currentlyVerified` 只表示必需验证项当前是否有适用且满足标准的验证证据，不包含检查登记是否已决；只要 `verificationBlocks` 非空（包括仅有未决登记缺口），任务就不能标为完成，命令也以 `1` 退出。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
+`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败结果）、`verification.stale`（有旧记录但输入指纹已变化）、`verification.prerequisites-missing`（声明的环境变量缺失，消息列出变量名）、`verification.confirmation-required`（需要用户确认的观察尚无用户确认）、`verification.registration-gap`（仍有未决检查登记缺口）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。`currentlyVerified` 只表示必需验证项当前是否有适用且满足标准的验证证据，不包含检查登记是否已决；只要 `verificationBlocks` 非空（包括仅有未决登记缺口、外部前提缺失或待用户确认），任务就不能标为完成，命令也以 `1` 退出。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
+
+**外部环境前提**：`环境前提：` 中形如 `环境变量 <NAME>`（多个名称用顿号分隔）的声明由 ACU 检查当前进程环境中是否存在该变量（空值视为缺失），只报告变量名与已满足 / 缺失 / 未知，**绝不记录或输出变量值**。没有声明环境变量的文字前提在真实验收发生前是 `unknown`，由实际执行或观察见证；`acu verify` / `acu observe` 遇到缺失的环境变量会在执行前拒绝（`verification.prerequisites-missing`），不写记录。外部验收依赖真实 DSH、浏览器、凭据或人员时必须是独立任务：任务行下写 `环境：外部`，该任务只能关联环境为外部的验证项，反之亦然；违反会被 `acu validate` 以 `verification.external-task-required` / `verification.external-task-mismatch` 拒绝。
 
 ### 检查登记预检（`checkRegistration`）
 
@@ -177,6 +179,20 @@ acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]
 记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，独占创建，已有记录不删除也不改写。输入指纹覆盖除 `acu/` 记账外的相关项目文件（实现、测试、依赖、构建配置等）、该验证项定义、适用命令与项目已登记检查命令；相关输入变化后旧记录成为历史，`acu verification` 会把状态标为 `stale`。修改任务勾选、审核报告或新旧执行记录不会使指纹变化。
 
 `--json` 时成功和失败命令都输出 `{ version, ok, changeId, verificationItem, outcome, exitCode, evidence }`：`outcome` 为 `passed` 或 `failed`，`ok` 只在命令退出码为 `0` 且确实落盘时为 `true`，`evidence` 是完整执行记录。未知验证项、只接受观察证据的验证项、缺少命令或不可读附件不会启动命令，输出 `{ version: 1, ok: false, code, message }` 并以 `1` 退出。非 JSON 模式继承子进程的标准输出与标准错误，只把结果摘要写到标准输出。
+
+环境为外部且声明的环境变量缺失时，`acu verify` 以 `verification.prerequisites-missing` 拒绝且不启动命令、不写记录；本地测试桩的成功退出码不能代替真实外部验收。工具驱动的外部执行仍然只通过真实执行记录取得证据。
+
+## `acu observe`
+
+```text
+acu observe --change <change-id> --item <V#> --observer <agent|user> --operation <text> --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm] [--json]
+```
+
+记录一次真实观察：`--observer` 必填且只能是 `agent`（代理实际观察）或 `user`（用户实际观察），`--operation` 写实际打开的对象、操作与可见结果，`--result` 如实写 `passed` 或 `failed`，`--at` 可指定观察时间（省略时为当前时间）。只有声明接受「观察证据」的验证项才能记录；只接受工具执行的验证项会被 `verification.item-not-observable` 拒绝。观察记录写在 `acu/changes/<change-id>/evidence/observations/O<N>.json`，含验证项、观察者、实际操作、结果、`observedAt`、`recordedAt`、`userConfirmed`、`confirmedAt`、输入指纹与附件；显式 `--attach <path>`（可重复）的普通文件才复制到 `evidence/attachments/O<N>/`，记录只保留文件名、副本相对路径、字节数与 SHA-256。已有记录独占保留，不删除、不改写。
+
+- `--confirm` 记录调用者已经从用户取得对这次观察或签收的明确确认（不询问用户、不推断同意）；验证项声明 `需要用户确认：是` 时，只有 `userConfirmed` 为 `true` 的当前观察记录才算当前通过。仅由代理观察且没有用户确认的记录保留为历史，状态仍是 `not-run` 并给出 `verification.confirmation-required`；观察者字段不得把代理观察记成用户观察。
+- 环境为外部且声明了缺失的环境变量时，`acu observe` 以 `verification.prerequisites-missing` 拒绝且不写记录。补齐环境后真实观察，当前状态才由 `not-run` 变为 `passed`；相关输入或验证项定义变化后旧观察记录保留为历史、状态变为 `stale`。
+- `--json` 成功和失败结果都输出 `{ version, ok, changeId, verificationItem, outcome, evidence }`，`evidence` 是完整观察记录；`ok` 只在结果为 `passed` 且确实落盘时为 `true`。用法/引用错误不写任何文件并给出稳定错误码（例如 `verification.item-not-found`、`observation.invalid-time`、`evidence.attachment-unreadable`）。
 
 ## `acu check-decision`
 

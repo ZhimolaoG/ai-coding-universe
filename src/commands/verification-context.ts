@@ -6,6 +6,7 @@ import {
   collectWorkspaceInputs,
   computeInputFingerprint,
   readExecutionRecords,
+  readObservationRecords,
 } from '../core/evidence.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import {
@@ -179,8 +180,9 @@ export function loadVerificationState(cwd: string, changeId: string): LoadedVeri
     return { state: null, issues: context.issues };
   }
   const evidence = readExecutionRecords(cwd, changeId);
+  const observations = readObservationRecords(cwd, changeId);
   const decisions = readCheckDecisions(cwd, changeId);
-  const issues = [...evidence.issues, ...decisions.issues];
+  const issues = [...evidence.issues, ...observations.issues, ...decisions.issues];
   if (issues.length > 0) {
     return { state: null, issues };
   }
@@ -207,7 +209,7 @@ export function loadVerificationState(cwd: string, changeId: string): LoadedVeri
         requirements: task.requirements,
       })),
       items: context.items,
-      evidence: evidence.records,
+      evidence: [...evidence.records, ...observations.records],
       inputFingerprints,
       checkRegistration,
     }),

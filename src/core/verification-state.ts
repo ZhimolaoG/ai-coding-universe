@@ -1,13 +1,15 @@
 import {
   INPUT_FINGERPRINT_VERSION,
   type EvidenceAttachment,
-  type ExecutionRecord,
+  type ObservationObserver,
+  type VerificationRecord,
 } from './evidence.js';
 import type { CheckRegistrationState } from './check-registration.js';
-import type {
-  RequiredEvidence,
-  VerificationEnvironment,
-  VerificationItem,
+import {
+  environmentVariableNames,
+  type RequiredEvidence,
+  type VerificationEnvironment,
+  type VerificationItem,
 } from './verification.js';
 
 /** 只读验证状态的对外版本；后续工单只能以新增字段或升版的方式扩展。 */
@@ -21,7 +23,27 @@ export type VerificationBlockCode =
   | 'verification.not-run'
   | 'verification.failed'
   | 'verification.stale'
-  | 'verification.registration-gap';
+  | 'verification.registration-gap'
+  | 'verification.prerequisites-missing'
+  | 'verification.confirmation-required';
+
+/** 一条环境前提在当前环境中的核对结果。 */
+export type PrerequisiteStatus = 'satisfied' | 'missing' | 'unknown';
+
+/**
+ * 一条环境前提的只读状态。只包含声明的文字与环境变量名，
+ * 绝不包含环境变量的值。`missing` 只列出缺失的环境变量名。
+ */
+export interface EnvironmentPrerequisiteState {
+  readonly text: string;
+  /** 该前提声明的环境变量名；未声明时为空数组。 */
+  readonly envVariables: readonly string[];
+  readonly status: PrerequisiteStatus;
+  readonly missing: readonly string[];
+}
+
+/** 验证项全部环境前提的汇总状态；项目内验证项没有环境前提时为 none。 */
+export type PrerequisiteSummaryStatus = 'none' | 'satisfied' | 'missing' | 'unknown';
 
 export interface VerificationTaskInput {
   readonly id: string;
@@ -55,15 +77,19 @@ export interface VerificationItemState {
   readonly environment: VerificationEnvironment;
   readonly environmentPrerequisites: readonly string[];
   readonly observationMethod: string | null;
+  readonly requiresUserConfirmation: boolean;
+  /** 逐条环境前提的满足、缺失或未知状态与缺少的环境变量名。 */
+  readonly prerequisites: readonly EnvironmentPrerequisiteState[];
+  readonly prerequisiteStatus: PrerequisiteSummaryStatus;
   readonly status: VerificationItemStatus;
-  /** 当前适用于本验证项的最新执行记录编号；没有时为 null。 */
+  /** 当前适用于本验证项的最新证据记录编号（执行 E# 或观察 O#）；没有时为 null。 */
   readonly currentEvidence: string | null;
-  /** 该验证项全部执行记录的编号（含当前与过期），按时间顺序排列。 */
+  /** 该验证项全部证据记录的编号（含当前与历史），按时间顺序排列。 */
   readonly evidenceHistory: readonly string[];
 }
 
 /** 一份执行记录的只读摘要；记录内容来自不可变的执行记录文件。 */
-export interface VerificationEvidenceState {
+export interface ExecutionEvidenceState {
   readonly id: string;
   readonly kind: 'execution-record';
   readonly verificationItem: string;
@@ -78,11 +104,32 @@ export interface VerificationEvidenceState {
   readonly inputFingerprintVersion: number;
   readonly attachments: readonly EvidenceAttachment[];
   readonly failureReason: string | null;
-  /** 输入指纹是否仍与当前工作状态一致；已移除验证项的旧记录恒为 false。 */
+  /** 输入指纹是否仍与当前工作状态一致，且外部环境前提未缺失。 */
   readonly applicable: boolean;
   /** 是否是所属验证项当前的证据。 */
   readonly current: boolean;
 }
+
+/** 一份观察证据的只读摘要；观察者、操作、结果与用户确认状态均可核对。 */
+export interface ObservationEvidenceState {
+  readonly id: string;
+  readonly kind: 'observation-evidence';
+  readonly verificationItem: string;
+  readonly observer: ObservationObserver;
+  readonly operation: string;
+  readonly outcome: 'passed' | 'failed';
+  readonly observedAt: string;
+  readonly recordedAt: string;
+  readonly userConfirmed: boolean;
+  readonly confirmedAt: string | null;
+  readonly inputFingerprint: string;
+  readonly inputFingerprintVersion: number;
+  readonly attachments: readonly EvidenceAttachment[];
+  readonly applicable: boolean;
+  readonly current: boolean;
+}
+
+export type VerificationEvidenceState = ExecutionEvidenceState | ObservationEvidenceState;
 
 /** 一个尚未关闭的验证阻断；它不是审核报告里的阻塞项。 */
 export interface VerificationBlock {
@@ -102,7 +149,7 @@ export interface VerificationState {
   /** 必需验证项当前是否都有适用的、满足标准的验证证据；不能从复选框推断。 */
   readonly currentlyVerified: boolean;
   readonly verificationItems: readonly VerificationItemState[];
-  /** 全部执行记录（含当前证据与历史）；每项带当前是否适用的标记。 */
+  /** 全部证据记录（含当前证据与历史）；每项带当前是否适用的标记。 */
   readonly evidence: readonly VerificationEvidenceState[];
   readonly verificationBlocks: readonly VerificationBlock[];
   /** 只对已声明工具执行验证发现的脚本候选、未决登记缺口与用户决定。 */
@@ -113,10 +160,12 @@ export interface VerificationStateInput {
   readonly changeId: string;
   readonly tasks: readonly VerificationTaskInput[];
   readonly items: readonly VerificationItem[];
-  /** 变更目录下已有的执行记录；省略时全部验证项按未运行处理。 */
-  readonly evidence?: readonly ExecutionRecord[];
+  /** 变更目录下已有的执行记录与观察记录；省略时全部验证项按未运行处理。 */
+  readonly evidence?: readonly VerificationRecord[];
   /** 按验证项编号计算的当前输入指纹；缺失的验证项没有可用证据。 */
   readonly inputFingerprints?: Readonly<Record<string, string>>;
+  /** 当前进程环境，只用于判断声明的环境变量是否存在；省略时使用 process.env。 */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
   /** 已由 ACU 计算的检查登记状态；省略时没有候选、缺口或决定。 */
   readonly checkRegistration?: CheckRegistrationState;
 }
@@ -125,22 +174,96 @@ function uniqueInOrder(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
 
-function evidenceNumber(id: string): number {
-  const number = Number.parseInt(/^E([1-9]\d*)$/u.exec(id)?.[1] ?? '', 10);
+function recordNumber(id: string): number {
+  const number = Number.parseInt(/^[EO]([1-9]\d*)$/u.exec(id)?.[1] ?? '', 10);
   return Number.isFinite(number) ? number : 0;
 }
 
-function sortEvidence(records: readonly ExecutionRecord[]): ExecutionRecord[] {
-  return [...records].sort(
-    (left, right) =>
-      evidenceNumber(left.id) - evidenceNumber(right.id) || left.id.localeCompare(right.id),
-  );
+function recordTime(record: VerificationRecord): string {
+  return record.kind === 'execution-record' ? record.endedAt : record.recordedAt;
+}
+
+function recordKindRank(record: VerificationRecord): number {
+  return record.kind === 'execution-record' ? 0 : 1;
+}
+
+/** 按记录时间排序；时间相同则执行记录先于观察记录，再按编号排序。 */
+function sortEvidence(records: readonly VerificationRecord[]): VerificationRecord[] {
+  return [...records].sort((left, right) => {
+    const leftTime = Date.parse(recordTime(left));
+    const rightTime = Date.parse(recordTime(right));
+    if (!Number.isNaN(leftTime) && !Number.isNaN(rightTime) && leftTime !== rightTime) {
+      return leftTime - rightTime;
+    }
+    return (
+      recordKindRank(left) - recordKindRank(right) ||
+      recordNumber(left.id) - recordNumber(right.id) ||
+      left.id.localeCompare(right.id)
+    );
+  });
+}
+
+function evidenceMethod(record: VerificationRecord): RequiredEvidence {
+  return record.kind === 'execution-record' ? 'execution-record' : 'observation-evidence';
 }
 
 /**
- * 从任务清单的交付事实与已有执行记录推导当前工单的只读验证状态。
- * 状态只在这里计算一次：执行记录在其输入指纹仍与当前工作状态一致时才算当前证据，
- * 指纹不一致的旧记录成为历史，不改写任务勾选或历史记录本身。
+ * 核对一个验证项逐条的环境前提。只读取环境变量的存在性，不读取或输出其值；
+ * 未声明环境变量的文字前提在真实验收发生前是「未知」，由实际观察或真实执行见证它成立。
+ */
+export function evaluateEnvironmentPrerequisites(
+  item: VerificationItem,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  witnessed: boolean = false,
+): EnvironmentPrerequisiteState[] {
+  return item.environmentPrerequisites.map((text) => {
+    const envVariables = environmentVariableNames(text);
+    if (envVariables.length === 0) {
+      return {
+        text,
+        envVariables,
+        status: witnessed ? 'satisfied' : 'unknown',
+        missing: [],
+      };
+    }
+    const missing = envVariables.filter((name) => (environment[name] ?? '').length === 0);
+    return {
+      text,
+      envVariables,
+      status: missing.length > 0 ? 'missing' : 'satisfied',
+      missing,
+    };
+  });
+}
+
+function summarizePrerequisites(
+  prerequisites: readonly EnvironmentPrerequisiteState[],
+): PrerequisiteSummaryStatus {
+  if (prerequisites.length === 0) {
+    return 'none';
+  }
+  if (prerequisites.some((entry) => entry.status === 'missing')) {
+    return 'missing';
+  }
+  if (prerequisites.some((entry) => entry.status === 'unknown')) {
+    return 'unknown';
+  }
+  return 'satisfied';
+}
+
+interface EvaluatedItem {
+  readonly state: VerificationItemState;
+  readonly envMissing: boolean;
+  readonly pendingConfirmation: boolean;
+  readonly unknownPrerequisiteTexts: readonly string[];
+  readonly missingVariableNames: readonly string[];
+  readonly latestEvidenceId: string | null;
+}
+
+/**
+ * 从任务清单的交付事实与已有验证证据推导当前工单的只读验证状态。
+ * 状态只在这里计算一次：证据在其输入指纹仍与当前工作状态一致、且外部环境
+ * 前提未缺失时才算当前证据；指纹不一致的旧记录成为历史，不改写任务勾选或历史记录本身。
  */
 export function deriveVerificationState(input: VerificationStateInput): VerificationState {
   const completed = input.tasks.filter((task) => task.done).length;
@@ -149,22 +272,20 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
     total === 0 ? 'not-declared' : completed === total ? 'complete' : 'incomplete';
   const records = sortEvidence(input.evidence ?? []);
   const fingerprints = input.inputFingerprints ?? {};
+  const environment = input.environment ?? process.env;
 
-  const itemRecordsById = new Map<string, ExecutionRecord[]>();
+  const itemRecordsById = new Map<string, VerificationRecord[]>();
   for (const record of records) {
-    if (record.kind !== 'execution-record') {
-      continue;
-    }
     const existing = itemRecordsById.get(record.verificationItem) ?? [];
     existing.push(record);
     itemRecordsById.set(record.verificationItem, existing);
   }
 
-  const currentEvidenceByItem = new Map<string, ExecutionRecord>();
-  const verificationItems: VerificationItemState[] = input.items.map((item) => {
+  const currentEvidenceByItem = new Map<string, string>();
+  const evaluatedItems: EvaluatedItem[] = input.items.map((item) => {
     const itemRecords = itemRecordsById.get(item.id) ?? [];
     const currentFingerprint = fingerprints[item.id];
-    const applicable =
+    const fingerprintApplicable =
       currentFingerprint === undefined
         ? []
         : itemRecords.filter(
@@ -172,124 +293,184 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
               record.inputFingerprintVersion === INPUT_FINGERPRINT_VERSION &&
               record.inputFingerprint === currentFingerprint,
           );
-    const acceptsExecution = item.requiredEvidence.includes('execution-record');
-    const current = acceptsExecution
-      ? (applicable[applicable.length - 1] ?? null)
-      : null;
-    if (current !== null) {
-      currentEvidenceByItem.set(item.id, current);
-    }
+    const accepted = fingerprintApplicable.filter((record) =>
+      item.requiredEvidence.includes(evidenceMethod(record)),
+    );
+    const latest = accepted[accepted.length - 1] ?? null;
+    const pendingConfirmation =
+      latest !== null &&
+      latest.kind === 'observation-evidence' &&
+      latest.outcome === 'passed' &&
+      item.requiresUserConfirmation &&
+      !latest.userConfirmed;
+
+    const prerequisites = evaluateEnvironmentPrerequisites(item, environment, latest !== null);
+    const missingVariableNames = prerequisites.flatMap((entry) => entry.missing);
+    const envMissing = missingVariableNames.length > 0;
 
     let status: VerificationItemStatus;
     if (itemRecords.length === 0) {
       status = 'not-run';
-    } else if (applicable.length === 0) {
+    } else if (fingerprintApplicable.length === 0) {
       status = 'stale';
-    } else if (current === null) {
-      // 只接受观察证据的验证项不能被执行记录满足；观察证据入口属于后续工单。
+    } else if (envMissing || latest === null || pendingConfirmation) {
       status = 'not-run';
     } else {
-      status = current.outcome === 'passed' ? 'passed' : 'failed';
+      status = latest.outcome === 'passed' ? 'passed' : 'failed';
+    }
+
+    const current =
+      status === 'passed' || status === 'failed' ? latest : null;
+    if (current !== null) {
+      currentEvidenceByItem.set(item.id, current.id);
     }
 
     return {
-      id: item.id,
-      title: item.title,
-      requiredEvidence: [...item.requiredEvidence],
-      passCriteria: item.passCriteria,
-      command: item.command,
-      tasks: [...item.tasks],
-      requirements: [...item.requirements],
-      environment: item.environment,
-      environmentPrerequisites: [...item.environmentPrerequisites],
-      observationMethod: item.observationMethod,
-      status,
-      currentEvidence: current?.id ?? null,
-      evidenceHistory: itemRecords.map((record) => record.id),
+      envMissing,
+      pendingConfirmation,
+      unknownPrerequisiteTexts: prerequisites
+        .filter((entry) => entry.status === 'unknown')
+        .map((entry) => entry.text),
+      missingVariableNames,
+      latestEvidenceId: latest?.id ?? null,
+      state: {
+        id: item.id,
+        title: item.title,
+        requiredEvidence: [...item.requiredEvidence],
+        passCriteria: item.passCriteria,
+        command: item.command,
+        tasks: [...item.tasks],
+        requirements: [...item.requirements],
+        environment: item.environment,
+        environmentPrerequisites: [...item.environmentPrerequisites],
+        observationMethod: item.observationMethod,
+        requiresUserConfirmation: item.requiresUserConfirmation,
+        prerequisites,
+        prerequisiteStatus: summarizePrerequisites(prerequisites),
+        status,
+        currentEvidence: current?.id ?? null,
+        evidenceHistory: itemRecords.map((record) => record.id),
+      },
     };
   });
+  const verificationItems = evaluatedItems.map((entry) => entry.state);
 
   const itemById = new Map(input.items.map((item) => [item.id, item]));
+  const envMissingByItem = new Map(evaluatedItems.map((entry) => [entry.state.id, entry.envMissing]));
   const evidence: VerificationEvidenceState[] = records.map((record) => {
     const item = itemById.get(record.verificationItem);
     const expectedFingerprint = item === undefined ? undefined : fingerprints[item.id];
     const applicable =
       expectedFingerprint !== undefined &&
       record.inputFingerprintVersion === INPUT_FINGERPRINT_VERSION &&
-      record.inputFingerprint === expectedFingerprint;
+      record.inputFingerprint === expectedFingerprint &&
+      envMissingByItem.get(record.verificationItem) !== true;
+    if (record.kind === 'execution-record') {
+      return {
+        id: record.id,
+        kind: record.kind,
+        verificationItem: record.verificationItem,
+        command: record.command,
+        workingDirectory: record.workingDirectory,
+        exitCode: record.exitCode,
+        signal: record.signal,
+        outcome: record.outcome,
+        startedAt: record.startedAt,
+        endedAt: record.endedAt,
+        inputFingerprint: record.inputFingerprint,
+        inputFingerprintVersion: record.inputFingerprintVersion,
+        attachments: record.attachments.map((attachment) => ({ ...attachment })),
+        failureReason: record.failureReason,
+        applicable,
+        current: currentEvidenceByItem.get(record.verificationItem) === record.id,
+      };
+    }
     return {
       id: record.id,
       kind: record.kind,
       verificationItem: record.verificationItem,
-      command: record.command,
-      workingDirectory: record.workingDirectory,
-      exitCode: record.exitCode,
-      signal: record.signal,
+      observer: record.observer,
+      operation: record.operation,
       outcome: record.outcome,
-      startedAt: record.startedAt,
-      endedAt: record.endedAt,
+      observedAt: record.observedAt,
+      recordedAt: record.recordedAt,
+      userConfirmed: record.userConfirmed,
+      confirmedAt: record.confirmedAt,
       inputFingerprint: record.inputFingerprint,
       inputFingerprintVersion: record.inputFingerprintVersion,
       attachments: record.attachments.map((attachment) => ({ ...attachment })),
-      failureReason: record.failureReason,
       applicable,
-      current: currentEvidenceByItem.get(record.verificationItem)?.id === record.id,
+      current: currentEvidenceByItem.get(record.verificationItem) === record.id,
     };
   });
 
-  const itemBlocks: VerificationBlock[] =
-    verificationItems.length > 0
-      ? verificationItems.flatMap((item): VerificationBlock[] => {
-          if (item.status === 'passed') {
-            return [];
-          }
-          const base = {
-            verificationItem: item.id,
-            tasks: [...item.tasks],
-            requirements: [...item.requirements],
-          };
-          if (item.status === 'failed') {
-            const record = item.currentEvidence === null
-              ? undefined
-              : records.find((candidate) => candidate.id === item.currentEvidence);
-            const exit = record?.exitCode === null || record?.exitCode === undefined
-              ? '无退出码'
-              : `退出码 ${record.exitCode}`;
-            return [
-              {
-                ...base,
-                code: 'verification.failed',
-                message: `验证项 ${item.id} 最近一次执行失败（${exit}），尚未取得通过证据。`,
-              },
-            ];
-          }
-          if (item.status === 'stale') {
-            return [
-              {
-                ...base,
-                code: 'verification.stale',
-                message: `验证项 ${item.id} 的证据已过期：相关输入在取证后发生变化，需要重新运行。`,
-              },
-            ];
-          }
-          return [
-            {
-              ...base,
-              code: 'verification.not-run',
-              message: `验证项 ${item.id} 未运行，尚未取得验证证据。`,
-            },
-          ];
-        })
-      : [
-          {
-            code: 'verification.missing',
-            verificationItem: null,
-            tasks: input.tasks.map((task) => task.id),
-            requirements: uniqueInOrder(input.tasks.flatMap((task) => task.requirements)),
-            message:
-              '任务清单没有声明任何验证项；不能从任务复选框推断当前验证通过，也没有可证明当前验证通过的证据。',
-          },
-        ];
+  const itemBlocks: VerificationBlock[] = evaluatedItems.flatMap((entry): VerificationBlock[] => {
+    const { state: item } = entry;
+    if (item.status === 'passed') {
+      return [];
+    }
+    const base = {
+      verificationItem: item.id,
+      tasks: [...item.tasks],
+      requirements: [...item.requirements],
+    };
+    if (item.status === 'failed') {
+      const record = records.find((candidate) => candidate.id === item.currentEvidence);
+      let detail = '';
+      if (record?.kind === 'execution-record') {
+        const exit =
+          record.exitCode === null ? '无退出码' : `退出码 ${record.exitCode}`;
+        detail = `（${exit}）`;
+      } else if (record?.kind === 'observation-evidence') {
+        detail = `（${record.observer === 'agent' ? '代理' : '用户'}观察）`;
+      }
+      return [
+        {
+          ...base,
+          code: 'verification.failed',
+          message: `验证项 ${item.id} 最近一次验证失败${detail}，尚未取得通过证据。`,
+        },
+      ];
+    }
+    if (item.status === 'stale') {
+      return [
+        {
+          ...base,
+          code: 'verification.stale',
+          message: `验证项 ${item.id} 的证据已过期：相关输入在取证后发生变化，需要重新运行或重新观察。`,
+        },
+      ];
+    }
+    if (entry.envMissing) {
+      return [
+        {
+          ...base,
+          code: 'verification.prerequisites-missing',
+          message: `验证项 ${item.id} 的外部前提缺失：环境变量 ${entry.missingVariableNames.join('、')} 未设置；未实际验收，保持未运行。`,
+        },
+      ];
+    }
+    if (entry.pendingConfirmation) {
+      return [
+        {
+          ...base,
+          code: 'verification.confirmation-required',
+          message: `验证项 ${item.id} 已记录${entry.latestEvidenceId === null ? '' : `观察 ${entry.latestEvidenceId}`}，但该验收需要用户明确确认；未经用户确认不能算当前通过，保持未运行。`,
+        },
+      ];
+    }
+    const prerequisiteNote =
+      entry.unknownPrerequisiteTexts.length === 0
+        ? ''
+        : `外部前提尚未确认：${entry.unknownPrerequisiteTexts.join('；')}。`;
+    return [
+      {
+        ...base,
+        code: 'verification.not-run',
+        message: `验证项 ${item.id} 未运行，尚未取得验证证据。${prerequisiteNote}`,
+      },
+    ];
+  });
   const checkRegistration = input.checkRegistration ?? {
     candidates: [],
     gaps: [],
@@ -314,7 +495,20 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
       },
     ];
   });
-  const blocks = [...itemBlocks, ...gapBlocks];
+  const missingVerificationBlocks: VerificationBlock[] =
+    input.items.length === 0
+      ? [
+          {
+            code: 'verification.missing',
+            verificationItem: null,
+            tasks: input.tasks.map((task) => task.id),
+            requirements: uniqueInOrder(input.tasks.flatMap((task) => task.requirements)),
+            message:
+              '任务清单没有声明任何验证项；不能从任务复选框推断当前验证通过，也没有可证明当前验证通过的证据。',
+          },
+        ]
+      : [];
+  const blocks = [...missingVerificationBlocks, ...itemBlocks, ...gapBlocks];
 
   return {
     version: VERIFICATION_STATE_VERSION,

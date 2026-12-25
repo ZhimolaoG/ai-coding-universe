@@ -31,6 +31,7 @@ export function renderHelp(version: string): string {
     '  acu status [--change <change-id>] [--json]',
     '  acu verification --change <change-id> [--json]',
     '  acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]',
+    '  acu observe --change <change-id> --item <V#> --observer <agent|user> --operation <text> --result <passed|failed> [--confirm] [--json]',
     '  acu check-decision --change <change-id> --candidate <candidate-id> --decision <register|not-applicable> --confirm [--json]',
     '  acu review-archive --change <change-id> [--json]',
     '  acu reopen --change <change-id> --task <T#> --reason <text> [--json]',

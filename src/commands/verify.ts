@@ -1,15 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { basename, join, resolve } from 'node:path';
-import {
+  attachmentFileName,
   collectWorkspaceInputs,
   computeInputFingerprint,
   EVIDENCE_RECORD_VERSION,
@@ -17,9 +10,11 @@ import {
   INPUT_FINGERPRINT_VERSION,
   nextEvidenceId,
   readExecutionRecords,
+  storeEvidenceAttachments,
   writeExecutionRecord,
   type EvidenceAttachment,
   type ExecutionRecord,
+  type PendingAttachment,
 } from '../core/evidence.js';
 import type { ValidationIssue } from '../core/issues.js';
 import { isValidChangeId } from '../core/proposal.js';
@@ -27,6 +22,7 @@ import {
   EVIDENCE_METHOD_LABELS,
   VERIFICATION_ID_PATTERN,
 } from '../core/verification.js';
+import { evaluateEnvironmentPrerequisites } from '../core/verification-state.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
@@ -35,23 +31,6 @@ import { listActiveChangeIds, loadVerificationContext } from './verification-con
 
 const VERIFY_USAGE =
   'acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]';
-
-interface PendingAttachment {
-  readonly name: string;
-  readonly content: Buffer;
-}
-
-/** 只保留文件名作为附件名，避免附件路径跳出当前执行记录的附件目录。 */
-function attachmentFileName(originalPath: string): string {
-  const name = [...basename(originalPath)]
-    .filter((character) => character.charCodeAt(0) >= 0x20)
-    .join('')
-    .trim();
-  if (name.length === 0 || name === '.' || name === '..') {
-    return 'attachment';
-  }
-  return name;
-}
 
 export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {
   const parsed = parseCommandArgs(argv, {
@@ -163,6 +142,14 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
       `验证项 ${item.id} 没有声明可运行的命令；请在任务清单的验证项中写「- 命令：<命令>」。`,
     );
   }
+  const missingPrerequisites = evaluateEnvironmentPrerequisites(item)
+    .flatMap((entry) => entry.missing);
+  if (missingPrerequisites.length > 0) {
+    return reject(
+      'verification.prerequisites-missing',
+      `验证项 ${item.id} 的外部前提缺失：环境变量 ${missingPrerequisites.join('、')} 未设置；尚未实际验收，保持未运行。只报告环境变量名，不记录变量值。`,
+    );
+  }
 
   const attachments: PendingAttachment[] = [];
   for (const attachPath of parsed.value.values.get('attach') ?? []) {
@@ -214,22 +201,9 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
   const attachmentDirectory = join(evidenceRootDirectory(cwd, changeId), 'attachments', evidenceId);
   let recordWritten = false;
   try {
-    const usedNames = new Set<string>();
-    for (const [index, attachment] of attachments.entries()) {
-      let storedName = attachment.name;
-      if (usedNames.has(storedName)) {
-        storedName = `${index + 1}-${storedName}`;
-      }
-      usedNames.add(storedName);
-      mkdirSync(attachmentDirectory, { recursive: true });
-      writeFileSync(join(attachmentDirectory, storedName), attachment.content);
-      recordAttachments.push({
-        name: attachment.name,
-        storedAs: `evidence/attachments/${evidenceId}/${storedName}`,
-        bytes: attachment.content.length,
-        sha256: createHash('sha256').update(attachment.content).digest('hex'),
-      });
-    }
+    recordAttachments.push(
+      ...storeEvidenceAttachments(cwd, changeId, evidenceId, attachments),
+    );
 
     const record: ExecutionRecord = {
       version: EVIDENCE_RECORD_VERSION,

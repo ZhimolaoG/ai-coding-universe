@@ -32,6 +32,26 @@ function renderItemLine(item: VerificationItemState): string {
   return `  ${item.id} ${item.title}：${ITEM_STATUS_LABELS[item.status]}${suffix}`;
 }
 
+function renderPrerequisiteLines(item: VerificationItemState): string[] {
+  if (item.prerequisites.length === 0) {
+    return [];
+  }
+  const statusLabels = {
+    satisfied: '已满足',
+    missing: '缺失',
+    unknown: '未知',
+  } as const;
+  return item.prerequisites.map((prerequisite) => {
+    const names = prerequisite.envVariables.length > 0
+      ? `（环境变量 ${prerequisite.envVariables.join('、')}）`
+      : '';
+    const missing = prerequisite.missing.length > 0
+      ? `；缺少 ${prerequisite.missing.join('、')}`
+      : '';
+    return `    ${statusLabels[prerequisite.status]}${names}：${prerequisite.text}${missing}`;
+  });
+}
+
 export function renderHumanState(state: VerificationState): string {
   const delivery =
     state.taskCompletion.state === 'complete'
@@ -50,6 +70,7 @@ export function renderHumanState(state: VerificationState): string {
     lines.push(`验证项（${state.verificationItems.length}）：`);
     for (const item of state.verificationItems) {
       lines.push(renderItemLine(item));
+      lines.push(...renderPrerequisiteLines(item));
     }
   }
   if (state.evidence.length > 0) {
@@ -60,11 +81,19 @@ export function renderHumanState(state: VerificationState): string {
         : record.applicable
           ? '当前输入适用'
           : '历史记录（已过期或不适用）';
-      lines.push(
-        `  ${record.id} ${record.verificationItem} ${record.outcome === 'passed' ? '通过' : '失败'}，退出码 ${
-          record.exitCode === null ? '无' : record.exitCode
-        }；${mark}`,
-      );
+      if (record.kind === 'observation-evidence') {
+        lines.push(
+          `  ${record.id} ${record.verificationItem} ${record.outcome === 'passed' ? '通过' : '失败'}（${
+            record.observer === 'agent' ? '代理观察' : '用户观察'
+          }${record.userConfirmed ? '，用户已确认' : '，用户未确认'}）；${mark}`,
+        );
+      } else {
+        lines.push(
+          `  ${record.id} ${record.verificationItem} ${record.outcome === 'passed' ? '通过' : '失败'}，退出码 ${
+            record.exitCode === null ? '无' : record.exitCode
+          }；${mark}`,
+        );
+      }
     }
   }
   if (state.checkRegistration.candidates.length > 0) {

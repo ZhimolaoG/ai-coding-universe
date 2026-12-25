@@ -80,7 +80,7 @@ npx ai-coding-universe init --agent dsh --yes
 /acu-spec       → 规范增量与 design.md
 /acu-tasks      → tasks.md
 /acu-implement  → 测试先行的实现，更新任务复选框
-/acu-review     → review.md（规范轴、质量轴、已配置检查、补充验证与验证证据）
+/acu-review     → review.md（规范轴、质量轴、已配置检查、补充验证、验证证据与外部/观察验收）
 /acu-commit     → 归档、合并主规格、确认后创建本地提交
 ```
 
@@ -96,6 +96,7 @@ acu validate --change <change-id>
 acu status --json
 acu verification --change <change-id> --json
 acu verify --change <change-id> --item <V#>
+acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--confirm]
 ```
 
 - `acu status` 列出活跃变更、标题、规模、任务进度、阶段与下一步建议，不写任何文件。
@@ -103,6 +104,7 @@ acu verify --change <change-id> --item <V#>
 - `acu status --json` 的顶层字段为 `version`、`ok`、`configured`、`changes`，每个变更包含 `id`、`title`、`size`、`stage`、`tasks`、`next`、`reason`。
 - `acu verification --change <change-id> --json` 只读输出 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`verificationBlocks`；它区分任务完成与当前验证通过，给出每个验证项的 `status`（`not-run` / `passed` / `failed` / `stale`）、当前证据与历史引用，存在验证阻断时以 `1` 退出。
 - `acu verify --change <change-id> --item <V#>` 真实运行验证项声明的 `命令：`，成功与失败都保存为 `acu/changes/<change-id>/evidence/executions/E<N>.json`；相关输入变化后旧记录保留为历史、证据过期。默认不保存环境变量值与完整输出，只有显式 `--attach <path>` 的文件才复制为附件。
+- `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm]` 记录真实观察证据到 `evidence/observations/O<N>.json`，含观察者、操作、结果、时间、用户确认与附件引用；代理观察与用户观察明确区分，`需要用户确认：是` 的签收只有在用户确认（`--confirm`）后才成立。外部前提中的 `环境变量 <NAME>` 只按名称检查，绝不记录变量值；缺失时状态列出缺少的变量名并保持未运行，测试桩、手写通过与风险接受不能替代真实外部验收。
 
 归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，没有独立的 `/acu-archive` 技能：
 

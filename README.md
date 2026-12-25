@@ -7,7 +7,7 @@
 AI Coding Universe（ACU）是一套遵循开放 Agent Skills 标准的技能包，配一个零第三方运行时依赖的 `acu` CLI 与中文 VitePress 文档站。当前源码提供十一个 `/acu-*` 入口技能，不绑定某一个 Agent 平台：同一份中文工作流可以安装到 DeepSeek Harness、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI 与 OpenCode。
 
 - **文件即状态**：需求、规范、设计、任务、审核与归档全部保存在仓库的 Markdown 与 YAML 中，新会话读取文件即可继续。
-- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu review-archive`、`acu reopen`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行、已确认的检查登记决定、审核历史归档、不实任务重开与规范合并。
+- **技能负责判断与对话，CLI 负责确定性操作**：十一个 `/acu-*` 技能是中文作业指导书；`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu review-archive`、`acu reopen`、`acu archive` 负责校验、状态推断、验证状态与证据、真实执行、实际观察记录、已确认的检查登记决定、审核历史归档、不实任务重开与规范合并。
 - **由你掌控节奏**：十一个入口都只由用户显式调用；每个阶段结束展示摘要、关键决定、待确认事项与下一步建议，并等待你确认。
 - **默认安全**：不自动推进、不覆盖用户正文、不提交无关文件、不强制推送、不伪造检查结果。
 
@@ -130,6 +130,7 @@ acu validate --change <change-id>
 acu status --json
 acu verification --change <change-id> --json
 acu verify --change <change-id> --item <V#>
+acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--confirm]
 acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm
 acu review-archive --change <change-id>
 acu reopen --change <change-id> --task <T#> --reason "<原因>"
@@ -158,9 +159,11 @@ acu reopen --change <change-id> --task <T#> --reason "<原因>"
 
 没有任务清单时 `tasks` 为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }`；提案未声明规模时 `size` 也可为 `null`。
 
-`acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过、当前证据、历史引用、检查登记与验证阻断。顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`：`ok` 只表示读取是否成功，`currentlyVerified` 只表示必需验证项当前是否都有适用且满足标准的实际证据；任务复选框驱动的 `taskCompletion` 不能代替它，未决检查登记仍以 `verification.registration-gap` 阻断任务完成。每个验证项声明 `requiredEvidence`（`execution-record` 或 `observation-evidence`）、`command`、`passCriteria`、关联的 `tasks` 与 `requirements`、环境维度及观察方式，并给出 `status`（`not-run` / `passed` / `failed` / `stale`）、`currentEvidence` 与 `evidenceHistory`；`evidence` 按时间列出全部执行记录及其 `exitCode`、`outcome`、`startedAt`、`endedAt`、`inputFingerprint`、`attachments`、`applicable` 与 `current`；`checkRegistration` 的 `candidates` / `gaps` / `decisions` 只报告已声明工具执行验证实际引用且能映射到检查键的脚本候选、未决登记缺口与保留的用户决定，并给出检查键、当前/候选命令、适用验证项与差异，无关脚本不会形成要求。存在验证阻断时 `verification` 仍输出完整状态，但退出码为 `1`；没有阻断时为 `0`。
+`acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过、当前证据、历史引用、检查登记与验证阻断。顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`：`ok` 只表示读取是否成功，`currentlyVerified` 只表示必需验证项当前是否都有适用且满足标准的实际证据；任务复选框驱动的 `taskCompletion` 不能代替它，未决检查登记仍以 `verification.registration-gap` 阻断任务完成。每个验证项声明 `requiredEvidence`（`execution-record` 或 `observation-evidence`）、`command`、`passCriteria`、关联的 `tasks` 与 `requirements`、环境维度、观察方式、`requiresUserConfirmation`、逐条 `prerequisites`（已满足 / 缺失 / 未知，只列环境变量名与缺失名称）与 `prerequisiteStatus`，并给出 `status`（`not-run` / `passed` / `failed` / `stale`）、`currentEvidence`（`E#` 或 `O#`）与 `evidenceHistory`；`evidence` 按时间列出全部执行记录（`command`、`exitCode`、`outcome`、`startedAt`、`endedAt` 等）与观察证据（`observer`、`operation`、`outcome`、`observedAt`、`recordedAt`、`userConfirmed`、`confirmedAt` 等），以及附件、`applicable` 与 `current`；环境变量缺失形成 `verification.prerequisites-missing`，待用户确认形成 `verification.confirmation-required`。`checkRegistration` 的 `candidates` / `gaps` / `decisions` 只报告已声明工具执行验证实际引用且能映射到检查键的脚本候选、未决登记缺口与保留的用户决定，并给出检查键、当前/候选命令、适用验证项与差异，无关脚本不会形成要求。存在验证阻断时 `verification` 仍输出完整状态，但退出码为 `1`；没有阻断时为 `0`。环境变量只报告名称，绝不记录或输出变量值。
 
 `acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]` 真实启动该验证项声明的 `命令：`，成功和失败都写入 `acu/changes/<change-id>/evidence/executions/E<N>.json`，记录验证项、实际命令、工作目录、退出码、起止时间与输入指纹。默认不保存环境变量值与完整输出；只有显式 `--attach` 的文件才复制到 `evidence/attachments/E<N>/`。失败命令、无效验证项或无法启动时不会把失败写成通过；失败记录和旧记录只读保留，从不删除或改写。输入指纹覆盖除 `acu/` 记账外的相关项目文件（实现、测试、依赖、构建配置等）、验证项定义、适用命令与项目已登记的检查命令；相关输入变化后旧记录成为历史，验证项状态变为证据过期，修改任务勾选、审核报告或旧证据本身不会使证据过期。验证项的 Markdown 语法与示例见[任务模板](skills/acu-tasks/references/tasks-template.md)。
+
+`acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm] [--json]` 记录实际观察证据到 `acu/changes/<change-id>/evidence/observations/O<N>.json`：含验证项、观察者（代理实际观察或用户观察）、操作、结果、时间、用户确认状态、输入指纹与附件引用。代理与用户观察明确区分；`需要用户确认：是` 的验证项只有用户确认（`--confirm`，记录 `userConfirmed: true`）的当前观察才算通过。外部环境前提中的 `环境变量 <NAME>` 只按名称检查是否存在，绝不记录变量值；前提缺失时 `acu verify` 与 `acu observe` 都拒绝且不写记录，本地桩测试或风险接受不能替代真实外部验收。外部验收必须是独立任务（任务下写 `环境：外部`），不能藏在普通实现任务里。
 
 `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register|not-applicable> --confirm [--json]` 是记录用户已明确确认结果的非交互入口，不询问用户，也不得在未获明确确认时调用。只有 `--decision register --confirm` 才把 `checks.<checkKey>` 差量更新为候选命令；`not-applicable` 只关闭该候选的当前登记缺口，不改配置也不解除真实验证义务，后续脚本、命令或验证项改变会重新评估。决定追加保存在 `acu/changes/<change-id>/check-decisions.json`，含决定前后命令、适用验证项、决定内容、时间与范围指纹；更完整的字段、状态与错误说明见[CLI 参考](site/guide/cli.md)。
 
@@ -174,7 +177,7 @@ acu reopen --change <change-id> --task <T#> --reason "<原因>"
 acu archive <change-id>
 ```
 
-它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）、审核历史关系合法且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu check-decision`、`acu review-archive`、`acu reopen`、`acu archive` 均支持 `--json`。
+它只在 `review.md` 结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期、外部前提缺失、待用户确认或未决检查登记）、任务全部完成（流程包含任务清单时）、审核历史关系合法且合并校验通过时执行：把规范增量合并进 `acu/specs/`，并将整个变更目录移动到 `acu/archive/<change-id>/`。`acu validate` 与 `acu archive` 会用统一计算的验证状态核对审核报告引用的验证项状态与当前证据编号；证据、配置或输入在审核后变化时，旧审核不再有效，归档停止。任何失败都不会留下半合并结果。`acu validate`、`acu status`、`acu verification`、`acu verify`、`acu observe`、`acu check-decision`、`acu review-archive`、`acu reopen`、`acu archive` 均支持 `--json`。
 
 ## 文档站
 
