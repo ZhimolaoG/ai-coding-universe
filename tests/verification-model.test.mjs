@@ -612,6 +612,7 @@ describe('acu verification：只读验证状态', () => {
         [
           'changeId',
           'currentlyVerified',
+          'checkRegistration',
           'evidence',
           'ok',
           'taskCompletion',

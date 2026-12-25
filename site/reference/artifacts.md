@@ -20,6 +20,10 @@ acu/
 │  ├─ specs/<capability>/spec.md        # 规范增量
 │  ├─ design.md                         # 独立技术设计
 │  ├─ tasks.md                          # 任务清单
+│  ├─ check-decisions.json              # 用户明确确认的检查登记 / 不适用决定
+│  ├─ evidence/                          # 真实验证证据（按需产生）
+│  │  ├─ executions/E<N>.json            # 不可变的执行记录
+│  │  └─ attachments/E<N>/...            # 仅显式附件副本
 │  ├─ review.md                         # 审核报告
 │  └─ prototype/                        # 可选验证原型
 │     ├─ ...                            # 原型文件
@@ -299,8 +303,42 @@ acu/
 - `证据方式：` 可写 `工具执行`（需要执行记录）或 `观察证据`（需要观察者实际观察），可接受的多种方式用顿号分隔。`命令：` 写 ACU 在项目根目录真实启动的命令，不能是说明文字。`关联任务：` 只写本清单中已存在的任务；多个任务共同交付同一结果或共同证明同一通过标准时，在一项验证中一起列出；没有任务的悬空项会被拒绝。
 - `环境：` 可省略（默认项目内）或写 `项目内` / `外部`；`环境：外部` 至少写一条 `环境前提：`，每条写一个真实运行时、系统、凭据或人员前提。接受 `观察证据` 时必须写 `观察方式：`。外部是环境维度，不是第三种证据方式。
 - 只声明、尚未取得证据的验证项状态是 `未运行`。实现阶段用 `acu verify --change <change-id> --item <V#>` 真实执行工具执行验证项的命令：执行记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，成功与失败都保存，记录验证项、实际命令、工作目录、退出码、起止时间与输入指纹；默认不保存环境变量值与完整输出，`--attach <path>` 显式传入的文件才复制到 `evidence/attachments/E<N>/`，记录只保留附件文件名、相对路径、字节数与 SHA-256。记录只读保留，不删除、不改写。
-- `acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过、当前证据、历史引用与验证阻断，不能从 `[x]` 推断当前验证通过。验证项 `status` 为 `not-run` / `passed` / `failed` / `stale`；相关实现、测试、依赖、构建配置、验证项定义、适用命令或检查登记变化后旧记录成为历史，状态变为证据过期；只改任务勾选、审核报告或旧证据本身不会使证据过期。存在验证阻断时该命令以 `1` 退出。
+- `acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过、当前证据、历史引用、检查登记与验证阻断，不能从 `[x]` 推断当前验证通过。验证项 `status` 为 `not-run` / `passed` / `failed` / `stale`；相关实现、测试、依赖、构建配置、验证项定义、适用命令或检查登记变化后旧记录成为历史，状态变为证据过期；只改任务勾选、审核报告或旧证据本身不会使证据过期。存在验证阻断时该命令以 `1` 退出。
+- 检查登记预检只读取 `package.json` 的 `scripts`，仅对已声明接受 `工具执行`、且命令实际调用相关 npm 脚本（或命令正文等于脚本命令）并映射到 `test` / `typecheck` / `lint` / `build` 的验证项报告候选；其它脚本不形成义务。状态中的 `checkRegistration.candidates` 报告检查键、当前命令、候选命令、适用验证项与差异；`gaps` 只列未决候选，并在 `verificationBlocks` 形成 `verification.registration-gap`（按适用验证项的 `tasks` / `requirements` 阻断）。`decisions` 列出保存的决定及 `current`；范围改变后旧决定保留但不再适用。`currentlyVerified` 仍只由实际证据决定，未决登记即使已有通过证据也仍是验证阻断。
 - 模板：`skills/acu-tasks/references/tasks-template.md`。
+
+## `check-decisions.json`（检查登记决定）
+
+`acu/changes/<change-id>/check-decisions.json` 只由 `acu check-decision --confirm` 写入；它是用户明确确认后追加的记录，不是认证签名，也不是可以手写“通过”的证据。文件不存在表示尚无用户决定：相关候选仍待决。
+
+```json
+{
+  "version": 1,
+  "changeId": "add-login",
+  "decisions": [
+    {
+      "version": 1,
+      "id": "D1",
+      "checkKey": "test",
+      "candidateId": "test:unit",
+      "scriptName": "test:unit",
+      "scriptCommand": "node --test test/unit.test.js",
+      "applicableVerificationItems": ["V1"],
+      "candidateCommand": "npm run test:unit",
+      "beforeCommand": null,
+      "afterCommand": "npm run test:unit",
+      "decision": "register",
+      "decidedAt": "2026-12-26T00:00:00.000Z",
+      "scopeFingerprint": "<对脚本、命令与适用验证项完整定义计算的范围指纹>"
+    }
+  ]
+}
+```
+
+- 文件顶层必须为 `version: 1`、与该变更目录一致的 `changeId` 与 `decisions` 数组；每条 `id` 是唯一的 `D<N>`（正整数、不带前导零），必有合法检查键、候选/脚本字段、非空适用验证项、合法的 ISO 8601 `decidedAt` 与非空 `scopeFingerprint`。无效文件会让 `acu verification` 与 `check-decision` 拒绝工作，绝不用它关闭缺口。
+- `decision` 只能是 `register` 或 `not-applicable`。`register` 的 `afterCommand` 必须等于 `candidateCommand`，且只在显式确认后把 `acu/config.yaml` 的 `checks.<checkKey>` 差量改为该值；`not-applicable` 的 `afterCommand` 必须等于 `beforeCommand`，不修改配置。`beforeCommand` 未登记时为 `null`。
+- 决定的作用范围包含 `checkKey`、候选/脚本名与正文、候选命令、决定后命令以及适用验证项的完整定义。脚本、命令、登记或适用验证项变化后，旧记录的 `current` 与候选状态重新计算；未决、明确不适用、已登记是不同状态。不适用只关闭当前候选的登记问题，仍需实际 `acu verify` 证据；登记可能使旧证据因输入变化过期，也需重新运行。
+- 相关规则见 [CLI 参考：检查登记预检](../guide/cli.md#检查登记预检-checkregistration) 与 [CLI 参考：acu check-decision](../guide/cli.md#acu-check-decision)。
 
 ## `review.md`（审核报告）
 
@@ -379,6 +417,7 @@ conventions:
 
 - `version` 必须为整数 `1`；`language` 为非空字符串；`project.name` 与 `project.summary` 为非空字符串。
 - `checks` 可选，只允许 `test`、`typecheck`、`lint`、`build` 四个键，存在时必须是非空字符串；未配置的项不要写空字符串。`checks` 只登记当前经用户确认的现有命令；检查配置是当前配置事实，后续阶段每次从真实项目重新读取。没有的检查省略对应键，不把“尚未配置”写进 `project.summary` 或 `conventions` 当作长期结论。
+- `acu/config.yaml` 的 `checks` 只在用户明确确认后由 `acu check-decision ... --decision register --confirm` 差量修改目标键；不得由候选存在、脚本出现、预检或技能自动写入。明确不适用不改配置，也不豁免 `acu verify` 的实际验证义务。
 - `conventions` 可选，必须是字符串数组。
 - 模板：`skills/acu-init/references/config-template.md`。
 

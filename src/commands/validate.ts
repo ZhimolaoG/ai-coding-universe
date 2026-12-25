@@ -7,6 +7,7 @@ import {
   type ConfiguredCheck,
 } from '../core/config.js';
 import { inspectDiagnosisText } from '../core/diagnosis.js';
+import { readCheckDecisions } from '../core/check-registration.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import {
   isBugfixFlow,
@@ -406,6 +407,11 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     );
   }
 
+  // 检查登记决定只校验已存在的文件；没有用户决定是正常状态，绝不据此要求登记。
+  for (const id of targetIds) {
+    issues.push(...readCheckDecisions(cwd, id).issues);
+  }
+
   // 第五阶段：审核报告只在文件存在时校验；缺少 review.md 是尚未进入审核阶段的正常状态。
   for (const id of targetIds) {
     issues.push(...readReviewIssues(cwd, id, configState.checks));
@@ -420,7 +426,7 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     const changeNote =
       targetIds.length === 0
         ? '未发现活跃变更。'
-        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、规范增量、任务清单与审核报告合法。`;
+        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、规范增量、任务清单、检查登记决定与审核报告合法。`;
     io.out(`校验通过：acu/config.yaml 结构合法；${changeNote}\n`);
     return 0;
   }

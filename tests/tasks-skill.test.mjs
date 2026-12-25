@@ -319,4 +319,47 @@ describe('/acu-tasks 任务清单技能', () => {
       '拆分指南',
     );
   });
+
+  it('预计新增或修改检查脚本的任务必须安排预检、用户确认登记与随后取得实际证据的步骤', () => {
+    const source = readBody(readSkill());
+    expectPhrases(source, [
+      '新增或修改检查脚本',
+      '登记步骤',
+      '`acu verification --change <change-id> --json`',
+      '`acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm`',
+      '`--decision not-applicable --confirm`',
+      '用户明确确认',
+      '不得自动修改 `acu/config.yaml`',
+      '未决',
+      '不适用',
+      '必须取得实际验证证据',
+    ]);
+    assert.match(
+      source,
+      /新增或修改检查脚本[\s\S]{0,260}登记步骤/,
+      '任务清单作者必须为新增或修改检查脚本安排登记步骤',
+    );
+    assert.match(
+      source,
+      /登记步骤[\s\S]{0,500}`acu verification --change <change-id> --json`/,
+      '登记的验证步骤必须从同一只读预检开始',
+    );
+    for (const [label, text] of [
+      ['任务模板', readFileSync(join(REFERENCES_DIRECTORY, 'tasks-template.md'), 'utf8')],
+      ['拆分指南', readFileSync(join(REFERENCES_DIRECTORY, 'task-breakdown-guidance.md'), 'utf8')],
+    ]) {
+      expectPhrases(
+        text,
+        [
+          '新增或修改检查脚本',
+          '登记步骤',
+          '`acu verification --change <change-id> --json`',
+          '`acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm`',
+          '`--decision not-applicable --confirm`',
+          '用户明确确认',
+        ],
+        label,
+      );
+    }
+  });
 });

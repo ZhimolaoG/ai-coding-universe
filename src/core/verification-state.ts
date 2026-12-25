@@ -3,6 +3,7 @@ import {
   type EvidenceAttachment,
   type ExecutionRecord,
 } from './evidence.js';
+import type { CheckRegistrationState } from './check-registration.js';
 import type {
   RequiredEvidence,
   VerificationEnvironment,
@@ -19,7 +20,8 @@ export type VerificationBlockCode =
   | 'verification.missing'
   | 'verification.not-run'
   | 'verification.failed'
-  | 'verification.stale';
+  | 'verification.stale'
+  | 'verification.registration-gap';
 
 export interface VerificationTaskInput {
   readonly id: string;
@@ -89,6 +91,8 @@ export interface VerificationBlock {
   readonly tasks: readonly string[];
   readonly requirements: readonly string[];
   readonly message: string;
+  /** 与未决检查登记缺口对应的候选标识；其它验证阻断没有这个字段。 */
+  readonly registrationCandidate?: string;
 }
 
 export interface VerificationState {
@@ -101,6 +105,8 @@ export interface VerificationState {
   /** 全部执行记录（含当前证据与历史）；每项带当前是否适用的标记。 */
   readonly evidence: readonly VerificationEvidenceState[];
   readonly verificationBlocks: readonly VerificationBlock[];
+  /** 只对已声明工具执行验证发现的脚本候选、未决登记缺口与用户决定。 */
+  readonly checkRegistration: CheckRegistrationState;
 }
 
 export interface VerificationStateInput {
@@ -111,6 +117,8 @@ export interface VerificationStateInput {
   readonly evidence?: readonly ExecutionRecord[];
   /** 按验证项编号计算的当前输入指纹；缺失的验证项没有可用证据。 */
   readonly inputFingerprints?: Readonly<Record<string, string>>;
+  /** 已由 ACU 计算的检查登记状态；省略时没有候选、缺口或决定。 */
+  readonly checkRegistration?: CheckRegistrationState;
 }
 
 function uniqueInOrder(values: readonly string[]): string[] {
@@ -229,7 +237,7 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
     };
   });
 
-  const blocks: VerificationBlock[] =
+  const itemBlocks: VerificationBlock[] =
     verificationItems.length > 0
       ? verificationItems.flatMap((item): VerificationBlock[] => {
           if (item.status === 'passed') {
@@ -282,6 +290,31 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
               '任务清单没有声明任何验证项；不能从任务复选框推断当前验证通过，也没有可证明当前验证通过的证据。',
           },
         ];
+  const checkRegistration = input.checkRegistration ?? {
+    candidates: [],
+    gaps: [],
+    decisions: [],
+  };
+  const gapBlocks: VerificationBlock[] = checkRegistration.gaps.flatMap((gap) => {
+    const applicableItems = verificationItems.filter((item) =>
+      gap.applicableVerificationItems.includes(item.id),
+    );
+    return [
+      {
+        code: 'verification.registration-gap' as const,
+        verificationItem: null,
+        registrationCandidate: gap.id,
+        tasks: uniqueInOrder(applicableItems.flatMap((item) => item.tasks)),
+        requirements: uniqueInOrder(applicableItems.flatMap((item) => item.requirements)),
+        message: `检查登记缺口 ${gap.id}（检查键 ${gap.checkKey}）：当前命令 ${
+          gap.currentCommand === null ? '未登记' : `「${gap.currentCommand}」`
+        } 与候选命令「${gap.candidateCommand}」不一致；适用验证项 ${gap.applicableVerificationItems.join(
+          '、',
+        )}。需要用户明确决定是否登记；未决时任务不能完成。`,
+      },
+    ];
+  });
+  const blocks = [...itemBlocks, ...gapBlocks];
 
   return {
     version: VERIFICATION_STATE_VERSION,
@@ -303,5 +336,6 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
     verificationItems,
     evidence,
     verificationBlocks: blocks,
+    checkRegistration,
   };
 }

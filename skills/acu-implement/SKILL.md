@@ -60,9 +60,12 @@ license: MIT
 ### 4. 完成一项就运行检查并更新复选框
 
 - 每完成一项任务，运行 `tasks.md` 的 `验证：` 步骤，并运行 `acu/config.yaml` 中已配置且相关的**测试、类型检查、lint 与构建**命令。配置项缺失时记作“未配置”；**未配置的检查不得编造结果**，也不得声称通过。
+- **每完成一项任务、准备勾选完成前，调用同一只读预检**：在项目根目录运行 `acu verification --change <change-id> --json`，读取当前任务的 `tasks` 在 `verificationBlocks` 中的全部阻断及 `checkRegistration.gaps`。未决的 `verification.registration-gap`，以及 `verification.not-run`、`verification.failed`、`verification.stale`（还有 `verification.missing`）都阻止任务完成。只要任一阻断的 `tasks` 包含当前任务，或当前任务没有关联验证项，就保持 `- [ ]`，不得把对应任务标为完成；先报告阻断与剩余工作，等修复、重跑或用户作出配置决定后重新预检。
+- 预检列出 `checkRegistration.gaps`（未决检查登记缺口）时，逐项向用户展示检查键、当前命令、候选命令、适用验证项与确切差异（`checkKey`、`currentCommand`、`candidateCommand`、`applicableVerificationItems`、`difference`）；`checkRegistration.candidates` 保留已登记、已判不适用与待决候选的当前状态，不能只看缺口或复选框。未取得明确决定前保持待决；不自动调用用户、不得自动确认、不自动修改 `acu/config.yaml`，也不得凭候选存在直接登记。只有用户明确确认后才调用非交互命令 `acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm`；只有用户明确判定该候选不适用时，才用 `acu check-decision --change <change-id> --candidate <candidate-id> --decision not-applicable --confirm` 记录。用户拒绝确认时仍未决，不得把对应任务标为完成，保持 `- [ ]`；阶段摘要保留“等待配置决定”的事实、差异与适用验证项。
+- 登记只在用户明确确认后生效；登记会改变配置并可能使旧证据过期，之后仍要重新预检并取得当前证据。明确不适用只关闭该候选的登记问题，不等于免除行为验证：不得跳过实际验证、不得把未运行的验证写成通过，仍按 `acu verify --change <change-id> --item <V#>` 真实执行并取得证据。脚本、命令、登记或适用验证项改变后旧决定失效，必须重新展示差异并取得新的明确确认。
 - 记录**实际运行**的命令与结果（通过/失败、关键输出或退出码）；若手工执行或由只读工具代跑，也写明真实命令。失败时先修复并重跑；**验证失败不得勾选**该任务，也不得开始依赖它的后续任务。无法在合理范围内修复时，保持 `- [ ]` 并报告。
 - 对声明为 `工具执行` 且带 `命令：` 的验证项，在项目根目录运行 `acu verify --change <change-id> --item <V#>`，由 ACU 真实启动命令并保存执行记录（成功与失败都如实保存；默认不保存环境变量值与完整输出，附件只经显式 `--attach` 添加）。失败或证据过期不得写成当前验证通过，也不得手写“通过”；修改相关实现、测试、依赖、构建配置或验证项后旧证据变为过期，需要重新运行。用 `acu verification --change <change-id> --json` 读取当前证据、历史引用与验证阻断，报告实际状态。
-- 只有任务实现完成且相关检查通过后，才在 `acu/changes/<change-id>/tasks.md` 把**对应任务**的 `- [ ]` 改为 `- [x]`；只改这一处状态，不重排、不重新编号、不改其它任务，也不提前勾选后续任务。更新后的校验若失败，先修复并重跑，期间把该任务恢复为 `- [ ]`，不让验证未通过的任务留在完成状态。
+- 只有任务实现完成、相关检查通过，且完成前最后一次 `acu verification --change <change-id> --json` 没有把该任务列入任何验证阻断（包括未决检查登记、未运行、失败或过期证据）时，才在 `acu/changes/<change-id>/tasks.md` 把**对应任务**的 `- [ ]` 改为 `- [x]`；只改这一处状态，不重排、不重新编号、不改其它任务，也不提前勾选后续任务。更新后的校验若失败，先修复并重跑，期间把该任务恢复为 `- [ ]`，不让验证未通过的任务留在完成状态。
 - 更新后先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。按中文错误修正后重跑。若 CLI 无法运行，按文档规则手工核对并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
 - 在阶段摘要中保留每项任务的实际检查命令与结果；测试先行的失败证据见 `references/tdd-principles.md` 的要求。
 
@@ -90,5 +93,5 @@ license: MIT
 
 - 完成了什么：**已完成任务**的编号与一句话说明、更新的 `tasks.md` 路径与复选框、改动文件、每项**实际运行的检查命令**与**检查结果**（含“未配置”项）、以及**豁免**的任务与**理由**。
 - 关键决定：采用的实现方式、测试接缝、测试先行/复现测试证据、未配置检查时的处理方式，以及任何范围判断。
-- 待确认事项：失败或未运行的检查、未完成的任务与阻塞依赖、冲突、需要用户裁决的豁免与风险；不得用猜测掩盖未决项。
+- 待确认事项：失败或未运行的检查、未完成的任务与阻塞依赖、冲突、需要用户裁决的豁免与风险；必须保留等待配置决定的事实，列出未决检查登记或缺证据的候选、检查键、当前/候选命令、适用验证项与差异，以及用户拒绝确认或尚未确认的条目；不得用猜测掩盖未决项，也不得把未决或已判不适用写成验证通过。
 - 下一阶段建议：给出**剩余工作**与未完成任务；只有全部任务完成、相关检查与 `acu validate` 通过且没有未决冲突时才**确认后才建议审核**——请用户自行显式调用 `/acu-review`。仍有失败或剩余任务时建议继续实现；存在规范矛盾或验收场景冲突时建议 `/acu-spec` 或 `/acu-discuss`。

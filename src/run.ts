@@ -5,6 +5,7 @@ import { runUpdate } from './commands/update.js';
 import { runValidate } from './commands/validate.js';
 import { runVerification } from './commands/verification.js';
 import { runVerify } from './commands/verify.js';
+import { runCheckDecision } from './commands/check-decision.js';
 import { commandNames, isKnownCommand } from './commands.js';
 import { renderHelp } from './help.js';
 import type { CliIo } from './io.js';
@@ -76,6 +77,10 @@ export async function runCli(
 
   if (command === 'verify') {
     return runVerify(rest, io, runtime);
+  }
+
+  if (command === 'check-decision') {
+    return runCheckDecision(rest, io, runtime);
   }
 
   if (command === 'archive') {

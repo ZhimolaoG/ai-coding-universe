@@ -2,7 +2,16 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createTempProject } from './support/temp-project.mjs';
 
-const COMMAND_NAMES = ['init', 'update', 'validate', 'status', 'verification', 'verify', 'archive'];
+const COMMAND_NAMES = [
+  'init',
+  'update',
+  'validate',
+  'status',
+  'verification',
+  'verify',
+  'check-decision',
+  'archive',
+];
 
 describe('acu --help', () => {
   /** @type {ReturnType<typeof createTempProject>} */

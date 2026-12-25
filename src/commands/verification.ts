@@ -1,5 +1,13 @@
 import { isValidChangeId } from '../core/proposal.js';
 import type { ValidationIssue } from '../core/issues.js';
+import { readConfiguredChecks } from '../core/config.js';
+import {
+  evaluateCheckRegistration,
+  readCheckDecisions,
+  readPackageScripts,
+} from '../core/check-registration.js';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   collectWorkspaceInputs,
   computeInputFingerprint,
@@ -73,6 +81,36 @@ export function renderHumanState(state: VerificationState): string {
       );
     }
   }
+  if (state.checkRegistration.candidates.length > 0) {
+    const statusLabels = {
+      pending: '未决',
+      registered: '已登记',
+      'not-applicable': '不适用',
+    } as const;
+    lines.push(`检查登记候选（${state.checkRegistration.candidates.length}）：`);
+    for (const candidate of state.checkRegistration.candidates) {
+      const current = candidate.currentCommand === null ? '未登记' : candidate.currentCommand;
+      lines.push(
+        `  [${statusLabels[candidate.status]}] ${candidate.id}（检查键 ${candidate.checkKey}）：当前命令「${current}」，候选命令「${candidate.candidateCommand}」，适用验证项 ${candidate.applicableVerificationItems.join('、')}；差异：${current} → ${candidate.candidateCommand}`,
+      );
+    }
+  }
+  if (state.checkRegistration.decisions.length > 0) {
+    const decisionLabels = {
+      register: '登记',
+      'not-applicable': '明确不适用',
+    } as const;
+    lines.push(`配置决定（${state.checkRegistration.decisions.length}）：`);
+    for (const decision of state.checkRegistration.decisions) {
+      const before = decision.beforeCommand === null ? '未登记' : decision.beforeCommand;
+      const after = decision.afterCommand === null ? '未登记' : decision.afterCommand;
+      lines.push(
+        `  ${decision.id} ${decisionLabels[decision.decision]}：候选 ${decision.candidateId}（检查键 ${decision.checkKey}）；适用验证项 ${decision.applicableVerificationItems.join('、')}；命令 ${before} → ${after}；${
+          decision.current ? '当前适用' : '范围已变，不再适用'
+        }；时间 ${decision.decidedAt}`,
+      );
+    }
+  }
   if (state.verificationBlocks.length > 0) {
     lines.push('验证阻断：');
     for (const block of state.verificationBlocks) {
@@ -95,6 +133,18 @@ function writeIssues(io: CliIo, json: boolean, issues: readonly ValidationIssue[
     io.err(formatIssues(issues));
   }
   return 1;
+}
+
+function readConfiguredChecksFromProject(cwd: string) {
+  try {
+    const path = join(cwd, 'acu', 'config.yaml');
+    if (!existsSync(path) || !statSync(path).isFile()) {
+      return [];
+    }
+    return readConfiguredChecks(readFileSync(path, 'utf8'));
+  } catch {
+    return [];
+  }
 }
 
 export function runVerification(
@@ -150,6 +200,10 @@ export function runVerification(
   if (evidence.issues.length > 0) {
     return writeIssues(io, options.json, evidence.issues, '验证');
   }
+  const decisions = readCheckDecisions(cwd, changeId);
+  if (decisions.issues.length > 0) {
+    return writeIssues(io, options.json, decisions.issues, '验证');
+  }
 
   const inputFingerprints: Record<string, string> = {};
   if (context.items.length > 0) {
@@ -159,6 +213,12 @@ export function runVerification(
     }
   }
 
+  const checkRegistration = evaluateCheckRegistration({
+    items: context.items,
+    configuredChecks: readConfiguredChecksFromProject(cwd),
+    packageScripts: readPackageScripts(cwd),
+    decisions: decisions.decisions,
+  });
   const state = deriveVerificationState({
     changeId,
     tasks: context.tasks.map((task) => ({
@@ -169,6 +229,7 @@ export function runVerification(
     items: context.items,
     evidence: evidence.records,
     inputFingerprints,
+    checkRegistration,
   });
   if (options.json) {
     writeJsonState(io, state);

@@ -16,6 +16,7 @@ acu --version
 | `acu status` | 查看活跃变更、任务进度与下一步建议 |
 | `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过、证据与验证阻断的版本化状态 |
 | `acu verify --change <change-id> --item <V#>` | 真实执行工具执行验证项的命令并保存可过期的执行记录 |
+| `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register\|not-applicable> --confirm` | 记录用户明确确认的检查登记或不适用决定；只有登记才差量修改配置 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
 `acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
@@ -28,7 +29,7 @@ acu --version
 | `1` | 校验失败或操作被拒绝 |
 | `2` | 用法错误（未知命令或选项、缺少参数、无效参数） |
 
-普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出。
+普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`check-decision`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
 
 ## `acu init`
 
@@ -68,7 +69,7 @@ acu validate [--change <change-id>] [--json]
 ```
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ review（若存在）。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions（若存在，校验检查登记决定记录）→ review（若存在）。缺失检查登记决定或未决登记缺口不是校验错误，由 `acu verification` 作为验证阻断报告。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
 - 发现问题时以退出码 1 结束，并输出带文件、可得时的行号、稳定错误码与中文说明的问题。
 
@@ -135,7 +136,7 @@ acu verification --change <change-id> [--json]
 
 只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。存在验证阻断时仍输出完整状态并以 `1` 退出；没有阻断时为 `0`。
 
-`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`verificationBlocks`：
+`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`：
 
 | 字段 | 含义 |
 |---|---|
@@ -146,9 +147,18 @@ acu verification --change <change-id> [--json]
 | `currentlyVerified` | 必需验证项当前是否都有适用且满足标准的验证证据；不能从任务复选框推断 |
 | `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, command, tasks, requirements, environment, environmentPrerequisites, observationMethod, status, currentEvidence, evidenceHistory }`：`status` 为 `not-run` / `passed` / `failed` / `stale`，`currentEvidence` 是当前证据记录编号或 `null`，`evidenceHistory` 是该验证项全部记录编号（含过期的历史） |
 | `evidence` | 按时间顺序列出全部执行记录摘要：`{ id, kind, verificationItem, command, workingDirectory, exitCode, signal, outcome, startedAt, endedAt, inputFingerprint, inputFingerprintVersion, attachments, failureReason, applicable, current }`；`applicable` 表示输入指纹仍与当前工作状态一致，`current` 表示它是当前证据 |
-| `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项 |
+| `checkRegistration` | `{ candidates, gaps, decisions }`：只针对接受工具执行且有相关脚本的已声明验证项列出检查登记候选，并报告仍未关闭的缺口与保留的用户决定（详见下节） |
+| `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项。登记缺口另带 `registrationCandidate`，其 `verificationItem` 为 `null`，只用 `tasks` 与 `requirements` 关联适用验证项 |
 
-`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败执行）、`verification.stale`（有旧记录但输入指纹已变化）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
+`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败执行）、`verification.stale`（有旧记录但输入指纹已变化）、`verification.registration-gap`（仍有未决检查登记缺口）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。`currentlyVerified` 只表示必需验证项当前是否有适用且满足标准的验证证据，不包含检查登记是否已决；只要 `verificationBlocks` 非空（包括仅有未决登记缺口），任务就不能标为完成，命令也以 `1` 退出。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
+
+### 检查登记预检（`checkRegistration`）
+
+- **只寻找相关脚本候选**：读取 `package.json` 的 `scripts`，仅对接受 `工具执行` 且声明了命令的验证项查找被其命令实际调用（`npm test`、`npm t`、`npm run <脚本>`、`npm run-script <脚本>`）或命令正文与脚本命令相同的脚本。脚本名还要能映射到四个检查键之一（`test` / `typecheck` / `lint` / `build`，允许 `test:unit`、`test-*`、`type-check`、`lint:*`、`build:*` 这类前缀别名）。其它脚本、未被已声明验证引用的脚本、没有脚本对应或只接受观察证据的验证项不会形成候选或义务；候选存在本身也不是错误，未决才是验证阻断。
+- `candidates` 按检查键与候选标识排序，每项为 `{ id, checkKey, scriptName, scriptCommand, currentCommand, candidateCommand, applicableVerificationItems, difference, status, scopeFingerprint }`。`id` 是 `package.json` 中的脚本名，也是 `check-decision --candidate` 的取值；`currentCommand` 是 `acu/config.yaml` 的 `checks[checkKey]`，未登记为 `null`；`candidateCommand` 是规范入口（`test` 为 `npm test`，其它脚本为 `npm run <脚本名>`）；`applicableVerificationItems` 是实际引用该脚本的验证项编号；`difference` 为 `{ kind, beforeCommand, afterCommand }`，`kind` 为 `unregistered`（未登记）、`command-mismatch`（已登记但命令不一致）或 `none`。`status` 为 `pending`（未决）、`not-applicable`（当前范围已明确判不适用）或 `registered`（当前配置命令与候选一致）。`scopeFingerprint` 是对脚本名与正文、候选/当前命令以及适用验证项完整定义的指纹。
+- `gaps` 是 `candidates` 中 `status` 为 `pending` 的子集；每个缺口在 `verificationBlocks` 另有一条 `verification.registration-gap`，阻断其适用验证项所关联的全部任务。
+- `decisions` 按保存顺序列出用户决定，每项是完整决定记录再加 `current`。`current` 为 `true` 仅表示该决定的范围指纹仍等于当前候选范围；脚本、检查命令、登记命令或适用验证项任何一处改变后旧决定保留为历史但 `current` 变为 `false`，候选重新评估（不适用会重新成为未决缺口，不覆盖新差异）。
+- 预检只读，不执行命令、不写配置、决定或证据文件。没有相关脚本时三个列表都是空数组；这一扩展仍是本页所述的 `version: 1` 状态契约，旧字段保持原义。
 
 无效或不存在的 `--change` 以 `1` 退出并输出 JSON 错误；`tasks.md`、验证项或执行记录不合法时输出 `{ "version": 1, "ok": false, "issues": [...] }` 并以 `1` 退出，不输出半份状态。
 
@@ -163,6 +173,21 @@ acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]
 记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，独占创建，已有记录不删除也不改写。输入指纹覆盖除 `acu/` 记账外的相关项目文件（实现、测试、依赖、构建配置等）、该验证项定义、适用命令与项目已登记检查命令；相关输入变化后旧记录成为历史，`acu verification` 会把状态标为 `stale`。修改任务勾选、审核报告或新旧执行记录不会使指纹变化。
 
 `--json` 时成功和失败命令都输出 `{ version, ok, changeId, verificationItem, outcome, exitCode, evidence }`：`outcome` 为 `passed` 或 `failed`，`ok` 只在命令退出码为 `0` 且确实落盘时为 `true`，`evidence` 是完整执行记录。未知验证项、只接受观察证据的验证项、缺少命令或不可读附件不会启动命令，输出 `{ version: 1, ok: false, code, message }` 并以 `1` 退出。非 JSON 模式继承子进程的标准输出与标准错误，只把结果摘要写到标准输出。
+
+## `acu check-decision`
+
+```text
+acu check-decision --change <change-id> --candidate <candidate-id> --decision <register|not-applicable> --confirm [--json]
+```
+
+这条**非交互**命令只记录调用者已经从用户取得的明确确认，不询问用户、不调用模型、不推断同意，也不自动确认。`--confirm` 必须显式出现：缺少时以用法错误 `2` 退出，不写任何文件；没有决定或用户拒绝确认时，不调用本命令，让预检继续把候选报告为未决缺口，不能因此把任务或验证写成通过。调用前应先用 `acu verification --change <change-id> --json` 向用户展示检查键、当前命令、候选命令、适用验证项与确切差异。
+
+- `--decision register`：仅在明确确认后把 `checks.<checkKey>` 设置为候选命令。只差量修改这一个配置值，保留其它键、顺序、注释与原有换行风格；其它语义变化会在写入前被拒绝。登记会改变验证输入指纹，相关旧执行证据可能因此变为 `stale`，必须重新预检并重新运行 `acu verify` 取得当前证据。
+- `--decision not-applicable`：只记录用户明确判定当前候选不适用；不修改 `acu/config.yaml`，只关闭该候选在当前范围的登记问题，不解除验证项的证据义务，不能跳过 `acu verify`。不把一次不适用当作永久项目豁免；后续脚本、命令、登记或验证项改变时它自动失效。
+- 每次决定追加在 `acu/changes/<change-id>/check-decisions.json`：`{ version: 1, changeId, decisions }`，每条为 `{ version, id, checkKey, candidateId, scriptName, scriptCommand, applicableVerificationItems, candidateCommand, beforeCommand, afterCommand, decision, decidedAt, scopeFingerprint }`。`id` 为 `D1`、`D2`……；`beforeCommand` 是决定前配置值（未登记为 `null`），`afterCommand` 是决定后配置值（登记为候选命令；不适用时与 `beforeCommand` 相同）；`decidedAt` 是 ISO 8601 时间。决定文件只保存记录，不是认证签名。
+- 决定只对当前范围有效。候选不存在、已经登记一致、同范围已判不适用、配置/任务/决定文件无效、写入失败等都在写入前或失败路径拒绝并返回 `1`，不改其它文件；可从不适用改判为登记，追加新记录而不改写历史。
+
+`--json` 成功输出 `{ version: 1, ok: true, changeId, configChanged, decision }`，`decision` 是新增的决定记录；`configChanged` 只有登记且实际写入配置时为 `true`。拒绝时输出 `{ version: 1, ok: false, code, message, changeId }`（例如 `registration.candidate-not-found`、`registration.no-gap`、`registration.already-decided`、`registration.write-failed`），校验问题输出 `{ version: 1, ok: false, issues }`（例如 `registration.invalid-decisions`）。非 JSON 模式输出中文决定摘要。
 
 ## `acu archive`
 
