@@ -56,7 +56,7 @@ ACU 把一次变更组织成一条可暂停、可恢复、由用户掌控节奏�
 | `/acu-tasks` 任务清单 | 规范增量、`design.md` | `tasks.md` | 垂直切片、任务编号、依赖、验证标准与需求覆盖 | `/acu-implement` |
 | `/acu-implement` 实现 | 任务清单（小改动为提案的预期结果） | 代码与测试、更新 `tasks.md` 复选框 | 已完成任务与检查结果、豁免理由、未决冲突 | `/acu-review` |
 | `/acu-bugfix` 缺陷定位与修复 | 异常日志、报错或现象描述（根因可未知） | 缺陷修复变更的 `proposal.md`、`diagnosis.md`、最小修复与回归测试 | 反馈回路与红/绿证据、根因、最小修复、回归保护、检查与清理结果 | 状态 `已修复` 后 `/acu-review`；只定位或受阻则再次显式 `/acu-bugfix` |
-| `/acu-review` 审核 | 规范、设计、任务或诊断记录、改动差异、验证项与证据、配置的检查命令 | `review.md`（规范轴、质量轴、已配置检查、补充验证、验证证据、阻塞项、建议项） | 审核范围与基线、验证阻断、阻塞项修复、复审结果 | 所有必需验证项有当前有效证据、结论“通过”且无验证阻断才建议 `/acu-commit`；阻塞则回到实现或更早阶段 |
+| `/acu-review` 审核 | 规范、设计、任务或诊断记录、改动差异、验证项与证据、配置的检查命令 | `review.md`（规范轴、质量轴、已配置检查、补充验证、验证证据、外部与观察验收、阻塞项、建议项） | 审核范围与基线、验证阻断、外部前提缺口与待用户确认、阻塞项修复、复审结果 | 所有必需验证项有当前有效证据、结论“通过”且无验证阻断才建议 `/acu-commit`；阻塞则回到实现或更早阶段 |
 | `/acu-commit` 归档与提交 | 通过的审核、当前验证通过且无验证阻断、任务完成状态或诊断状态、最终检查 | 合并主规格、移动变更到 `acu/archive/`、一个本地 Git 提交 | 归档后的结果、待暂存文件清单、中文提交说明、最终检查证据 | `/acu-push`（可选，由用户另行显式调用） |
 | `/acu-push` 推送 | 已提交的分支与远程 | 普通推送（必要时设置 upstream） | 分支、远程与待推送提交、是否首次设置 upstream | 无（不创建 PR/MR） |
 | `/acu-help` 帮助 | 仓库状态（只读） | 无文件产物；阶段判断与下一步建议 | 不适用（只读建议） | 由用户决定是否按建议调用入口技能 |
@@ -64,7 +64,7 @@ ACU 把一次变更组织成一条可暂停、可恢复、由用户掌控节奏�
 ## 阶段闸门的含义
 
 - **不自动推进**：技能结束前必须等待用户确认，不能自动调用下一个 `/acu-*`。
-- **有阻塞项或验证阻断就不能通过**：`/acu-review` 只有在阻塞项为零、`currentlyVerified` 为 true 且 `verificationBlocks` 为空时才能写“通过”；缺失、未运行、失败、过期与未决检查登记都必须修复、取得当前证据并复审、更新 `review.md`，没有“有条件通过”。`/acu-commit` 提交前重新调用 `acu verification`，证据、配置或输入在审核后变化会停止归档。
+- **有阻塞项或验证阻断就不能通过**：`/acu-review` 只有在阻塞项为零、`currentlyVerified` 为 true 且 `verificationBlocks` 为空时才能写“通过”；缺失、未运行、失败、过期、外部环境前提缺失（`verification.prerequisites-missing`）、待用户确认（`verification.confirmation-required`）与未决检查登记都必须修复、取得当前证据并复审、更新 `review.md`，没有“有条件通过”。`/acu-commit` 提交前重新调用 `acu verification`，证据、配置或输入在审核后变化会停止归档。外部验收是独立任务（任务下写 `环境：外部`），本地测试桩、手写通过或风险接受不能替代；只有修改已确认的规范才能移除必须验证的义务。
 - **跳过要留痕**：常规变更的提案记录跳过阶段与原因，需求讨论不可跳过；缺陷修复是独立路径，提案的跳过阶段为“无”。
 - **多个活跃变更**：存在多个活跃变更且用户未指明时，需要选定或接续既有变更的技能会先列出全部 `<change-id>` 与标题让用户选择，得到回答前只读；用户提供新症状并调用 `/acu-bugfix` 时新建独立缺陷修复变更，不擅自挂靠。
 - **不伪造证据**：未配置的检查写“未配置”，未能运行的校验要写明“未运行 acu validate”，不能声称通过。
@@ -104,7 +104,7 @@ your-project/
 - **提交与推送分离**：`/acu-commit` 归档并创建一个本地提交，**不自动推送**；推送必须由用户另行显式运行 `/acu-push`。
 - **只推送**：`/acu-push` 只执行普通推送；不创建 PR/MR、不自动合并、不删除分支，绝不 force push。
 - **没有 `/acu-archive`**：归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，它是 CLI 子命令而不是入口技能。
-- **状态与校验**：`acu status` / `acu validate` / `acu verification` 只读，`acu verify` 真实执行一个工具执行验证项并保存可过期的执行记录；`acu status --json` 的顶层字段是 `version`、`ok`、`configured`、`changes`，每个变更是 `{ id, title, size, stage, tasks, next, reason }`；`acu verification --change <change-id> --json` 单独给出任务完成、当前验证通过、当前证据、历史引用与验证阻断，不能从任务复选框推断当前验证通过，存在验证阻断时以 `1` 退出。缺陷修复流程的阶段为“缺陷修复”，未修复时下一步建议 `/acu-bugfix`，`已修复` 后按审核状态建议 `/acu-review` 或 `/acu-commit`。
+- **状态与校验**：`acu status` / `acu validate` / `acu verification` 只读，`acu verify` 真实执行一个工具执行验证项并保存可过期的执行记录，`acu observe` 记录代理或用户实际观察的观察证据（区分观察者与用户确认）；`acu status --json` 的顶层字段是 `version`、`ok`、`configured`、`changes`，每个变更是 `{ id, title, size, stage, tasks, next, reason }`；`acu verification --change <change-id> --json` 单独给出任务完成、当前验证通过、当前证据、历史引用与验证阻断，不能从任务复选框推断当前验证通过，存在验证阻断时以 `1` 退出。缺陷修复流程的阶段为“缺陷修复”，未修复时下一步建议 `/acu-bugfix`，`已修复` 后按审核状态建议 `/acu-review` 或 `/acu-commit`。
 - **不对接外部 issue tracker**：第一版不读写 GitHub Issues、Linear 等外部追踪器；变更与规范保存在仓库 Markdown 中。
 - **ACU 有自己的目录**：状态、领域文档（`acu/GLOSSARY.md`、`acu/adr/`）、约定层（`acu/agents/`）与约定入口（ACU 受管区块）都归 ACU；仓库根目录的其它工作流文档保持原样。
 

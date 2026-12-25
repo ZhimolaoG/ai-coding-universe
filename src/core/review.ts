@@ -20,6 +20,14 @@ export const REVIEW_SECTIONS = [
 ] as const;
 export type ReviewSectionName = (typeof REVIEW_SECTIONS)[number];
 
+/** 有外部或观察类验证项时必须单独核对的章节。 */
+export const EXTERNAL_ACCEPTANCE_SECTION = '外部与观察验收';
+const EXTERNAL_ACCEPTANCE_ALIASES = [
+  EXTERNAL_ACCEPTANCE_SECTION,
+  '外部验收与观察证据',
+  '外部和观察验收',
+] as const;
+
 /**
  * 兼容旧报告的章节别名：已配置检查、补充验证与验证证据必须分开呈现，
  * 解析时接受历史名称，但模板与新报告只使用规范名称。
@@ -517,6 +525,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
         .filter((record): record is VerificationEvidenceState => record !== undefined);
       const valid = referenced.some(
         (record) =>
+          record.kind === 'execution-record' &&
           record.applicable &&
           record.current &&
           ((sawPass && record.outcome === 'passed') ||
@@ -568,7 +577,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
       if (segments.length === 0) {
         issue(
           'review.missing-verification-item',
-          `「## 验证证据」没有逐项记录验证项 ${item.id} 的当前状态与实际证据；每项都必须写出当前状态，并在当前通过或失败时引用对应的当前执行记录编号。`,
+          `「## 验证证据」没有逐项记录验证项 ${item.id} 的当前状态与实际证据；每项都必须写出当前状态，并在当前通过或失败时引用对应的当前证据记录编号（执行记录 E# 或观察记录 O#）。`,
           evidenceSection.line,
         );
         continue;
@@ -591,7 +600,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
         if (!recordsById.has(id)) {
           issue(
             'review.unknown-evidence',
-            `「## 验证证据」中验证项 ${item.id} 引用了不存在的执行记录 ${id}；必须引用 acu verify 实际产生的记录。`,
+            `「## 验证证据」中验证项 ${item.id} 引用了不存在的证据记录 ${id}；必须引用 acu verify 产生的执行记录或 acu observe 产生的观察记录。`,
             segment.line,
           );
         }
@@ -603,7 +612,7 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
       ) {
         issue(
           'review.verification-evidence-mismatch',
-          `验证项 ${item.id} 当前${item.status === 'passed' ? '通过' : '失败'}的真实证据是当前执行记录 ${item.currentEvidence}，但「## 验证证据」没有引用它；旧记录、未运行或手写的“通过”不能作为当前证据。`,
+          `验证项 ${item.id} 当前${item.status === 'passed' ? '通过' : '失败'}的真实证据是当前证据记录 ${item.currentEvidence}，但「## 验证证据」没有引用它；旧记录、未运行或手写的“通过”不能作为当前证据。`,
           segment.line,
         );
       }
@@ -613,6 +622,149 @@ export function inspectReviewText(text: string, context: ReviewValidationContext
         issue(
           'review.unknown-verification-item',
           `「## 验证证据」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
+          segments[0]!.line,
+        );
+      }
+    }
+  }
+
+  // ── 外部与观察验收：单独核对环境前提、观察者与当前证据 ──────────────────
+  const externalItems = (verificationState?.verificationItems ?? []).filter(
+    (item) =>
+      item.environment === 'external' ||
+      item.requiredEvidence.includes('observation-evidence'),
+  );
+  const externalHeadings = scan.headings.filter(
+    (candidate) =>
+      candidate.level === 2 &&
+      (EXTERNAL_ACCEPTANCE_ALIASES as readonly string[]).includes(candidate.text.trim()),
+  );
+  const externalHeading = externalHeadings[0];
+  let externalSectionInfo:
+    | { headingIndex: number; line: number; endIndex: number; content: string }
+    | undefined;
+  if (externalHeading === undefined) {
+    if (externalItems.length > 0) {
+      issue(
+        'review.missing-section',
+        `审核报告缺少必需章节「## ${EXTERNAL_ACCEPTANCE_SECTION}」：本次变更包含外部或观察类验证项，必须单独核对外部环境前提、观察者与当前观察或执行证据。`,
+        1,
+      );
+    }
+  } else {
+    const endIndex = sectionEndIndex(scan, externalHeading);
+    const content = lines.slice(externalHeading.index + 1, endIndex).join('\n').trim();
+    externalSectionInfo = {
+      headingIndex: externalHeading.index,
+      line: externalHeading.line,
+      endIndex,
+      content,
+    };
+    for (const duplicate of externalHeadings.slice(1)) {
+      issue(
+        'review.duplicate-section',
+        `审核报告的「## ${EXTERNAL_ACCEPTANCE_SECTION}」章节重复出现；每个必需章节只能出现一次。`,
+        duplicate.line,
+      );
+    }
+    if (content.length === 0) {
+      issue(
+        'review.empty-section',
+        `审核报告的「## ${EXTERNAL_ACCEPTANCE_SECTION}」章节为空；没有此类验证项时写「无」，有则逐项写出环境前提状态、观察者与当前证据。`,
+        externalHeading.line,
+      );
+    }
+  }
+  if (
+    verificationState !== undefined &&
+    externalSectionInfo !== undefined &&
+    externalSectionInfo.content.length > 0
+  ) {
+    const entries = collectEvidenceEntries(
+      scan,
+      externalSectionInfo.headingIndex + 1,
+      externalSectionInfo.endIndex,
+    );
+    const segmentsById = new Map<string, VerificationEvidenceSegment[]>();
+    for (const entry of entries) {
+      for (const segment of splitVerificationEvidenceSegments(entry)) {
+        const existing = segmentsById.get(segment.id) ?? [];
+        existing.push(segment);
+        segmentsById.set(segment.id, existing);
+      }
+    }
+    const itemsById = new Map<string, VerificationItemState>(
+      verificationState.verificationItems.map((item) => [item.id, item]),
+    );
+    for (const item of externalItems) {
+      const segments = segmentsById.get(item.id) ?? [];
+      if (segments.length === 0) {
+        issue(
+          'review.missing-external-acceptance',
+          `「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有记录外部或观察类验证项 ${item.id} 的当前状态与环境前提；必须逐项单独核对，不能只在「## 验证证据」带过。`,
+          externalSectionInfo.line,
+        );
+        continue;
+      }
+      const segment =
+        segments.find((candidate) => reportedVerificationStatus(candidate.text) !== null) ??
+        segments[0]!;
+      const reported = reportedVerificationStatus(segment.text);
+      if (reported !== item.status) {
+        issue(
+          'review.external-status-mismatch',
+          `「## ${EXTERNAL_ACCEPTANCE_SECTION}」把验证项 ${item.id} 写为「${
+            reported === null ? '未写当前状态' : VERIFICATION_STATUS_LABELS[reported]
+          }」，但 ACU 当前计算的真实状态是「${VERIFICATION_STATUS_LABELS[item.status]}」；外部或观察验收不能手写通过，也不能用风险接受代替。`,
+          segment.line,
+        );
+      }
+      const evidenceIds = findEvidenceIds(segment.text);
+      for (const id of evidenceIds) {
+        if (!recordsById.has(id)) {
+          issue(
+            'review.unknown-evidence',
+            `「## ${EXTERNAL_ACCEPTANCE_SECTION}」中验证项 ${item.id} 引用了不存在的证据记录 ${id}；必须引用 acu verify 或 acu observe 实际产生的记录。`,
+            segment.line,
+          );
+        }
+      }
+      if (item.currentEvidence !== null && !evidenceIds.includes(item.currentEvidence)) {
+        issue(
+          'review.external-evidence-mismatch',
+          `验证项 ${item.id} 的当前证据记录是 ${item.currentEvidence}，但「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有引用它；外部或观察验收必须引用当前适用的证据。`,
+          segment.line,
+        );
+      }
+      const currentRecord =
+        item.currentEvidence === null ? undefined : recordsById.get(item.currentEvidence);
+      if (currentRecord?.kind === 'observation-evidence') {
+        const observerLabel = currentRecord.observer === 'agent' ? '代理' : '用户';
+        if (!segment.text.includes(observerLabel)) {
+          issue(
+            'review.observation-observer-mismatch',
+            `验证项 ${item.id} 的当前观察记录 ${currentRecord.id} 的观察者是「${observerLabel}观察」，但「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有如实标明观察者；不得把代理观察记成用户观察，或用代理观察代替用户确认。`,
+            segment.line,
+          );
+        }
+      }
+      if (item.prerequisiteStatus === 'missing') {
+        for (const name of item.prerequisites.flatMap((entry) => entry.missing)) {
+          if (!segment.text.includes(name)) {
+            issue(
+              'review.external-prerequisite-gap',
+              `「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有说明验证项 ${item.id} 缺失的外部前提：环境变量 ${name} 未设置。审核必须展示具体的环境缺口。`,
+              segment.line,
+            );
+          }
+        }
+      }
+    }
+    for (const [id, segments] of segmentsById) {
+      if (!itemsById.has(id)) {
+        issue(
+          'review.unknown-verification-item',
+          `「## ${EXTERNAL_ACCEPTANCE_SECTION}」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
           segments[0]!.line,
         );
       }
@@ -742,7 +894,7 @@ interface VerificationEvidenceSegment {
 /** 找出文本中以 V 开头的稳定验证项编号及其起始位置。 */
 function findVerificationIds(text: string): Array<{ readonly id: string; readonly start: number }> {
   const found: Array<{ readonly id: string; readonly start: number }> = [];
-  const pattern = /(^|[^A-Za-z0-9])(V[1-9]\d*)(?![0-9])/gu;
+  const pattern = /(^|[^A-Za-z0-9_])(V[1-9]\d*)(?![0-9A-Za-z_])/gu;
   for (const match of text.matchAll(pattern)) {
     const id = match[2];
     if (id === undefined) {
@@ -753,10 +905,10 @@ function findVerificationIds(text: string): Array<{ readonly id: string; readonl
   return found;
 }
 
-/** 找出文本中以 E 开头的执行记录编号。 */
+/** 找出文本中以 E 开头的执行记录编号或以 O 开头的观察记录编号。 */
 function findEvidenceIds(text: string): string[] {
   const found: string[] = [];
-  const pattern = /(^|[^A-Za-z0-9])(E[1-9]\d*)(?![0-9])/gu;
+  const pattern = /(^|[^A-Za-z0-9_])([EO][1-9]\d*)(?![0-9A-Za-z_])/gu;
   for (const match of text.matchAll(pattern)) {
     if (match[2] !== undefined) {
       found.push(match[2]);

@@ -12,6 +12,7 @@ export const COMMANDS: readonly CommandSummary[] = [
   { name: 'status', summary: '查看活跃变更、任务进度与下一步建议' },
   { name: 'verification', summary: '只读输出任务完成、当前验证通过、证据与验证阻断的版本化状态' },
   { name: 'verify', summary: '真实执行验证项的命令并保存可过期的执行记录' },
+  { name: 'observe', summary: '记录代理或用户实际观察的验证证据，区分用户确认的签收' },
   { name: 'check-decision', summary: '记录用户明确确认的检查登记或不适用决定' },
   { name: 'archive', summary: '归档审核通过的变更并把规范增量合并到主规格' },
 ];

@@ -10,8 +10,8 @@
 
 - 用户显式调用 `/acu-commit`，且目标活跃变更存在；多个活跃变更时先让你选择。
 - `review.md` 存在、结构有效、结论为“通过”且 `## 阻塞项` 为“无”。
-- 重新调用 `acu verification --change <change-id> --json`：`currentlyVerified` 为 true 且 `verificationBlocks` 为空（没有缺失、未运行、失败、过期或未决检查登记）；审核报告里的验证项状态与当前执行记录编号必须仍与当前状态一致。
-- 证据、配置或输入在审核后发生改变，或最新审核不是通过时停止并重新 `/acu-review`；不能手写通过、改写证据或绕过验证阻断。
+- 重新调用 `acu verification --change <change-id> --json`：`currentlyVerified` 为 true 且 `verificationBlocks` 为空（没有缺失、未运行、失败、过期、外部前提缺失、待用户确认或未决检查登记）；审核报告里的验证项状态与当前证据记录编号（执行记录 `E#` 或观察记录 `O#`）必须仍与当前状态一致。
+- 证据、配置或输入在审核后发生改变，或最新审核不是通过时停止并重新 `/acu-review`；不能手写通过、改写证据或绕过验证阻断。外部或观察验收不能用测试桩或风险接受替代，其必需义务只能通过修改已确认的规范移除。
 - 适用流程包含“任务清单”时 `tasks.md` 存在；只要 `tasks.md` 存在，全部任务都是 `[x]`。
 - 最终检查（`acu/config.yaml` 中已配置的命令与 `acu validate --change <change-id>`）通过。
 - 当前目录是 Git 仓库；任一前置不满足就停止，不归档、不暂存、不提交。

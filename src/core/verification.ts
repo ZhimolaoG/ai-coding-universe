@@ -23,6 +23,8 @@ export interface VerificationItem {
   readonly environment: VerificationEnvironment;
   readonly environmentPrerequisites: readonly string[];
   readonly observationMethod: string | null;
+  /** 主观体验或业务签收：只有用户明确确认的观察证据才算当前通过。 */
+  readonly requiresUserConfirmation: boolean;
   /** 验证项标题行的 1 起始行号。 */
   readonly line: number;
   /** 验证项块的最后一行的 1 起始行号（含）。 */
@@ -35,6 +37,31 @@ export interface VerificationValidationContext {
   readonly activeRequirements: readonly string[];
   readonly removedRequirements?: readonly string[];
   readonly knownTasks: readonly string[];
+  /** 关联任务的环境维度；省略时全部视为项目内。 */
+  readonly taskEnvironments?: Readonly<Record<string, VerificationEnvironment>>;
+}
+
+const ENV_VARIABLE_DECLARATION_PATTERN =
+  /环境变量\s*[:：]?\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*[、,，]\s*[A-Za-z_][A-Za-z0-9_]*)*)/gu;
+
+/**
+ * 从一条环境前提文字中提取声明的环境变量名。只解析名称，不读取、不保存变量值；
+ * 声明语法是「环境变量 <NAME>」，多个名称用顿号或逗号分隔。
+ */
+export function environmentVariableNames(text: string): string[] {
+  const names: string[] = [];
+  for (const match of text.matchAll(ENV_VARIABLE_DECLARATION_PATTERN)) {
+    const list = match[1];
+    if (list === undefined) {
+      continue;
+    }
+    for (const name of list.split(/[\s、,，]+/u)) {
+      if (name.length > 0) {
+        names.push(name);
+      }
+    }
+  }
+  return [...new Set(names)];
 }
 
 export const EVIDENCE_METHOD_LABELS = {
@@ -47,7 +74,7 @@ const ITEM_HEADING_PATTERN = /^###\s+(\S+)(?:\s+(.*?))?\s*$/u;
 const FIELD_LINE_PATTERN = /^\s*-\s+([^\s：:]+)\s*[：:]\s*(.*?)\s*$/u;
 const ID_LIST_SEPARATOR = /[\s、,，]+/u;
 const REQUIRED_FIELDS = ['证据方式', '通过标准', '关联任务', '对应需求'] as const;
-const SINGLE_FIELDS = [...REQUIRED_FIELDS, '命令', '环境', '观察方式'] as const;
+const SINGLE_FIELDS = [...REQUIRED_FIELDS, '命令', '环境', '观察方式', '需要用户确认'] as const;
 const ALLOWED_FIELDS: ReadonlySet<string> = new Set([...SINGLE_FIELDS, '环境前提']);
 
 interface RawField {
@@ -115,6 +142,7 @@ function toVerificationItem(draft: VerificationDraft): VerificationItem {
       .map((field) => field.value)
       .filter((value) => value.length > 0),
     observationMethod: firstField(draft.fields, '观察方式')?.value || null,
+    requiresUserConfirmation: firstField(draft.fields, '需要用户确认')?.value === '是',
     line: draft.line,
     endLine: draft.endLine,
   };
@@ -239,7 +267,7 @@ function scanVerificationItems(text: string): VerificationSectionScan {
         problems.push({
           code: 'verification.invalid-field',
           line: index + 1,
-          message: `验证项 ${current.id} 含未知字段「${fieldMatch[1]}」；可用字段是证据方式、命令、通过标准、关联任务、对应需求、环境、环境前提、观察方式。`,
+          message: `验证项 ${current.id} 含未知字段「${fieldMatch[1]}」；可用字段是证据方式、命令、通过标准、关联任务、对应需求、环境、环境前提、观察方式、需要用户确认。`,
         });
       } else {
         current.fields.push({
@@ -361,6 +389,18 @@ export function validateVerificationItemsText(
             context,
             'verification.missing-field',
             `验证项 ${item.id} 的「环境前提：」不能为空；每条环境前提必须写出具体前提。`,
+            field.line,
+          ),
+        );
+      } else if (
+        field.value.includes('环境变量') &&
+        environmentVariableNames(field.value).length === 0
+      ) {
+        issues.push(
+          issueFor(
+            context,
+            'verification.invalid-environment-variable',
+            `验证项 ${item.id} 的「环境前提：」提到了环境变量，但没有写出变量名；请写成「环境变量 <NAME>」（多个名称用顿号分隔），只写名称、绝不写变量值。`,
             field.line,
           ),
         );
@@ -511,6 +551,20 @@ export function validateVerificationItemsText(
       );
     }
 
+    const confirmationField = firstField(fields, '需要用户确认');
+    if (confirmationField !== undefined) {
+      if (confirmationField.value !== '是' && confirmationField.value !== '否') {
+        issues.push(
+          issueFor(
+            context,
+            'verification.invalid-user-confirmation',
+            `验证项 ${item.id} 的「需要用户确认：」只能是「是」或「否」；需要用户签收时写「是」。`,
+            confirmationField.line,
+          ),
+        );
+      }
+    }
+
     const taskField = firstField(fields, '关联任务');
     if (taskField !== undefined) {
       for (const task of splitIds(taskField.value)) {
@@ -530,6 +584,24 @@ export function validateVerificationItemsText(
               'verification.unknown-task',
               `验证项 ${item.id} 的关联任务 ${task} 不存在；验证项必须关联本任务清单中已存在的任务。`,
               taskField.line,
+            ),
+          );
+        } else if (environment === 'external' && (context.taskEnvironments ?? {})[task] !== 'external') {
+          issues.push(
+            issueFor(
+              context,
+              'verification.external-task-required',
+              `验证项 ${item.id} 的环境为外部，但关联任务 ${task} 没有声明「环境：外部」；依赖真实运行时、浏览器、凭据或人员的验收必须是独立的外部验收任务，不能藏在普通实现任务里。`,
+              item.line,
+            ),
+          );
+        } else if (environment === 'project' && (context.taskEnvironments ?? {})[task] === 'external') {
+          issues.push(
+            issueFor(
+              context,
+              'verification.external-task-mismatch',
+              `验证项 ${item.id} 的环境为项目内，却关联了外部验收任务 ${task}；外部验收任务只能关联环境为外部的验证项。`,
+              item.line,
             ),
           );
         }

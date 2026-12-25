@@ -152,6 +152,7 @@ function verificationItemScope(item: VerificationItem): Record<string, unknown> 
     environment: item.environment,
     environmentPrerequisites: [...item.environmentPrerequisites],
     observationMethod: item.observationMethod,
+    ...(item.requiresUserConfirmation ? { requiresUserConfirmation: true } : {}),
   };
 }
 
