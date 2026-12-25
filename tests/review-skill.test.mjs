@@ -369,4 +369,82 @@ describe('/acu-review 两轴审核技能', () => {
       '审核检查清单',
     );
   });
+
+  it('审核历史：先归档、再撰写、最后校验；稳定阻塞编号、逐项关闭核对与旧报告只读', () => {
+    const skill = readBody(readSkill());
+    expectPhrases(skill, [
+      'review-archive --change <change-id>',
+      '先归档',
+      '再撰写',
+      '最后校验',
+      'review-history/',
+      '旧阻塞关闭核对',
+      '已关闭',
+      '未关闭',
+      'B1：',
+      '新问题',
+      '回归',
+      '沿用原编号',
+      '证据：',
+      '不得修改、覆盖或删除已归档旧报告',
+    ]);
+    assert.match(
+      skill,
+      /先归档[\s\S]{0,160}再撰写[\s\S]{0,160}最后校验/,
+      '复审必须写明先归档、再撰写、最后校验的顺序',
+    );
+    assert.match(
+      skill,
+      /审核自身[\s\S]{0,120}不修改|审核只读[\s\S]{0,120}历史/u,
+      '审核自身不得修改旧报告',
+    );
+
+    const template = readFileSync(join(REFERENCES_DIRECTORY, 'review-template.md'), 'utf8');
+    expectPhrases(
+      template,
+      [
+        '- 轮次：1',
+        '## 旧阻塞关闭核对',
+        'B1：',
+        '已关闭',
+        '未关闭',
+        '证据：',
+        '新问题',
+        '回归',
+        '沿用原编号',
+        'review-archive --change <change-id>',
+        '先归档',
+        '再撰写',
+        '最后校验',
+        'review-history/',
+        '不得修改、覆盖或删除已归档旧报告',
+      ],
+      '审核报告模板',
+    );
+
+    const checklist = readFileSync(join(REFERENCES_DIRECTORY, 'review-checklist.md'), 'utf8');
+    expectPhrases(
+      checklist,
+      [
+        '- 轮次：',
+        '旧阻塞关闭核对',
+        'B1：',
+        '已关闭',
+        '未关闭',
+        '证据：',
+        '新问题',
+        '回归',
+        '沿用原编号',
+        'review-archive --change <change-id>',
+        '先归档',
+        '再撰写',
+        '最后校验',
+        'review-history/',
+        '历史缺失',
+        '补齐',
+        '不得修改、覆盖或删除已归档旧报告',
+      ],
+      '审核检查清单',
+    );
+  });
 });

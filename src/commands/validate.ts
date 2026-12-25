@@ -30,6 +30,7 @@ import type { CliRuntime } from '../runtime.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { usageError } from '../usage.js';
 import { formatIssue, parseJsonChangeArgs } from './options.js';
+import { readReviewHistory } from './review-history.js';
 import { loadVerificationState } from './verification-context.js';
 import type { VerificationState } from '../core/verification-state.js';
 
@@ -321,12 +322,17 @@ function readReviewIssues(
       }),
     ];
   }
-  return validateReviewText(text, {
-    file,
-    changeId,
-    checks,
-    ...(verificationState === undefined ? {} : { verificationState }),
-  });
+  const history = readReviewHistory(cwd, changeId);
+  return [
+    ...history.issues,
+    ...validateReviewText(text, {
+      file,
+      changeId,
+      checks,
+      ...(verificationState === undefined ? {} : { verificationState }),
+      history: history.entries,
+    }),
+  ];
 }
 
 export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {

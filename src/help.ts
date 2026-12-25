@@ -33,6 +33,7 @@ export function renderHelp(version: string): string {
     '  acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]',
     '  acu observe --change <change-id> --item <V#> --observer <agent|user> --operation <text> --result <passed|failed> [--confirm] [--json]',
     '  acu check-decision --change <change-id> --candidate <candidate-id> --decision <register|not-applicable> --confirm [--json]',
+    '  acu review-archive --change <change-id> [--json]',
     '  acu archive <change-id> [--json]',
     '',
     '平台标识：dsh、claude-code、codex、cursor、github-copilot、gemini-cli、opencode；',

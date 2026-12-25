@@ -23,6 +23,7 @@ import type { CliRuntime } from '../runtime.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { reasonOf, usageError } from '../usage.js';
 import { formatIssues, type ParseResult } from './options.js';
+import { readReviewHistory } from './review-history.js';
 import { loadVerificationState } from './verification-context.js';
 
 interface ArchiveOptions {
@@ -263,16 +264,18 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
         : `缺少审核报告 ${reviewFile}；必须先通过 /acu-review 并在 review.md 写出「- 结论：通过」，才能归档。`,
     );
   }
+  const reviewHistory = readReviewHistory(cwd, changeId);
   const inspection = inspectReviewText(reviewText, {
     file: reviewFile,
     changeId,
     checks: readChecks(cwd),
+    history: reviewHistory.entries,
   });
-  if (inspection.issues.length > 0) {
+  if (reviewHistory.issues.length > 0 || inspection.issues.length > 0) {
     return reject(
       'archive.review-invalid',
       `审核报告不合格，不能归档（${reviewFile}）：`,
-      inspection.issues,
+      [...reviewHistory.issues, ...inspection.issues],
     );
   }
   if (inspection.report.verdict !== '通过') {
@@ -416,6 +419,7 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
     changeId,
     checks: readChecks(cwd),
     verificationState: loadedVerification.state,
+    history: reviewHistory.entries,
   });
   if (finalInspection.issues.length > 0) {
     return reject(

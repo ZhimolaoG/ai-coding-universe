@@ -17,6 +17,7 @@ acu --version
 | `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过、证据与验证阻断的版本化状态 |
 | `acu verify --change <change-id> --item <V#>` | 真实执行工具执行验证项的命令并保存可过期的执行记录 |
 | `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register\|not-applicable> --confirm` | 记录用户明确确认的检查登记或不适用决定；只有登记才差量修改配置 |
+| `acu review-archive --change <change-id>` | 开始新一轮审核前把当前完整审核报告原样归档到 `review-history/`，不覆盖已有历史 |
 | `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
 
 `acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.2`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
@@ -29,7 +30,7 @@ acu --version
 | `1` | 校验失败或操作被拒绝 |
 | `2` | 用法错误（未知命令或选项、缺少参数、无效参数） |
 
-普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`observe` 在观察结果为 `failed` 时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
+普通输出为中文并写到标准输出；错误写到标准错误。`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`review-archive`、`archive` 支持 `--json`：此时标准输出只有一个合法 JSON 文档，不夹带日志；失败时也输出结构化 JSON（用法错误仍写到标准错误并以 `2` 退出）。未知命令不产生任何写操作并返回用法错误。`verification` 在存在验证阻断时以 `1` 退出（仍输出完整状态，`ok` 只表示读取成功）；`verify` 在真实命令退出码非 0 或无法执行时以 `1` 退出；`observe` 在观察结果为 `failed` 时以 `1` 退出；`check-decision` 在未明确带 `--confirm` 时以用法错误 `2` 退出且不写文件。
 
 ## `acu init`
 
@@ -70,6 +71,7 @@ acu validate [--change <change-id>] [--json]
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
 - 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions（若存在，校验检查登记决定记录）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
+- 存在 `acu/changes/<change-id>/review-history/` 时，同时校验审核历史关系：当前 `review.md` 声明 `- 轮次：N`，第 1…N−1 轮完整报告必须按 `001.md`、`002.md`……保存且轮次连续；上一轮每个阻塞项必须在 `## 旧阻塞关闭核对` 中逐项写「已关闭」或「未关闭」并给出具体 `证据：`；已关闭的不得仍在当前 `## 阻塞项`，未关闭的必须保留；当前阻塞编号不得重复，新问题必须使用从未使用过的更大编号，同一问题回归沿用原编号。缺项、含糊证据、非法引用、旧轮次被改写或历史缺失分别报告稳定错误码（如 `review.missing-blocker-closure`、`review.blocker-closure-evidence-missing`、`review.invalid-blocker-reference`、`review.history-missing`、`review.history-ahead`），并要求把旧报告原文补齐到对应 `review-history/NNN.md`。`validate` 只读，不修改当前或历史报告。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
 - 发现问题时以退出码 1 结束，并输出带文件、可得时的行号、稳定错误码与中文说明的问题。
 
@@ -205,6 +207,20 @@ acu check-decision --change <change-id> --candidate <candidate-id> --decision <r
 
 `--json` 成功输出 `{ version: 1, ok: true, changeId, configChanged, decision }`，`decision` 是新增的决定记录；`configChanged` 只有登记且实际写入配置时为 `true`。拒绝时输出 `{ version: 1, ok: false, code, message, changeId }`（例如 `registration.candidate-not-found`、`registration.no-gap`、`registration.already-decided`、`registration.write-failed`），校验问题输出 `{ version: 1, ok: false, issues }`（例如 `registration.invalid-decisions`）。非 JSON 模式输出中文决定摘要。
 
+## `acu review-archive`
+
+```text
+acu review-archive --change <change-id> [--json]
+```
+
+开始新一轮审核前**先归档、再撰写、最后校验**。这条命令把当前 `acu/changes/<change-id>/review.md` 的完整原文逐字节移动到 `acu/changes/<change-id>/review-history/NNN.md`（第 1 轮为 `001.md`，第 2 轮为 `002.md`……），成功后当前 `review.md` 暂时不存在，等待审核阶段撰写下一轮；旧报告是当前最新结论，后续命令仍只读取 `review.md`。
+
+- 只归档当前报告并新建下一份历史文件；目标已存在、轮次与历史不连续、当前报告结构/编号/关闭核对不合法、历史缺失或目录不可读时拒绝且不修改任何文件；绝不覆盖已有历史。
+- 归档前只按报告自身格式、稳定阻塞编号和已归档轮次的关系校验，不按当前验证状态重验历史结论——旧报告保留当时的结论、阻塞项和证据快照。当前报告是缺少稳定阻塞编号的旧格式时，先在尚未归档的当前 `review.md` 中补 `- 轮次：1`、`- B1：` 等编号与首轮关闭核对，再归档；已归档历史不得改写。
+- 新报告要求 `- 轮次：N`、稳定阻塞编号 `B1：`/`B2：`……与 `## 旧阻塞关闭核对`：上一轮每个未关闭阻塞都以 `已关闭` 或 `未关闭` 出现并写 `证据：`；只写“已处理”、空泛描述、遗漏、重复编号或引用上一轮不存在的编号都会被 `acu validate` 拒绝。历史缺失时校验会要求把对应轮次完整报告原文补齐到 `review-history/NNN.md`，不能删除旧项或改写旧结论。
+
+`--json` 成功输出 `{ version: 1, ok: true, changeId, archivedRound, archivedFile, nextRound }`，例如 `archivedRound: 1, archivedFile: "acu/changes/<change-id>/review-history/001.md", nextRound: 2`。失败时输出 `{ version: 1, ok: false, code, message, changeId, issues? }`（例如 `review-archive.missing-review`、`review-archive.invalid-report`、`review-archive.target-exists`），退出码为 1。
+
 ## `acu archive`
 
 ```text
@@ -215,6 +231,7 @@ acu archive <change-id> [--json]
 
 - `acu/changes/<change-id>/` 存在且 `acu/archive/<change-id>/` 不存在；
 - `review.md` 存在、结构有效、结论为“通过”且阻塞项为“无”；
+- 当前 `review.md` 与 `review-history/NNN.md` 的轮次、旧阻塞关闭核对、稳定编号关系全部合法（历史缺失或旧项遗漏都拒绝归档）；
 - 审核报告与 ACU 统一计算的当前验证状态一致（`currentlyVerified` 为 true 且没有验证阻断）；证据、配置或输入在审核后变化时会以 `archive.verification-blocked` 拒绝；
 - 缺陷修复流程的 `diagnosis.md` 存在、结构有效且状态为“已修复”；
 - 适用流程包含“任务清单”时存在 `tasks.md`；只要 `tasks.md` 存在，其中每个任务必须已完成（`[x]`）；
