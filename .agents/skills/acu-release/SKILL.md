@@ -1,77 +1,64 @@
 ---
 name: acu-release
-description: "【仅用户显式调用】本仓库专用的一键发布（/acu-release）：跑完整检查，提交并推送当前改动，创建并自动合并 GitHub PR，升版本、打 tag，等待 Publish to npm 并核对 npm latest。"
+description: "【仅用户显式调用】/acu-release 本仓库的一键发布：本地并行预检、升版本、GitHub API 推送并创建 PR、等待 CI、merge、打 tag、等待 npm 发布并核对 latest。"
 disable-model-invocation: true
+license: MIT
 ---
 
 # /acu-release：本仓库的一键发布
 
-仅当用户显式输入 `/acu-release` 时执行。只服务 `ZhimolaoG/ai-coding-universe` 这个仓库；它不是 ACU 产品的入口技能，不随 npm 包发布。用户已经把整条发布链交给你：一次调用做完，不逐步确认，不要让他盯着。只有无法继续的失败才停下来报告。
+仅当用户显式输入 `/acu-release` 时执行。只服务 `ZhimolaoG/ai-coding-universe`；不是 ACU 产品入口技能，不随 npm 包发布。用户已把整条发布线交给本次调用：不要逐步确认；只有无法继续的失败才停下。
 
-## 发布线
+## 默认路径：使用发布执行器
 
-```text
-npm run ci
-  → 升版本 + 同步当前版本文案
-  → commit + push 发布分支
-  → 创建 PR → 等 CI → merge 到 main
-  → 打 tag vX.Y.Z
-  → Publish to npm（verify → publish）
-  → 核对 registry 的 dist-tags.latest
+先做只读起点核对：`git status --short`、`git branch --show-current`、`git log --oneline -5`、`git remote -v`，并确认 `package.json`、`docs/releasing.md`、`.github/workflows/publish-npm.yml` 没有改变发布线。
+
+- 如果用户通过参数给了版本，传给 `--version`；否则省略，执行器升下一个 patch（0.1.1 → 0.1.2 只是示例）。
+- 在仓库根运行：
+
+```bash
+node scripts/release.mjs [--version X.Y.Z] [--title "PR 标题"]
 ```
 
-- 仓库：`origin` → `https://github.com/ZhimolaoG/ai-coding-universe.git`；默认分支 `main`；npm 包 `ai-coding-universe`。
-- 发布成功的判据：PR 已合并、`main` 上有 tag `vX.Y.Z`、该 tag 触发的 `Publish to npm` run 结论为 success、`https://registry.npmjs.org/ai-coding-universe` 的 `dist-tags.latest` 是 `X.Y.Z`。
-- 任何一步失败：停下，给失败步骤、原始报错与链接；不要 force push、不要绕过失败检查、不要覆盖 npm 已发布版本、不要泄露 token。
+执行器需要 GitHub 凭据。它优先读环境变量 `GH_TOKEN`，否则自己运行 `git credential fill`（`protocol=https`、`host=github.com`）。受限沙箱报 `sh.exe … couldn't create signal pipe` 时，只对凭据步骤提权重试，或在高权限同一进程里取得凭据并仅通过环境变量 `GH_TOKEN` 传入。**绝不回显或写入 token**。
 
-## 已知环境
+执行器一次完成整条链路：
 
-- `gh` CLI 在本机通常不可用，`github.com:443` 的 git 直连可能超时；`api.github.com` 可达。推送、PR、tag 与轮询用 GitHub REST API 兜底：见 `references/github-api.md`。
-- GitHub 凭据用 `git credential fill`（`protocol=https`、`host=github.com`）取得，只留在环境变量里，绝不回显或写进文件。受限沙箱里它可能报 `sh.exe … couldn't create signal pipe`，此时申请提权重试该命令。
-- `npm run ci` 里的 `check:pack` 可能因为 npm cache 权限失败；可把 `npm_config_cache` 指到仓库内临时目录，跑完删除。
+1. 检查工作区、无新提交、目标版本是否已上 npm，以及当前分支是否包含远端 main。
+2. 创建 `release/<新版本>`，用 `npm version`（无参数时等价于 `npm version patch --no-git-tag-version`）升版本，同步当前版本文档与测试。
+3. 只运行**一次** `npm run ci:parallel`：先构建一次，再并行运行技能契约、类型检查、lint 与全部测试，随后文档/打包检查。
+4. 提交版本改动，用 Git Data API 回放本地提交：Git blob 上传使用有界并发，远端分支 SHA 必须等于本地 HEAD。
+5. 用 API `POST /pulls` 创建 PR，等待全部 check-runs 成功，再用 `PUT /pulls/{n}/merge` 和 `merge_method: "merge"` 合并，记下 `merge_commit_sha`。
+6. 在该 main SHA 上创建 tag `vX.Y.Z`；等待标签触发的 `Publish to npm` run 完成且结论 success。
+7. 轮询 registry，直到 `dist-tags.latest` 为 `X.Y.Z`。若 run success 但 registry 不更新，报 Staged Publishing，提醒用户到 npmjs.com → Staged Packages 完成 2FA Approve，不把暂存当成功。
 
-## 步骤
+执行器成功退出后，用简短中文报告：新版本号、PR URL、main SHA、tag、Publish to npm run URL 与结论、npm latest 核对结果。
 
-### 1. 确认起点与要发布的内容
+## 为什么更快
 
-- 在仓库根运行：`git status --short`、`git branch --show-current`、`git log --oneline -5`、`git remote -v`。
-- 读 `docs/releasing.md`、`package.json`、`.github/workflows/publish-npm.yml` 确认流程没有变。
-- 工作区没有改动、当前分支也没有领先 `main` 的提交：停下，说明没有可发布的内容。
-- 记下原始分支；最终新分支叫 `release/<新版本>`。
+- 版本改动后只跑一次完整本地预检，不再在升版本前后各跑一次。
+- `ci:parallel` 复用第一次构建的 dist，独立检查并行执行。
+- CI 的 push 触发只覆盖 main；发布分支的 push 不再先跑一轮，创建 PR 后只跑一轮。标签由 Publish 工作流调用 verify，不另跑独立 CI。
+- 发布分支不再通过会超时的 git push 或逐提交串行上传；Git Data API 的 blob 上传并发执行。
 
-### 2. 本地检查
+## 失败恢复
 
-运行 `npm run ci`，必须全绿。失败就停下报告；不发布。
+执行器失败时会打印失败阶段和原始错误后退出；不要 force push、不要绕过失败检查、不要覆盖 npm 已发布版本、不要泄露 token。
 
-### 3. 选版本并同步
+- 本地预检失败：修复后重新运行 `npm run ci:parallel`；工作区此时可能有待提交的版本改动，别盲目重跑整个发布。
+- PR 检查失败或冲突：停下，给 PR 与失败 run 的链接，不继续 tag。
+- tag 工作流失败：报告 run URL、失败 job 与原始报错；同一个版本不能重试 npm publish，修好后升新版本重新走完整流程。
+- 已成功的步骤不要重复做；需要手动续跑时按下列兜底步骤从失败点继续。GitHub REST 细节见 `references/github-api.md`。
 
-- 读当前 `package.json` 的 version，再读 `https://registry.npmjs.org/ai-coding-universe` 的 `versions` 与 `dist-tags.latest`。
-- 用户用参数给了版本就用它；否则升下一个 patch：`npm version patch --no-git-tag-version`（0.1.1 → 0.1.2）。
-- 用 `git grep -n "<旧版本>"` 找出**当前版本**的引用并改成新版本，至少：`README.md` 开头、`docs/releasing.md` 的当前状态/命令示例/当前版本号、`site/index.md`、`site/guide/cli.md` 的 `--version` 示例、`tests/check-pack.test.mjs`、`tests/release-config.test.mjs`；`package.json` 与 `package-lock.json` 由 `npm version` 改。
-- 保留历史表述（例如 `第一版（0.1.0）`、`site/guide/scope.md` 的 0.1.0、`docs/adr` 与 `.scratch` 里的历史）。改完再跑 `npm run ci`。
-- 若 npm 上已有目标版本：停下，不重复发布。
+## 手动兜底（仅在执行器不可用或中断后）
 
-### 4. 提交与推送
+1. 用 `git status` 确认起点；有改动先按内容提交。运行 `npm run ci`（或 `npm run ci:parallel`）且必须全绿；失败即停。
+2. 读 registry 的 `versions` 与 `dist-tags.latest`，目标已存在就停。用 `npm version patch --no-git-tag-version` 或指定版本；用 `git grep` 找当前版本，只改当前引用，保留历史版本表述。改完再跑检查。
+3. `git switch -c release/<新版本>`；只暂存发布文件并提交，提交说明如 `chore: 将版本升到 X.Y.Z 并同步文档与测试`。
+4. `git push -u origin release/<新版本>`。直连超时或受限时按 `references/github-api.md` 用 Git Data API 回放提交并创建同名分支；远端 SHA 必须等于本地 HEAD。
+5. API `POST /pulls` 创建 PR；正文用 `## Summary` / `## Evidence`（Before/After）/ `## Merge Danger`（Door、Blast Radius）。等全部检查通过后 `PUT /pulls/{n}/merge`，必须 merge commit、不要 squash/rebase；确认 `merged` 并记下 `merge_commit_sha`。
+6. 在 main SHA 上只创建一次 tag `vX.Y.Z`。等标签触发的 `Publish to npm` run `status == completed` 且 `conclusion == success`；失败停，给 run 链接、失败 job/step 与报错原文。
+7. 轮询 registry 的 `dist-tags.latest`；若工作流成功但 registry 不变，按 Staged Publishing 提示用户去 npmjs.com → Staged Packages 做 2FA Approve。
+8. 结束时用简短中文摘要汇报，不追问。
 
-- 从当前 HEAD 切新分支：`git switch -c release/<新版本>`。
-- 只暂存要发布的文件（不要 `git add -A` 扫进临时文件）。先提交现有改动（按内容写中文 message：`feat:` / `fix:` 等），再提交版本改动：`chore: 将版本升到 X.Y.Z 并同步文档与测试`。
-- 推送到 GitHub：`git push -u origin release/<新版本>`。若超时或用不了 `gh`：按 `references/github-api.md` 的 Git Data API 方法创建同名远端分支；**远端 SHA 必须等于本地 HEAD** 才能继续。
-- 记录本地 HEAD SHA。
-
-### 5. 创建 PR、等 CI、合并
-
-- 创建指向 `main` 的 PR（`gh pr create` 或 API `POST /pulls`），记录 PR 号与 URL。标题用中文概述本次发布（若只有版本提交，用 `chore: 发布 vX.Y.Z` 之类）。正文用 `## Summary` / `## Evidence`（Before/After）/ `## Merge Danger`（Door、Blast Radius）。
-- 等 PR 的检查结束并全部通过；用 `gh pr checks --watch` 或 API 看 check-runs 与 workflow runs，轮询到完成为止，不要问用户“要不要等”。
-- 全部通过后合并到 `main`（`gh pr merge --merge` 或 API `PUT /pulls/{n}/merge`，使用 merge commit，**不要** squash/rebase）。确认 merged 为 true，记下 `merge_commit_sha`（也是新的 main SHA）。
-- 检查失败或有冲突：停下，给 PR 与失败 run 的链接，不继续打 tag。
-
-### 6. tag 与发布
-
-- 在合并后的 main SHA 上创建 tag `vX.Y.Z`：`git tag vX.Y.Z <main-sha> && git push origin vX.Y.Z`；git 不通时用 API `POST /git/refs`（ref=`refs/tags/vX.Y.Z`，sha=main SHA）。tag 只创建一次。
-- 等该 tag 触发的 `Publish to npm`（`.github/workflows/publish-npm.yml`）run 完成：从 `GET /actions/runs?per_page=20` 找到 `head_branch == "vX.Y.Z"` 的 run，每 10–20 秒查一次 `GET /actions/runs/{id}`，直到 `status == completed`；必须 `conclusion == success`。
-- 然后轮询 `https://registry.npmjs.org/ai-coding-universe` 直到 `dist-tags.latest === X.Y.Z`（可能要几十秒到几分钟）。如果 registry 一直不变而 run 是 success：很可能是 npm 的 **Staged Publishing** 正在等维护者去 npmjs.com → Staged Packages 点 2FA 的 Approve；明确告诉用户要点哪里，不要把注册表未更新当成成功。
-- 失败：报告 run URL、失败 job/step 与报错原文；不要用同一个版本重试 npm publish。若要重发，回到第 3 步升一个新版本并重新走 PR 流程。
-
-### 7. 汇报
-
-用简短中文摘要结束：新版本号、PR URL、合并后的 main SHA、tag、Publish to npm run URL 与结论、npm `latest` 核对结果；若需要去 npmjs 做 2FA Approve，明确写出。结束时不再追问。
+任何阶段都坚持：**不要 force push**、**不要泄露 token**、不要绕过失败检查。

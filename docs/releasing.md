@@ -28,7 +28,9 @@ npm run ci
 
 ## 本仓库的一键发布：`/acu-release`
 
-本仓库维护者在 Agent 中显式输入 `/acu-release`，即可使用仓库专用的 `acu-release` 技能（`.agents/skills/acu-release/SKILL.md`，不随 npm 包发布）。它会串起本页的手动流程：本地 `npm run ci` → 升版本并同步当前版本文案 → 提交、推送并创建 PR → 等 CI 通过后合并到 `main` → 打与版本一致的 tag → 等 `Publish to npm` 成功 → 核对 npm `latest`。任何一步失败都会停下并报告工作流链接；若 npm 采用 Staged Publishing，仍需维护者在 npmjs.com 完成 2FA 审批。
+本仓库维护者在 Agent 中显式输入 `/acu-release`，即可使用仓库专用的 `acu-release` 技能（`.agents/skills/acu-release/SKILL.md`，不随 npm 包发布）。默认执行器 `node scripts/release.mjs [--version X.Y.Z]` 会串起整条发布链：只跑一次 `npm run ci:parallel`（一次构建、独立检查并行）→ 升版本并同步当前版本文案 → 提交并用 GitHub Git Data API 并发上传本地提交 → 创建 PR → 等 CI 通过后 merge → 打 tag → 等 `Publish to npm` 成功 → 核对 npm `latest`。
+
+CI 的普通 push 触发只覆盖 `main`，发布分支在创建 PR 后跑一轮矩阵，避免分支 push 与 PR 各跑一遍；标签由发布工作流调用可复用的 verify。执行器直接用 API 回放本地提交，不再等待可能失败的 git push。任何一步失败都会停下并报告阶段与原始错误；若 npm 采用 Staged Publishing，仍需维护者在 npmjs.com 完成 2FA 审批。手动兜底步骤与 GitHub API 细节见技能和其参考文件。
 
 ## npm 打包校验
 

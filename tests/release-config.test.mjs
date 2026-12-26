@@ -45,13 +45,15 @@ function needsList(job) {
 const manifest = JSON.parse(read('package.json'));
 
 describe('发布配置：GitHub Actions CI', () => {
-  it('在 push 与 pull_request 时运行，并可被发布工作流复用', () => {
+  it('只在 main 推送、pull_request 与可复用调用时运行，避免发布分支和标签重复跑 CI', () => {
     const { workflow } = readWorkflow('ci.yml');
     const triggers = workflow.on;
     assert.ok(triggers, 'ci.yml 应声明 on');
     for (const event of ['push', 'pull_request', 'workflow_call']) {
       assert.ok(event in triggers, `ci.yml 应响应 ${event}`);
     }
+    assert.deepEqual(triggers.push.branches, ['main'], '分支 push 只应覆盖 main，避免 PR 与发布分支重复');
+    assert.equal(triggers.push.tags, undefined, '发布标签由发布工作流调用 verify，不应再触发独立 CI');
   });
 
   it('覆盖 Ubuntu 与 Windows，以及 Node.js 20 与当前 LTS', () => {
