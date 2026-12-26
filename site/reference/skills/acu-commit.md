@@ -11,6 +11,7 @@
 - 用户显式调用 `/acu-commit`，且目标活跃变更存在；多个活跃变更时先让你选择。
 - `review.md` 存在、结构有效、结论为“通过”且 `## 阻塞项` 为“无”。
 - 重新调用 `acu verification --change <change-id> --json`：`currentlyVerified` 为 true 且 `verificationBlocks` 为空（没有缺失、未运行、失败、过期、外部前提缺失、待用户确认或未决检查登记）；审核报告里的验证项状态与当前证据记录编号（执行记录 `E#` 或观察记录 `O#`）必须仍与当前状态一致。
+- **迁移闸门**：`migration.required` 为 true、`acu validate` 报 `migration.required` 或 `acu archive` 返回 `archive.migration-required` 时，说明“需要迁移”并立即停止，不得归档、暂存或提交。按 `migration.gaps` 返回 `/acu-tasks` 补录验证项、`/acu-implement` 取得新证据或 `/acu-review` 先原样保留旧报告再写新审核；旧 `[x]`、旧文字通过、旧自动检查与旧报告不会升级为当前证据，不自动改写或把旧结论改成通过。
 - 证据、配置或输入在审核后发生改变，或最新审核不是通过时停止并重新 `/acu-review`；不能手写通过、改写证据或绕过验证阻断。外部或观察验收不能用测试桩或风险接受替代，其必需义务只能通过修改已确认的规范移除。
 - 适用流程包含“任务清单”时 `tasks.md` 存在；只要 `tasks.md` 存在，全部任务都是 `[x]`。
 - 最终检查（`acu/config.yaml` 中已配置的命令与 `acu validate --change <change-id>`）通过。

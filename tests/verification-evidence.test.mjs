@@ -465,7 +465,7 @@ describe('acu verify：真实执行产生可过期的执行证据', () => {
       );
       project.write(
         'acu/changes/add-login/review.md',
-        '# 审核报告：add-login\n\n- 结论：通过\n',
+        '# 审核报告：add-login\n\n- 结论：通过\n- 轮次：1\n',
       );
       project.write('acu/changes/add-login/notes.md', '人工记账备注，不属于验证输入。\n');
 

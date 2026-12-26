@@ -135,7 +135,7 @@ export function runReviewArchive(
     );
   }
   const report = inspection.report;
-  if (report.blockerItems.some((item) => item.id === null)) {
+  if (report.historyFormat && report.blockerItems.some((item) => item.id === null)) {
     return reject(
       'review-archive.blockers-unidentified',
       `当前审核报告的阻塞项缺少稳定编号，无法在下一轮逐项核对关闭情况；请先在当前 review.md 中为每条阻塞项写上「B1：」「B2：」这样的稳定编号与轮次（当前报告尚未归档，可以补齐），再归档；不得改写已经归档的历史报告。`,

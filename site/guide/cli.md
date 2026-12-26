@@ -13,8 +13,8 @@ acu --version
 | `acu init` | 安装 ACU 技能、创建数据目录并写入受管入口指引 |
 | `acu update` | 更新已安装的 ACU 技能与受管入口指引 |
 | `acu validate` | 校验 ACU 配置、变更提案、诊断记录、规范增量、任务与审核报告 |
-| `acu status` | 查看活跃变更、任务进度与下一步建议 |
-| `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过、证据与验证阻断的版本化状态 |
+| `acu status` | 查看活跃变更、任务进度、迁移需求与下一步建议 |
+| `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过、迁移需求、证据与验证阻断的版本化状态 |
 | `acu verify --change <change-id> --item <V#>` | 真实执行工具执行验证项的命令并保存可过期的执行记录 |
 | `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register\|not-applicable> --confirm` | 记录用户明确确认的检查登记或不适用决定；只有登记才差量修改配置 |
 | `acu review-archive --change <change-id>` | 开始新一轮审核前把当前完整审核报告原样归档到 `review-history/`，不覆盖已有历史 |
@@ -72,6 +72,7 @@ acu validate [--change <change-id>] [--json]
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
 - 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions / reopens（若存在，校验检查登记决定与重开记录）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
+- 迁移核对是独立闸门：存在 `tasks.md` 但没有新格式 `## 验证项`，或当前 `review.md` 仍是旧格式时，`acu validate` 报告 `migration.required`，消息逐项说明缺少的验证项、当前证据或新审核并引导补录，退出码为 1。旧格式任务、旧文字通过、旧自动检查与旧报告不会被自动改写或升级成当前证据；旧审核只是可读的格式兼容快照，不能继续作为当前通过依据。新格式变更不会因尚未运行验证或尚无审核被误报迁移，仍按前面的正常验证阻断处理；已归档变更不参与活跃校验。
 - 任务校验拒绝依赖未完成却仍勾选为完成的下游任务（`task.completed-with-incomplete-dependency`），因此 `acu reopen` 的连带范围必须覆盖全部已完成下游；只改回上游任务而留下下游 `[x]` 的状态不能继续验收。
 - 存在 `acu/changes/<change-id>/review-history/` 时，同时校验审核历史关系：当前 `review.md` 声明 `- 轮次：N`，第 1…N−1 轮完整报告必须按 `001.md`、`002.md`……保存且轮次连续；上一轮每个阻塞项必须在 `## 旧阻塞关闭核对` 中逐项写「已关闭」或「未关闭」并给出具体 `证据：`；已关闭的不得仍在当前 `## 阻塞项`，未关闭的必须保留；当前阻塞编号不得重复，新问题必须使用从未使用过的更大编号，同一问题回归沿用原编号。缺项、含糊证据、非法引用、旧轮次被改写或历史缺失分别报告稳定错误码（如 `review.missing-blocker-closure`、`review.blocker-closure-evidence-missing`、`review.invalid-blocker-reference`、`review.history-missing`、`review.history-ahead`），并要求把旧报告原文补齐到对应 `review-history/NNN.md`。`validate` 只读，不修改当前或历史报告。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
@@ -104,10 +105,11 @@ acu status [--change <change-id>] [--json]
 | `id` | 变更 ID（目录名） |
 | `title` | 提案一级标题去掉“变更提案：”前缀；缺失时回退为变更 ID |
 | `size` | 提案声明的规模（`小` / `中` / `大`）；未声明或非法时为 `null` |
-| `stage` | 推断阶段：`初始化`、`待讨论`、`缺陷修复`、`规范设计`、`任务清单`、`实现`、`审核` 或 `提交` |
+| `stage` | 推断阶段：`初始化`、`待讨论`、`缺陷修复`、`规范设计`、`任务清单`、`需要迁移`、`实现`、`审核` 或 `提交` |
 | `tasks` | 无 `tasks.md` 时为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }` |
 | `next` | 建议显式调用的入口，例如 `/acu-spec`、`/acu-implement`、`/acu-review`、`/acu-commit` |
 | `reason` | 中文理由 |
+| `migration` | 旧活跃变更需要补录时为 `{ version: 1, required: true, gaps }`，`gaps` 逐项给出 `code`、`artifact`、`message` 与 `verificationItems`；否则为 `null`。缺口按 `verification-items` → `current-evidence` → `review` 排列，分别指向 `/acu-tasks`、`/acu-implement`、`/acu-review` |
 
 示例（`tasks` 的值为对象时）：
 
@@ -124,13 +126,14 @@ acu status [--change <change-id>] [--json]
       "stage": "提交",
       "tasks": { "done": 3, "total": 3 },
       "next": "/acu-commit",
-      "reason": "审核结论为「通过」；请运行 /acu-commit 归档并在确认后创建本地提交，推送由用户另行运行 /acu-push。"
+      "reason": "审核结论为「通过」；请运行 /acu-commit 归档并在确认后创建本地提交，推送由用户另行运行 /acu-push。",
+      "migration": null
     }
   ]
 }
 ```
 
-未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；流程含缺陷修复且 `diagnosis.md` 缺失、无效或状态不是 `已修复` → `/acu-bugfix`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。缺陷修复流程有 `diagnosis.md` 但状态为 `进行中`、`已定位` 或 `受阻` 时，阶段为 `缺陷修复`、下一步为 `/acu-bugfix`；`已修复` 且审核通过后下一步为 `/acu-commit`。
+未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；提案缺失或流程缺失 → `/acu-discuss`；旧活跃变更缺少新验证模型产物 → `需要迁移`（缺验证项 / 当前证据 / 新审核分别导向 `/acu-tasks` / `/acu-implement` / `/acu-review`）；流程含缺陷修复且 `diagnosis.md` 缺失、无效或状态不是 `已修复` → `/acu-bugfix`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。缺陷修复流程有 `diagnosis.md` 但状态为 `进行中`、`已定位` 或 `受阻` 时，阶段为 `缺陷修复`、下一步为 `/acu-bugfix`；`已修复` 且审核通过后下一步为 `/acu-commit`。
 
 ## `acu verification`
 
@@ -138,9 +141,9 @@ acu status [--change <change-id>] [--json]
 acu verification --change <change-id> [--json]
 ```
 
-只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。存在验证阻断时仍输出完整状态并以 `1` 退出；没有阻断时为 `0`。
+只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。存在验证阻断或 `migration.required` 为 true 时仍输出完整状态并以 `1` 退出；都成立时为 `0`。需要迁移时人类可读输出包含「迁移状态：需要迁移」与逐项缺口说明。
 
-`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`：
+`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`、`migration`：
 
 | 字段 | 含义 |
 |---|---|
@@ -153,6 +156,7 @@ acu verification --change <change-id> [--json]
 | `evidence` | 按时间顺序列出全部证据记录摘要。执行记录为 `{ id, kind: "execution-record", verificationItem, command, workingDirectory, exitCode, signal, outcome, startedAt, endedAt, inputFingerprint, inputFingerprintVersion, attachments, failureReason, applicable, current }`；观察证据为 `{ id, kind: "observation-evidence", verificationItem, observer, operation, outcome, observedAt, recordedAt, userConfirmed, confirmedAt, inputFingerprint, inputFingerprintVersion, attachments, applicable, current }`。`applicable` 表示输入指纹仍与当前工作状态一致且外部环境前提未缺失，`current` 表示它是当前证据 |
 | `checkRegistration` | `{ candidates, gaps, decisions }`：只针对接受工具执行且有相关脚本的已声明验证项列出检查登记候选，并报告仍未关闭的缺口与保留的用户决定（详见下节） |
 | `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项。登记缺口另带 `registrationCandidate`，其 `verificationItem` 为 `null`，只用 `tasks` 与 `requirements` 关联适用验证项 |
+| `migration` | `{ version: 1, required, gaps }`。旧活跃变更的任务清单没有 `## 验证项`，或当前审核仍是旧格式时 `required` 为 true；`gaps` 逐项给出 `{ code, artifact, message, verificationItems }`，`code` 为 `migration.verification-items-missing`、`migration.current-evidence-missing` 或 `migration.new-review-missing`。新格式变更与没有旧格式痕迹的变更 `required` 为 false 且 `gaps` 为空；普通未运行、失败或过期仍只形成原有验证阻断 |
 
 `requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败结果）、`verification.stale`（有旧记录但输入指纹已变化）、`verification.prerequisites-missing`（声明的环境变量缺失，消息列出变量名）、`verification.confirmation-required`（需要用户确认的观察尚无用户确认）、`verification.registration-gap`（仍有未决检查登记缺口）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。`currentlyVerified` 只表示必需验证项当前是否有适用且满足标准的验证证据，不包含检查登记是否已决；只要 `verificationBlocks` 非空（包括仅有未决登记缺口、外部前提缺失或待用户确认），任务就不能标为完成，命令也以 `1` 退出。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
 
@@ -218,8 +222,8 @@ acu review-archive --change <change-id> [--json]
 开始新一轮审核前**先归档、再撰写、最后校验**。这条命令把当前 `acu/changes/<change-id>/review.md` 的完整原文逐字节移动到 `acu/changes/<change-id>/review-history/NNN.md`（第 1 轮为 `001.md`，第 2 轮为 `002.md`……），成功后当前 `review.md` 暂时不存在，等待审核阶段撰写下一轮；旧报告是当前最新结论，后续命令仍只读取 `review.md`。
 
 - 只归档当前报告并新建下一份历史文件；目标已存在、轮次与历史不连续、当前报告结构/编号/关闭核对不合法、历史缺失或目录不可读时拒绝且不修改任何文件；绝不覆盖已有历史。
-- 归档前只按报告自身格式、稳定阻塞编号和已归档轮次的关系校验，不按当前验证状态重验历史结论——旧报告保留当时的结论、阻塞项和证据快照。当前报告是缺少稳定阻塞编号的旧格式时，先在尚未归档的当前 `review.md` 中补 `- 轮次：1`、`- B1：` 等编号与首轮关闭核对，再归档；已归档历史不得改写。
-- 新报告要求 `- 轮次：N`、稳定阻塞编号 `B1：`/`B2：`……与 `## 旧阻塞关闭核对`：上一轮每个未关闭阻塞都以 `已关闭` 或 `未关闭` 出现并写 `证据：`；只写“已处理”、空泛描述、遗漏、重复编号或引用上一轮不存在的编号都会被 `acu validate` 拒绝。历史缺失时校验会要求把对应轮次完整报告原文补齐到 `review-history/NNN.md`，不能删除旧项或改写旧结论。
+- 归档前只按报告自身格式、稳定阻塞编号和已归档轮次的关系校验，不按当前验证状态重验历史结论——旧报告保留当时的结论、阻塞项和证据快照。当前 `review.md` 是旧格式旧活跃变更时，不补写轮次、不把旧阻塞编号或旧“通过”升级成新格式；`acu review-archive` 可以直接把这份旧报告逐字节**原样**保留到下一份 `review-history/NNN.md`，随后由新报告独立核对当前证据。已归档历史不得改写。
+- 新报告要求 `- 轮次：N`、稳定阻塞编号 `B1：`/`B2：`……与 `## 旧阻塞关闭核对`：上一轮每个未关闭阻塞都以 `已关闭` 或 `未关闭` 出现并写 `证据：`；只写“已处理”、空泛描述、遗漏、重复编号或引用上一轮不存在的编号都会被 `acu validate` 拒绝。只读保留的旧格式历史报告没有稳定编号，不与新报告建立逐项关闭核对链；从新报告开始的新阻塞仍使用稳定编号与完整关闭核对。历史缺失时校验会要求把对应轮次完整报告原文补齐到 `review-history/NNN.md`，不能删除旧项或改写旧结论。
 
 `--json` 成功输出 `{ version: 1, ok: true, changeId, archivedRound, archivedFile, nextRound }`，例如 `archivedRound: 1, archivedFile: "acu/changes/<change-id>/review-history/001.md", nextRound: 2`。失败时输出 `{ version: 1, ok: false, code, message, changeId, issues? }`（例如 `review-archive.missing-review`、`review-archive.invalid-report`、`review-archive.target-exists`），退出码为 1。
 
@@ -247,6 +251,7 @@ acu archive <change-id> [--json]
 把审核通过的活跃变更归档，并把它的规范增量合并进主规格。前置条件（任一不满足就在写文件前拒绝，退出码 1）：
 
 - `acu/changes/<change-id>/` 存在且 `acu/archive/<change-id>/` 不存在；
+- 不缺少新验证模型产物：旧活跃变更需要迁移时以 `archive.migration-required` 拒绝，先按迁移缺口补录、重验、保留旧报告并写新审核，不能直接归档或改写旧产物绕过；
 - `review.md` 存在、结构有效、结论为“通过”且阻塞项为“无”；
 - 当前 `review.md` 与 `review-history/NNN.md` 的轮次、旧阻塞关闭核对、稳定编号关系全部合法（历史缺失或旧项遗漏都拒绝归档）；
 - 审核报告与 ACU 统一计算的当前验证状态一致（`currentlyVerified` 为 true 且没有验证阻断）；证据、配置或输入在审核后变化时会以 `archive.verification-blocked` 拒绝；

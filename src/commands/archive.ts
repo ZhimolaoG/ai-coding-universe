@@ -24,7 +24,7 @@ import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.
 import { reasonOf, usageError } from '../usage.js';
 import { formatIssues, type ParseResult } from './options.js';
 import { readReviewHistory } from './review-history.js';
-import { loadVerificationState } from './verification-context.js';
+import { loadMigrationState, loadVerificationState } from './verification-context.js';
 
 interface ArchiveOptions {
   readonly json: boolean;
@@ -250,6 +250,17 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
     return reject(
       'archive.target-exists',
       `归档目标已存在：${relativeArchive}；为避免覆盖历史记录，本次归档已取消，未修改任何文件。`,
+    );
+  }
+
+  // 旧活跃变更缺少新验证模型产物时先要求迁移；归档不得移动或改写旧产物来绕过补录。
+  const migration = loadMigrationState(cwd, changeId);
+  if (migration.required) {
+    return reject(
+      'archive.migration-required',
+      `需要迁移：旧活跃变更「${changeId}」缺少新验证模型所需产物，不能归档。${migration.gaps
+        .map((gap) => gap.message)
+        .join(' ')} 旧任务勾选、旧文字通过、旧自动检查与旧报告不会升级为当前工具证据。`,
     );
   }
 

@@ -254,10 +254,20 @@ function reviewText({
         ? '无'
         : '1. 必需的外部验收尚未取得当前证据，需要补齐环境并实际观察后复审。'
       : blockers;
+  const numberedBlockers =
+    resolvedBlockers.trim() === '无'
+      ? resolvedBlockers
+      : resolvedBlockers
+          .split('\n')
+          .map((line, index) =>
+            line.replace(/^\s*(?:\d+[.)]|[-*+])\s+/u, `- B${index + 1}：`),
+          )
+          .join('\n');
   const lines = [
     '# 审核报告：add-login',
     '',
     `- 结论：${verdict}`,
+    '- 轮次：1',
     '',
     '## 审核范围与基线',
     '',
@@ -287,7 +297,20 @@ function reviewText({
   if (includeExternal) {
     lines.push('## 外部与观察验收', '', external, '');
   }
-  lines.push('## 阻塞项', '', resolvedBlockers, '', '## 建议项', '', '无', '');
+  lines.push(
+    '## 旧阻塞关闭核对',
+    '',
+    '无（首轮审核，无上一轮阻塞项）。',
+    '',
+    '## 阻塞项',
+    '',
+    numberedBlockers,
+    '',
+    '## 建议项',
+    '',
+    '无',
+    '',
+  );
   return lines.join('\n');
 }
 

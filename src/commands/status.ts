@@ -2,6 +2,11 @@ import { readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
 import { inspectDiagnosisText, type DiagnosisStatus } from '../core/diagnosis.js';
+import {
+  assessMigration,
+  hasVerificationItemsSection,
+  type MigrationState,
+} from '../core/migration.js';
 import { isValidChangeId, parseProposalText } from '../core/proposal.js';
 import { inspectReviewText, type ReviewVerdict } from '../core/review.js';
 import {
@@ -16,6 +21,7 @@ import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
 import { parseJsonChangeArgs } from './options.js';
 import { readReviewHistory } from './review-history.js';
+import { loadVerificationState } from './verification-context.js';
 
 /** 一个活跃变更在 `acu status` 中的稳定字段（`--json` 直接输出这些字段）。 */
 export interface ChangeStatus {
@@ -28,6 +34,8 @@ export interface ChangeStatus {
   readonly tasks: StatusTaskProgress | null;
   readonly next: StatusSkill;
   readonly reason: string;
+  /** 旧活跃变更的迁移需求；新格式变更或尚未出现旧格式产物时为 null。 */
+  readonly migration: MigrationState | null;
 }
 
 /** 读取普通文本文件；不存在、不是普通文件或读取失败时返回 null。 */
@@ -137,6 +145,7 @@ interface ReviewInfo {
   readonly exists: boolean;
   readonly verdict: ReviewVerdict | null;
   readonly valid: boolean;
+  readonly legacyFormat: boolean;
 }
 
 interface DiagnosisInfo {
@@ -153,7 +162,7 @@ function readReview(
 ): ReviewInfo {
   const text = readRegularText(join(changeDirectory, 'review.md'));
   if (text === null) {
-    return { exists: false, verdict: null, valid: false };
+    return { exists: false, verdict: null, valid: false, legacyFormat: false };
   }
   try {
     const history = readReviewHistory(cwd, changeId);
@@ -167,9 +176,10 @@ function readReview(
       exists: true,
       verdict: inspection.report.verdict,
       valid: history.issues.length === 0 && inspection.issues.length === 0,
+      legacyFormat: !inspection.report.historyFormat,
     };
   } catch {
-    return { exists: true, verdict: null, valid: false };
+    return { exists: true, verdict: null, valid: false, legacyFormat: false };
   }
 }
 
@@ -212,7 +222,16 @@ function inspectChange(
   const proposal = readProposal(changeDirectory);
   const review = readReview(cwd, changeDirectory, changeId, checks);
   const diagnosis = readDiagnosis(changeDirectory, changeId);
-  const tasks = readTaskProgress(changeDirectory);
+  const tasksText = readRegularText(join(changeDirectory, 'tasks.md'));
+  const tasks = tasksText === null ? null : readTaskProgress(changeDirectory);
+  const legacyTasks = tasksText !== null && !hasVerificationItemsSection(tasksText);
+  let migration: MigrationState | null = null;
+  if (legacyTasks || review.legacyFormat) {
+    const loaded = loadVerificationState(cwd, changeId);
+    migration =
+      loaded.state?.migration ??
+      assessMigration({ tasksText, legacyReview: review.legacyFormat });
+  }
   const inference = inferChangeStatus({
     configured,
     hasProposal: proposal.hasProposal,
@@ -223,6 +242,7 @@ function inspectChange(
     reviewVerdict: review.verdict,
     reviewValid: review.valid,
     diagnosis,
+    ...(migration === null ? {} : { migration }),
   });
   return {
     id: changeId,
@@ -232,6 +252,7 @@ function inspectChange(
     tasks,
     next: inference.next,
     reason: inference.reason,
+    migration,
   };
 }
 

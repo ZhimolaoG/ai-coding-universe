@@ -119,10 +119,20 @@ function deltaText({ heading = '# 登录 规范增量', added = [], modified = [
 }
 
 function reviewText({ verdict = '通过', blockers = '无' } = {}) {
+  const numberedBlockers =
+    blockers.trim() === '无'
+      ? blockers
+      : blockers
+          .split('\n')
+          .map((line, index) =>
+            line.replace(/^\s*(?:\d+[.)]|[-*+])\s+/u, `- B${index + 1}：`),
+          )
+          .join('\n');
   return [
     '# 审核报告：add-login',
     '',
     `- 结论：${verdict}`,
+    '- 轮次：1',
     '',
     '## 审核范围与基线',
     '',
@@ -151,9 +161,13 @@ function reviewText({ verdict = '通过', blockers = '无' } = {}) {
     '',
     '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
     '',
+    '## 旧阻塞关闭核对',
+    '',
+    '无（首轮审核，无上一轮阻塞项）。',
+    '',
     '## 阻塞项',
     '',
-    blockers,
+    numberedBlockers,
     '',
     '## 建议项',
     '',
@@ -674,7 +688,7 @@ describe('acu archive：前置条件、合并失败与原子性', () => {
 
     const emptyTasks = createArchiveProject({ delta: deltaText({ added: [requirementBlock()] }), tasks: '' });
     try {
-      expectArchiveRejected(emptyTasks, 'add-login', [/没有任何任务|tasks\.md/]);
+      expectArchiveRejected(emptyTasks, 'add-login', [/需要迁移|没有任何任务|tasks\.md/]);
     } finally {
       emptyTasks.cleanup();
     }

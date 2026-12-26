@@ -13,7 +13,7 @@
 - `acu/changes/<change-id>/diagnosis.md`（缺陷修复流程的状态：进行中、已定位、已修复或受阻）；
 - `acu/changes/<change-id>/review.md`（审核结论：通过、阻塞或缺失）。
 
-`acu status --json` 的稳定字段：顶层 `version`、`configured`、`changes`；每个变更含 `id`、`title`、`size`、`stage`、`tasks`（`{ done, total }` 或 `null`）、`next`、`reason`。
+`acu status --json` 的稳定字段：顶层 `version`、`configured`、`changes`；每个变更含 `id`、`title`、`size`、`stage`、`tasks`（`{ done, total }` 或 `null`）、`next`、`reason`、`migration`（旧活跃变更需要补录时为带 `required` 与 `gaps` 的对象，否则为 `null`）。`acu verification --change <change-id> --json` 也输出同一 `migration`；`acu validate` 的 `migration.required` 表示需要迁移，应先按缺口补录而不是继续。
 
 ## 阶段 → 下一步入口技能
 
@@ -24,6 +24,7 @@
 | 缺陷修复 | 适用流程含 `缺陷修复`，`diagnosis.md` 缺失、无效或状态为进行中 / 已定位 / 受阻 | `/acu-bugfix` | 建立并收紧反馈回路、证实根因、完成最小修复与回归保护 |
 | 规范设计 | 适用流程包含规范设计，但没有规范增量 | `/acu-spec` | 需要写出带需求编号与验收场景的规范增量及设计 |
 | 任务清单 | 适用流程包含任务清单，但没有 `tasks.md`（或还没有任务） | `/acu-tasks` | 需要把规范增量与设计拆成可验证的任务 |
+| 需要迁移 | 旧活跃变更没有新格式 `## 验证项` 或仍在使用旧格式 `review.md`；`migration.required` 为 true | 缺验证项 → `/acu-tasks`；缺当前证据 → `/acu-implement`；仅缺新审核 → `/acu-review` | 按 `migration.gaps` 补录验证项、用 `acu verify`/`acu observe`/真实外部验收取得新证据、先原样保留旧报告再写新审核；旧勾选、旧文字通过、旧自动检查与旧报告不会升级为当前证据 |
 | 实现 | `tasks.md` 中还有未完成任务；或小改动流程提案后 | `/acu-implement` | 按任务清单（或提案范围）实现并勾选完成项 |
 | 审核 | 任务全部完成但没有 `review.md`，或结论为阻塞 | `/acu-review` | 尚未审核或需要复审并更新审核报告；阻塞时先修复阻塞项 |
 | 提交 | `review.md` 的结论为通过 | `/acu-commit` | 归档变更、合并主规格，并在用户确认后创建本地提交 |

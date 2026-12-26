@@ -64,6 +64,12 @@ export function renderHumanState(state: VerificationState): string {
     `任务完成：${delivery}`,
     `当前验证通过：${state.currentlyVerified ? '是' : '否'}`,
   ];
+  if (state.migration.required) {
+    lines.push('迁移状态：需要迁移');
+    for (const gap of state.migration.gaps) {
+      lines.push(`  [${gap.code}] ${gap.message}`);
+    }
+  }
   if (state.verificationItems.length === 0) {
     lines.push('验证项：未声明');
   } else {
@@ -205,5 +211,5 @@ export function runVerification(
     io.out(`${renderHumanState(state)}\n`);
   }
   // 退出结果直接告诉调用阶段是否存在验证阻断；状态本身仍然在 stdout 中完整输出。
-  return state.verificationBlocks.length > 0 ? 1 : 0;
+  return state.verificationBlocks.length > 0 || state.migration.required ? 1 : 0;
 }

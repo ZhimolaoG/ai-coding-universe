@@ -32,7 +32,7 @@ import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.
 import { usageError } from '../usage.js';
 import { formatIssue, parseJsonChangeArgs } from './options.js';
 import { readReviewHistory } from './review-history.js';
-import { loadVerificationState } from './verification-context.js';
+import { loadMigrationState, loadVerificationState } from './verification-context.js';
 import type { VerificationState } from '../core/verification-state.js';
 
 const CONFIG_FILE = 'acu/config.yaml';
@@ -453,6 +453,30 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
       }
     }
     issues.push(...readReviewIssues(cwd, id, configState.checks, verificationState));
+  }
+
+  // 旧活跃变更的迁移核对：不为迁移改写任何产物，只阻止其静默进入下一受控阶段。
+  for (const id of targetIds) {
+    const migration = loadMigrationState(cwd, id);
+    if (!migration.required) {
+      continue;
+    }
+    const file = migration.gaps.some((gap) => gap.artifact === 'verification-items')
+      ? `acu/changes/${id}/tasks.md`
+      : migration.gaps.some((gap) => gap.artifact === 'review')
+        ? `acu/changes/${id}/review.md`
+        : `acu/changes/${id}/tasks.md`;
+    issues.push(
+      makeIssue({
+        code: 'migration.required',
+        file,
+        line: 1,
+        changeId: id,
+        message: `需要迁移：旧活跃变更「${id}」缺少新验证模型所需产物。${migration.gaps
+          .map((gap) => gap.message)
+          .join(' ')} 旧任务勾选、旧文字通过、旧自动检查与旧报告不会升级为当前工具证据；请由用户确认后回到相应阶段补录、重验并重新审核。`,
+      }),
+    );
   }
 
   if (options.json) {

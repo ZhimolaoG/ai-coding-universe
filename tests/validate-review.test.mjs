@@ -145,11 +145,15 @@ function reviewText({
   sections = {},
   verdictLine,
   omitVerdict = false,
+  legacy = false,
 } = {}) {
   const merged = { ...DEFAULT_SECTIONS, ...sections };
   const lines = [title, ''];
   if (!omitVerdict) {
     lines.push(verdictLine ?? `- 结论：${verdict}`, '');
+  }
+  if (!legacy) {
+    lines.push('- 轮次：1', '');
   }
   lines.push(
     '## 审核范围与基线',
@@ -157,10 +161,42 @@ function reviewText({
     '比较基线：Git 提交 c62fe5d；只审核本次变更引入的差异，不计无关既有代码与用户未提交改动。',
     '',
   );
-  for (const name of ['规范轴', '质量轴', '已配置检查', '补充验证', '验证证据', '阻塞项', '建议项']) {
-    const content = merged[name];
+  const names = [
+    '规范轴',
+    '质量轴',
+    '已配置检查',
+    '补充验证',
+    '验证证据',
+    ...(legacy ? [] : ['旧阻塞关闭核对']),
+    '阻塞项',
+    '建议项',
+  ];
+  for (const name of names) {
+    let content = name === '旧阻塞关闭核对' ? '无（首轮审核，无上一轮阻塞项）。' : merged[name];
     if (content === null) {
       continue;
+    }
+    if (!legacy && name === '阻塞项' && typeof content === 'string') {
+      const trimmed = content.trim();
+      const plain = trimmed
+        .replace(/^(?:[-*+]|\d+[.)])\s+/u, '')
+        .replace(/\*\*|__|`/gu, '')
+        .replace(/[。.]+$/u, '')
+        .trim();
+      if (plain !== '无') {
+        let index = 0;
+        content = content
+          .split('\n')
+          .map((line) => {
+            const match = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/u.exec(line);
+            if (match === null || /^B[1-9]\d*/u.test(match[1])) {
+              return line;
+            }
+            index += 1;
+            return `- B${index}：${match[1]}`;
+          })
+          .join('\n');
+      }
     }
     lines.push(`## ${name}`, '', content, '');
   }
@@ -842,6 +878,7 @@ describe('审核报告核心解析：供后续归档与提交闸门复用', () =
     const blocked = parseReviewText(
       reviewText({
         verdict: '阻塞',
+        legacy: true,
         sections: {
           阻塞项: '1. 第一个阻塞：缺少空邮箱校验。\n2. 第二个阻塞：失败路径没有测试。',
           建议项: '- 建议 A：补充注释。\n- 建议 B：拆分长函数。',
@@ -879,7 +916,7 @@ describe('审核报告核心解析：供后续归档与提交闸门复用', () =
     assert.deepEqual(validateReviewText(reviewText(), { file: 'review.md', checks }), []);
 
     const issues = validateReviewText(
-      reviewText({ sections: { 阻塞项: '- 缺少空邮箱校验。' } }),
+      reviewText({ legacy: true, sections: { 阻塞项: '- 缺少空邮箱校验。' } }),
       { file: 'acu/changes/add-login/review.md', changeId: 'add-login', checks },
     );
     const mismatch = issues.find((issue) => issue.code === 'review.pass-with-blockers');

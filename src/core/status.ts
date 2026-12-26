@@ -1,5 +1,6 @@
 import type { ReviewVerdict } from './review.js';
 import type { DiagnosisStatus } from './diagnosis.js';
+import type { MigrationState } from './migration.js';
 import { isBugfixFlow } from './proposal.js';
 
 /** `acu status` 能给出的下一阶段建议技能。 */
@@ -20,6 +21,7 @@ export const STATUS_STAGES = [
   '缺陷修复',
   '规范设计',
   '任务清单',
+  '需要迁移',
   '实现',
   '审核',
   '提交',
@@ -50,6 +52,8 @@ export interface StatusInferenceInput {
   readonly reviewValid: boolean;
   /** 缺陷修复流程的 diagnosis.md 事实；其它流程忽略。 */
   readonly diagnosis?: StatusDiagnosisProgress;
+  /** 旧活跃变更缺少新验证模型产物时的迁移需求；省略表示没有旧格式痕迹。 */
+  readonly migration?: MigrationState;
 }
 
 export interface StatusInference {
@@ -91,6 +95,22 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
   /** 小改动流程：不包含规范设计，也不包含任务清单。 */
   const smallFlow = !includesSpec && !includesTasks;
   const bugfixFlow = isBugfixFlow(flow);
+
+  if (input.migration?.required) {
+    const gaps = input.migration.gaps;
+    const next: StatusSkill = gaps.some((gap) => gap.artifact === 'verification-items')
+      ? '/acu-tasks'
+      : gaps.some((gap) => gap.artifact === 'current-evidence')
+        ? '/acu-implement'
+        : '/acu-review';
+    return {
+      stage: '需要迁移',
+      next,
+      reason: `需要迁移：此活跃变更缺少新验证模型所需产物。${gaps
+        .map((gap) => gap.message)
+        .join(' ')} 旧任务勾选、旧文字通过、旧自动检查与旧报告不会升级成当前证据；请由用户确认后返回受影响的阶段补录、重验并重新审核。`,
+    };
+  }
 
   if (bugfixFlow) {
     const diagnosis = input.diagnosis;

@@ -614,6 +614,7 @@ describe('文档契约：工作流、产物与示例', () => {
       const change = status.changes[0];
       assert.deepEqual(Object.keys(change).sort(), [
         'id',
+        'migration',
         'next',
         'reason',
         'size',
