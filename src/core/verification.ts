@@ -9,6 +9,29 @@ export const VERIFICATION_ID_PATTERN = /^V[1-9]\d*$/u;
 export type RequiredEvidence = 'execution-record' | 'observation-evidence';
 export type VerificationEnvironment = 'project' | 'external';
 
+/**
+ * 验证项用于指纹与检查登记范围比较的语义字段。字段表只有这一份：
+ * 输入指纹和登记范围都从这里取，增删字段不会出现两处不一致。
+ * 行号与位置不进入范围，移动条目或改任务勾选不会让它过期。
+ */
+export function verificationItemScopeFields(item: VerificationItem): Record<string, unknown> {
+  return {
+    id: item.id,
+    title: item.title,
+    requiredEvidence: [...item.requiredEvidence],
+    passCriteria: item.passCriteria,
+    tasks: [...item.tasks],
+    requirements: [...item.requirements],
+    environment: item.environment,
+    environmentPrerequisites: [...item.environmentPrerequisites],
+    observationMethod: item.observationMethod,
+    // 只对需要用户确认的验证项加入该字段，保持既有不需要确认的验证项指纹不变。
+    ...(item.requiresUserConfirmation ? { requiresUserConfirmation: true } : {}),
+    command: item.command,
+    ...(item.acceptanceBasis === null ? {} : { acceptanceBasis: item.acceptanceBasis }),
+  };
+}
+
 /** 一个已声明的验证项；编号稳定，关联任务与需求，并声明可接受的证据方式。 */
 export interface VerificationItem {
   readonly id: string;
@@ -25,6 +48,11 @@ export interface VerificationItem {
   readonly observationMethod: string | null;
   /** 主观体验或业务签收：只有用户明确确认的观察证据才算当前通过。 */
   readonly requiresUserConfirmation: boolean;
+  /**
+   * 不创建任务清单的变更使用的验收依据：必须能对应到规范需求、
+   * 提案「预期结果」条目或诊断记录原文；任务清单声明的验证项可以为 null。
+   */
+  readonly acceptanceBasis: string | null;
   /** 验证项标题行的 1 起始行号。 */
   readonly line: number;
   /** 验证项块的最后一行的 1 起始行号（含）。 */
@@ -39,6 +67,24 @@ export interface VerificationValidationContext {
   readonly knownTasks: readonly string[];
   /** 关联任务的环境维度；省略时全部视为项目内。 */
   readonly taskEnvironments?: Readonly<Record<string, VerificationEnvironment>>;
+  /**
+   * 变更级验证项声明（verification.md）且没有任务清单时，允许「关联任务：无」，
+   * 并要求每条验证项写出可核对的「验收依据：」。
+   */
+  readonly taskless?: boolean;
+  /** 核对验收依据引用的提案预期结果与诊断记录原文。 */
+  readonly acceptanceSources?: AcceptanceSources;
+}
+
+/** 不创建任务清单的变更可用的验收依据原文来源。 */
+export interface AcceptanceSources {
+  readonly proposalExpectedResults: string | null;
+  readonly diagnosisText: string | null;
+}
+
+/** 解析选项：只有变更级、无任务清单的声明允许把「关联任务：无」解析为空数组。 */
+export interface VerificationParseOptions {
+  readonly allowNoTasks?: boolean;
 }
 
 const ENV_VARIABLE_DECLARATION_PATTERN =
@@ -74,8 +120,15 @@ const ITEM_HEADING_PATTERN = /^###\s+(\S+)(?:\s+(.*?))?\s*$/u;
 const FIELD_LINE_PATTERN = /^\s*-\s+([^\s：:]+)\s*[：:]\s*(.*?)\s*$/u;
 const ID_LIST_SEPARATOR = /[\s、,，]+/u;
 const REQUIRED_FIELDS = ['证据方式', '通过标准', '关联任务', '对应需求'] as const;
-const SINGLE_FIELDS = [...REQUIRED_FIELDS, '命令', '环境', '观察方式', '需要用户确认'] as const;
-const ALLOWED_FIELDS: ReadonlySet<string> = new Set([...SINGLE_FIELDS, '环境前提']);
+const SINGLE_FIELDS = [
+  ...REQUIRED_FIELDS,
+  '命令',
+  '环境',
+  '观察方式',
+  '需要用户确认',
+  '验收依据',
+] as const;
+const ALLOWED_FIELDS: ReadonlySet<string> = new Set([...SINGLE_FIELDS, '环境前提', '验收依据']);
 
 interface RawField {
   readonly label: string;
@@ -119,7 +172,10 @@ function fieldsNamed(fields: readonly RawField[], label: string): RawField[] {
   return fields.filter((field) => field.label === label);
 }
 
-function toVerificationItem(draft: VerificationDraft): VerificationItem {
+function toVerificationItem(
+  draft: VerificationDraft,
+  options: VerificationParseOptions = {},
+): VerificationItem {
   const evidence = firstField(draft.fields, '证据方式')?.value ?? '';
   const requiredEvidence = [
     ...new Set(
@@ -128,6 +184,8 @@ function toVerificationItem(draft: VerificationDraft): VerificationItem {
         .filter((method): method is RequiredEvidence => method !== undefined),
     ),
   ];
+  const tasksValue = firstField(draft.fields, '关联任务')?.value ?? '';
+  const requirementsValue = firstField(draft.fields, '对应需求')?.value ?? '';
   return {
     id: draft.id,
     number: Number.parseInt(draft.id.slice(1), 10),
@@ -135,20 +193,28 @@ function toVerificationItem(draft: VerificationDraft): VerificationItem {
     requiredEvidence,
     passCriteria: firstField(draft.fields, '通过标准')?.value ?? '',
     command: firstField(draft.fields, '命令')?.value ?? null,
-    tasks: splitIds(firstField(draft.fields, '关联任务')?.value ?? ''),
-    requirements: splitIds(firstField(draft.fields, '对应需求')?.value ?? ''),
+    tasks:
+      options.allowNoTasks === true && tasksValue.trim() === '无' ? [] : splitIds(tasksValue),
+    requirements:
+      options.allowNoTasks === true && requirementsValue.trim() === '无'
+        ? []
+        : splitIds(requirementsValue),
     environment: firstField(draft.fields, '环境')?.value === '外部' ? 'external' : 'project',
     environmentPrerequisites: fieldsNamed(draft.fields, '环境前提')
       .map((field) => field.value)
       .filter((value) => value.length > 0),
     observationMethod: firstField(draft.fields, '观察方式')?.value || null,
     requiresUserConfirmation: firstField(draft.fields, '需要用户确认')?.value === '是',
+    acceptanceBasis: firstField(draft.fields, '验收依据')?.value || null,
     line: draft.line,
     endLine: draft.endLine,
   };
 }
 
-function scanVerificationItems(text: string): VerificationSectionScan {
+function scanVerificationItems(
+  text: string,
+  options: VerificationParseOptions = {},
+): VerificationSectionScan {
   const scan = scanMarkdown(text);
   const sections = scan.headings.filter(
     (heading) => heading.level === 2 && heading.text === VERIFICATION_SECTION_HEADING,
@@ -286,7 +352,13 @@ function scanVerificationItems(text: string): VerificationSectionScan {
     current.endLine = index + 1;
   }
 
-  return { entries: drafts.map((draft) => ({ item: toVerificationItem(draft), fields: draft.fields })), problems };
+  return {
+    entries: drafts.map((draft) => ({
+      item: toVerificationItem(draft, options),
+      fields: draft.fields,
+    })),
+    problems,
+  };
 }
 
 function issueFor(
@@ -304,9 +376,43 @@ function issueFor(
   });
 }
 
+const ACCEPTANCE_BASIS_PREFIX_PATTERN =
+  /^\s*(?:提案预期结果|诊断记录|规范增量需求|规范增量|验收依据)\s*[:：|｜]?\s*/u;
+
+/** 只用于比较验收依据引文与提案/诊断原文：忽略空白、标点与常见 Markdown 装饰。 */
+function compactAcceptanceText(text: string): string {
+  return text
+    .replace(/[\s*_`#>[\]()（）。.!！?？；;，,、：:「」『』“”"'|｜-]/gu, '')
+    .trim();
+}
+
+function acceptanceBasisIsValid(
+  value: string,
+  context: VerificationValidationContext,
+): boolean {
+  if (context.activeRequirements.some((requirement) => value.includes(requirement))) {
+    return true;
+  }
+  const probe = compactAcceptanceText(value.replace(ACCEPTANCE_BASIS_PREFIX_PATTERN, ''));
+  if (probe.length < 4) {
+    return false;
+  }
+  const sources = context.acceptanceSources;
+  if (sources === undefined) {
+    return false;
+  }
+  return [sources.proposalExpectedResults, sources.diagnosisText].some(
+    (source) =>
+      source !== null && compactAcceptanceText(source).includes(probe),
+  );
+}
+
 /** 解析任务清单 `## 验证项` 区中格式合法的验证项（按出现顺序）。 */
-export function parseVerificationItems(text: string): VerificationItem[] {
-  const { entries } = scanVerificationItems(text);
+export function parseVerificationItems(
+  text: string,
+  options: VerificationParseOptions = {},
+): VerificationItem[] {
+  const { entries } = scanVerificationItems(text, options);
   return entries.map((entry) => entry.item);
 }
 
@@ -563,10 +669,26 @@ export function validateVerificationItemsText(
           ),
         );
       }
+      if (
+        confirmationField.value === '是' &&
+        validEvidence.length > 0 &&
+        !validEvidence.includes('observation-evidence')
+      ) {
+        issues.push(
+          issueFor(
+            context,
+            'verification.confirmation-requires-observation',
+            `验证项 ${item.id} 声明了「需要用户确认：是」，但证据方式里没有「观察证据」；需要用户确认的验收只能由带用户明确确认的观察证据满足，工具执行记录不能绕过。请在证据方式中加入「观察证据」并声明观察方式。`,
+            confirmationField.line,
+          ),
+        );
+      }
     }
 
     const taskField = firstField(fields, '关联任务');
-    if (taskField !== undefined) {
+    const tasklessWithoutTasks =
+      context.taskless === true && taskField?.value.trim() === '无';
+    if (taskField !== undefined && !tasklessWithoutTasks) {
       for (const task of splitIds(taskField.value)) {
         if (!TASK_REFERENCE_PATTERN.test(task)) {
           issues.push(
@@ -609,7 +731,20 @@ export function validateVerificationItemsText(
     }
 
     const requirementField = firstField(fields, '对应需求');
-    if (requirementField !== undefined) {
+    const tasklessWithoutRequirements =
+      context.taskless === true && requirementField?.value.trim() === '无';
+    if (requirementField !== undefined && tasklessWithoutRequirements) {
+      if (activeRequirements.size > 0) {
+        issues.push(
+          issueFor(
+            context,
+            'verification.unknown-requirement',
+            `验证项 ${item.id} 的本变更存在规范增量需求（${[...activeRequirements].join('、')}），不能写「对应需求：无」；请引用实际的新增或修改需求编号。`,
+            requirementField.line,
+          ),
+        );
+      }
+    } else if (requirementField !== undefined) {
       for (const requirement of splitIds(requirementField.value)) {
         if (!isValidRequirementId(requirement)) {
           issues.push(
@@ -640,6 +775,38 @@ export function validateVerificationItemsText(
           );
         }
       }
+    }
+
+    const basisField = firstField(fields, '验收依据');
+    if (context.taskless === true) {
+      if (basisField === undefined || basisField.value.length === 0) {
+        issues.push(
+          issueFor(
+            context,
+            'verification.missing-acceptance-basis',
+            `验证项 ${item.id} 位于不创建任务清单的变更级声明中，必须写「- 验收依据：<提案预期结果条目原文、诊断记录原文或新增/修改需求编号>」；不能只说“已实现”或留空。`,
+            item.line,
+          ),
+        );
+      } else if (!acceptanceBasisIsValid(basisField.value, context)) {
+        issues.push(
+          issueFor(
+            context,
+            'verification.invalid-acceptance-basis',
+            `验证项 ${item.id} 的验收依据「${basisField.value}」无法对应到本变更的规范增量需求、提案「预期结果」条目或诊断记录原文；请写出可核对的具体依据。`,
+            basisField.line,
+          ),
+        );
+      }
+    } else if (basisField !== undefined && basisField.value.length === 0) {
+      issues.push(
+        issueFor(
+          context,
+          'verification.missing-field',
+          `验证项 ${item.id} 的「验收依据：」不能为空；请填写具体依据，或移除该字段。`,
+          basisField.line,
+        ),
+      );
     }
   }
   return issues;

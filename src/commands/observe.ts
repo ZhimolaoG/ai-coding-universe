@@ -1,20 +1,17 @@
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import {
-  attachmentFileName,
   collectWorkspaceInputs,
   computeInputFingerprint,
-  EVIDENCE_RECORD_VERSION,
-  evidenceRootDirectory,
   INPUT_FINGERPRINT_VERSION,
-  nextObservationId,
-  readObservationRecords,
-  storeEvidenceAttachments,
-  writeObservationRecord,
   type ObservationObserver,
-  type ObservationRecord,
-  type PendingAttachment,
 } from '../core/evidence.js';
+import {
+  commitObservationEvidence,
+  readAllEvidenceIssues,
+  readPendingAttachments,
+  releaseEvidenceSlot,
+  reserveEvidenceSlot,
+  type EvidenceSlot,
+} from '../core/evidence-store.js';
 import type { ValidationIssue } from '../core/issues.js';
 import { isValidChangeId } from '../core/proposal.js';
 import { VERIFICATION_ID_PATTERN } from '../core/verification.js';
@@ -199,7 +196,7 @@ export function runObserve(argv: readonly string[], io: CliIo, runtime: CliRunti
   if (item === undefined) {
     return reject(
       'verification.item-not-found',
-      `验证项 ${itemId} 不存在于变更 ${changeId} 的任务清单中；请先声明验证项再记录观察证据。`,
+      `验证项 ${itemId} 不存在于变更 ${changeId} 的验证项声明中；请先在 tasks.md 的「## 验证项」区（没有任务清单时在 verification.md）声明后再记录观察证据。`,
     );
   }
   if (!item.requiredEvidence.includes('observation-evidence')) {
@@ -217,48 +214,35 @@ export function runObserve(argv: readonly string[], io: CliIo, runtime: CliRunti
     );
   }
 
-  const attachments: PendingAttachment[] = [];
-  for (const attachPath of parsed.value.values.get('attach') ?? []) {
-    const absolutePath = resolve(cwd, attachPath);
-    try {
-      if (!existsSync(absolutePath) || !statSync(absolutePath).isFile()) {
-        throw new Error('not a file');
-      }
-      attachments.push({
-        name: attachmentFileName(absolutePath),
-        content: readFileSync(absolutePath),
-      });
-    } catch {
-      return reject(
-        'evidence.attachment-unreadable',
-        `无法读取附件「${attachPath}」：--attach 只能指向已存在的普通文件；本次未写入观察记录。`,
-      );
-    }
-  }
-
-  const existing = readObservationRecords(cwd, changeId);
-  if (existing.issues.length > 0) {
-    return rejectIssues(existing.issues);
-  }
-  const observationId = nextObservationId(cwd, changeId);
-  const recordedAt = new Date().toISOString();
-  const attachmentDirectory = join(
-    evidenceRootDirectory(cwd, changeId),
-    'attachments',
-    observationId,
+  const loadedAttachments = readPendingAttachments(
+    cwd,
+    parsed.value.values.get('attach') ?? [],
   );
-  let recordWritten = false;
-  try {
-    const recordAttachments = storeEvidenceAttachments(
-      cwd,
-      changeId,
-      observationId,
-      attachments,
+  if (!loadedAttachments.ok) {
+    return reject(
+      'evidence.attachment-unreadable',
+      `无法读取附件「${loadedAttachments.path}」：--attach 只能指向已存在的普通文件；本次未写入观察记录。`,
     );
-    const record: ObservationRecord = {
-      version: EVIDENCE_RECORD_VERSION,
-      id: observationId,
-      kind: 'observation-evidence',
+  }
+  const attachments = loadedAttachments.attachments;
+
+  const existingIssues = readAllEvidenceIssues(cwd, changeId);
+  if (existingIssues.length > 0) {
+    return rejectIssues(existingIssues);
+  }
+  let slot: EvidenceSlot;
+  try {
+    slot = reserveEvidenceSlot(cwd, changeId, 'O');
+  } catch {
+    return reject(
+      'evidence.write-failed',
+      `无法为验证项 ${item.id} 预留观察证据编号；本次没有写入观察记录。`,
+    );
+  }
+  const recordedAt = new Date().toISOString();
+  const observationId = slot.id;
+  try {
+    const record = commitObservationEvidence(cwd, changeId, slot, {
       verificationItem: item.id,
       observer,
       operation,
@@ -269,10 +253,8 @@ export function runObserve(argv: readonly string[], io: CliIo, runtime: CliRunti
       confirmedAt: confirm ? recordedAt : null,
       inputFingerprint: computeInputFingerprint(item, collectWorkspaceInputs(cwd)),
       inputFingerprintVersion: INPUT_FINGERPRINT_VERSION,
-      attachments: recordAttachments,
-    };
-    writeObservationRecord(cwd, changeId, record);
-    recordWritten = true;
+      attachments,
+    });
 
     if (json) {
       io.out(
@@ -301,13 +283,7 @@ export function runObserve(argv: readonly string[], io: CliIo, runtime: CliRunti
     }
     return outcome === 'passed' ? 0 : 1;
   } catch {
-    if (!recordWritten) {
-      try {
-        rmSync(attachmentDirectory, { recursive: true, force: true });
-      } catch {
-        // 清理失败不影响错误报告；观察记录尚未写入。
-      }
-    }
+    releaseEvidenceSlot(slot);
     return reject(
       'evidence.write-failed',
       `无法保存验证项 ${item.id} 的观察记录；证据没有落盘。`,

@@ -1,6 +1,8 @@
 # 任务清单：<change-id>
 
 > 本文件是 `/acu-tasks` 的模板。任务使用稳定编号与复选框；新建任务先写 `- [ ]`，只有交付物完成且完成当时所需验证证据成立后才改成 `- [x]`。**任务完成**不等于**当前验证通过**：`[x]` 是任务复选框，当前验证通过只由 `acu verification --change <change-id> --json` 计算，不能从复选框推断。填写后运行 `acu validate --change <change-id>`。
+>
+> 没有任务清单的流程（缺陷修复、跳过任务清单的小改动、无规范增量变更）不要创建本文件，改用 `acu/changes/<change-id>/verification.md` 声明变更级验证项，格式与验收依据字段见 `verification-template.md`。同一个变更只能保留一处验证项声明：`tasks.md` 已有 `## 验证项` 时不要同时保留 `verification.md`。
 
 ## 任务
 

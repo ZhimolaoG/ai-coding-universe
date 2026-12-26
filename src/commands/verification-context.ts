@@ -3,13 +3,25 @@ import { join } from 'node:path';
 import { readConfiguredChecks } from '../core/config.js';
 import { readCheckDecisions, evaluateCheckRegistration, readPackageScripts } from '../core/check-registration.js';
 import {
+  changeVerificationRelativeFile,
+  hasChangeVerificationDeclaration,
+  parseChangeVerificationItems,
+  readAcceptanceSources,
+  readChangeVerificationDeclaration,
+  validateChangeVerificationDeclarationText,
+} from '../core/change-verification.js';
+import {
   collectWorkspaceInputs,
   computeInputFingerprint,
   readExecutionRecords,
   readObservationRecords,
 } from '../core/evidence.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
-import { assessMigration, type MigrationState } from '../core/migration.js';
+import {
+  assessMigration,
+  hasVerificationItemsSection,
+  type MigrationState,
+} from '../core/migration.js';
 import { inspectReviewText } from '../core/review.js';
 import {
   analyzeDeltaDocuments,
@@ -22,9 +34,11 @@ import { parseTasks, validateTasksText, type TaskItem } from '../core/tasks.js';
 import { parseVerificationItems, type VerificationItem } from '../core/verification.js';
 import {
   deriveVerificationState,
+  type ReviewSummaryState,
   type VerificationState,
 } from '../core/verification-state.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
+import { readReviewHistory } from './review-history.js';
 
 /** 列出 acu/changes/ 下的直接子目录名（活跃变更 ID），按名称排序。 */
 export function listActiveChangeIds(cwd: string): string[] {
@@ -120,35 +134,100 @@ export interface VerificationContext {
   readonly issues: readonly ValidationIssue[];
   /** tasks.md 存在且可读时为它的文本；不存在时为 null。 */
   readonly tasksText: string | null;
+  /** 验证项声明来自任务清单还是变更级 verification.md；没有声明时为 null。 */
+  readonly declaration: {
+    readonly source: 'tasks' | 'verification';
+    readonly file: string;
+  } | null;
 }
 
 /**
  * 读取一个活跃变更的任务清单与验证项声明，并复用 validate 的校验规则。
  * 同时供只读状态与真实执行使用，避免两个入口对“哪些验证项有效”产生分歧。
+ * 没有任务清单的变更使用变更级 `verification.md`；任务清单存在时仍以任务清单的
+ * 「## 验证项」区为准，两者同时声明会被拒绝，避免出现两份会漂移的来源。
  */
-export function loadVerificationContext(cwd: string, changeId: string): VerificationContext {
+export function loadVerificationContext(
+  cwd: string,
+  changeId: string,
+  options: { readonly reportRequirementSourceIssues?: boolean } = {},
+): VerificationContext {
   const manifest = readTaskManifest(cwd, changeId);
-  if (manifest.text === null) {
-    return { tasks: [], items: [], issues: manifest.issues, tasksText: null };
+  if (manifest.text === null && manifest.issues.length > 0) {
+    return {
+      tasks: [],
+      items: [],
+      issues: manifest.issues,
+      tasksText: null,
+      declaration: null,
+    };
   }
   const tasksText = manifest.text;
-  const tasks = parseTasks(tasksText);
+  const tasks = tasksText === null ? [] : parseTasks(tasksText);
   const requirementIds = readRequirementIds(cwd, changeId);
-  const taskIssues = validateTasksText(tasksText, {
-    file: `acu/changes/${changeId}/tasks.md`,
-    changeId,
-    activeRequirements: requirementIds.active,
-    removedRequirements: requirementIds.removed,
-  });
-  const issues = [...requirementIds.issues, ...taskIssues];
-  if (issues.length > 0) {
-    return { tasks, items: parseVerificationItems(tasksText), issues, tasksText };
+  const declarationRead = readChangeVerificationDeclaration(cwd, changeId);
+  const issues: ValidationIssue[] = [
+    ...(options.reportRequirementSourceIssues === false ? [] : requirementIds.issues),
+    ...declarationRead.issues,
+  ];
+  const taskEnvironments = Object.fromEntries(tasks.map((task) => [task.id, task.environment]));
+  if (tasksText !== null) {
+    issues.push(
+      ...validateTasksText(tasksText, {
+        file: `acu/changes/${changeId}/tasks.md`,
+        changeId,
+        activeRequirements: requirementIds.active,
+        removedRequirements: requirementIds.removed,
+      }),
+    );
+  }
+  const tasksDeclareVerification = tasksText !== null && hasVerificationItemsSection(tasksText);
+  const verificationText = declarationRead.text;
+  const useTasksDeclaration = tasksDeclareVerification;
+  const useChangeDeclaration = verificationText !== null && !tasksDeclareVerification;
+  if (tasksDeclareVerification && verificationText !== null) {
+    issues.push(
+      makeIssue({
+        code: 'verification.duplicate-declaration',
+        file: changeVerificationRelativeFile(changeId),
+        changeId,
+        message: `本变更同时在 tasks.md 与 ${changeVerificationRelativeFile(changeId)} 声明验证项；一个变更只能保留一份验证项声明，请移除其中一份，避免两处验证项漂移。`,
+      }),
+    );
+  }
+  if (useChangeDeclaration) {
+    const taskless = tasks.length === 0;
+    issues.push(
+      ...validateChangeVerificationDeclarationText(verificationText, {
+        file: changeVerificationRelativeFile(changeId),
+        changeId,
+        activeRequirements: requirementIds.active,
+        removedRequirements: requirementIds.removed,
+        knownTasks: tasks.map((task) => task.id),
+        taskEnvironments,
+        taskless,
+        acceptanceSources: readAcceptanceSources(cwd, changeId),
+      }),
+    );
+  }
+  let items: VerificationItem[];
+  if (useTasksDeclaration && tasksText !== null) {
+    items = parseVerificationItems(tasksText);
+  } else if (useChangeDeclaration && verificationText !== null) {
+    items = parseChangeVerificationItems(verificationText, { taskless: tasks.length === 0 });
+  } else {
+    items = [];
   }
   return {
     tasks,
-    items: parseVerificationItems(tasksText),
-    issues: [],
+    items,
+    issues,
     tasksText,
+    declaration: useTasksDeclaration
+      ? { source: 'tasks', file: `acu/changes/${changeId}/tasks.md` }
+      : useChangeDeclaration
+        ? { source: 'verification', file: changeVerificationRelativeFile(changeId) }
+        : null,
   };
 }
 
@@ -236,10 +315,71 @@ export function loadVerificationState(cwd: string, changeId: string): LoadedVeri
     tasksText: context.tasksText,
     legacyReview: activeReviewIsLegacy(cwd, changeId),
     verificationState: baseState,
+    hasVerificationDeclaration: context.declaration !== null,
+  });
+  const review = readReviewSummary(cwd, changeId, {
+    ...baseState,
+    migration,
+    review: {
+      exists: false,
+      valid: false,
+      verdict: null,
+      round: null,
+      legacyFormat: false,
+      history: [],
+    },
   });
   return {
-    state: { ...baseState, migration },
+    state: { ...baseState, migration, review },
     issues: [],
+  };
+}
+
+/** 用同一份已验证的状态校验 review.md，并输出结论/轮次/历史引用的只读摘要。 */
+function readReviewSummary(
+  cwd: string,
+  changeId: string,
+  verificationState: VerificationState,
+): ReviewSummaryState {
+  const relativeFile = `acu/changes/${changeId}/review.md`;
+  const history = readReviewHistory(cwd, changeId);
+  const historyReferences = history.entries.map((entry) => ({
+    round: entry.round,
+    file: entry.file,
+  }));
+  let text: string | null = null;
+  try {
+    const path = join(cwd, 'acu', 'changes', changeId, 'review.md');
+    if (existsSync(path) && statSync(path).isFile()) {
+      text = readFileSync(path, 'utf8');
+    }
+  } catch {
+    text = null;
+  }
+  if (text === null) {
+    return {
+      exists: existsSync(join(cwd, 'acu', 'changes', changeId, 'review.md')),
+      valid: false,
+      verdict: null,
+      round: null,
+      legacyFormat: false,
+      history: historyReferences,
+    };
+  }
+  const inspection = inspectReviewText(text, {
+    file: relativeFile,
+    changeId,
+    checks: readConfiguredChecksFromProject(cwd),
+    verificationState,
+    history: history.entries,
+  });
+  return {
+    exists: true,
+    valid: history.issues.length === 0 && inspection.issues.length === 0,
+    verdict: inspection.report.verdict,
+    round: inspection.report.round,
+    legacyFormat: !inspection.report.historyFormat,
+    history: historyReferences,
   };
 }
 
@@ -250,7 +390,14 @@ export function loadVerificationState(cwd: string, changeId: string): LoadedVeri
 export function loadMigrationState(cwd: string, changeId: string): MigrationState {
   const tasksText = readTaskManifest(cwd, changeId).text;
   const legacyReview = activeReviewIsLegacy(cwd, changeId);
-  const preliminary = assessMigration({ tasksText, legacyReview });
+  const declaration = readChangeVerificationDeclaration(cwd, changeId);
+  const preliminary = assessMigration({
+    tasksText,
+    legacyReview,
+    hasVerificationDeclaration:
+      (tasksText !== null && hasVerificationItemsSection(tasksText)) ||
+      (declaration.text !== null && hasChangeVerificationDeclaration(declaration.text)),
+  });
   if (!preliminary.required) {
     return preliminary;
   }

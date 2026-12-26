@@ -1,10 +1,18 @@
-import { CHECK_KEYS, type ConfiguredCheck, type CheckKey } from './checks.js';
+import type { ConfiguredCheck } from './checks.js';
 import { makeIssue, type ValidationIssue } from './issues.js';
 import { scanMarkdown, sectionEndIndex } from './markdown.js';
+import {
+  VERIFICATION_STATUS_LABELS,
+  isNoneText,
+  validateConfiguredCheckSection,
+  validateSpecBasisSection,
+  validateSupplementarySection,
+  validateVerdictAgainstVerification,
+  validateVerificationEvidenceSection,
+} from './review-evidence.js';
+import { checkRoundRelationship } from './review-rounds.js';
 import type {
   VerificationEvidenceState,
-  VerificationItemState,
-  VerificationItemStatus,
   VerificationState,
 } from './verification-state.js';
 
@@ -158,10 +166,6 @@ const VERDICT_LINE_PATTERN = /^\s*[-*]\s*(?:\*\*)?结论(?:\*\*)?\s*[：:]\s*(.+
 const ROUND_LINE_PATTERN = /^\s*[-*]\s*(?:\*\*)?轮次(?:\*\*)?\s*[：:]\s*(.+?)\s*$/u;
 const LIST_ITEM_PATTERN = /^\s*(?:[-*+]|\d+[.)])\s+(.+?)\s*$/u;
 const EM_OR_CODE_MARKERS = /\*\*|__|`/gu;
-const RESULT_EVIDENCE_PATTERN =
-  /(?:通过|成功|失败|不通过|未通过|退出码|exit\s*code|exit\s+\d+|\bPASS\b|\bFAIL\b|✓|✗|✅|❌|超时)/iu;
-const ACCEPTANCE_ID_PATTERN = /REQ-[A-Z][A-Z0-9]*-\d{3}/u;
-const CHECK_TEXT_KEYWORDS = ['测试', '类型检查', '构建'] as const;
 
 const BLOCKER_PREFIX_PATTERN =
   /^(?:\*\*)?(B[1-9]\d*)(?:\*\*)?\s*(?:[：:、.．)）]\s*|\s+)(.+)$/u;
@@ -230,24 +234,12 @@ function hasSubstantiveClosureEvidence(raw: string): boolean {
   return CONCRETE_EVIDENCE_PATTERN.test(evidence);
 }
 
-const FAILURE_MARKERS = ['失败', '未通过', '不通过', '超时'] as const;
-const SUCCESS_MARKERS = ['通过', '成功'] as const;
-
-/** 把“无”及其标点/强调变体归一化；其它文本保持原样。 */
-function normalizeNone(value: string): string {
-  return value
+function normalizeVerdict(raw: string): ReviewVerdict | null {
+  const value = raw
     .replace(EM_OR_CODE_MARKERS, '')
     .trim()
     .replace(/[。.！!]+$/u, '')
     .trim();
-}
-
-function isNoneText(value: string): boolean {
-  return normalizeNone(value) === '无';
-}
-
-function normalizeVerdict(raw: string): ReviewVerdict | null {
-  const value = normalizeNone(raw);
   return value === '通过' || value === '阻塞' ? value : null;
 }
 
@@ -336,50 +328,6 @@ function parseBlockerEntry(text: string, line: number): ReviewBlocker {
     };
   }
   return { id: null, description: trimmed, text: trimmed, line, falseTasks, verificationItems };
-}
-
-type LineOutcome = 'pass' | 'fail' | 'none';
-
-/** 以最早出现的结果标记判断一行的检查结果；同时出现时保守地视为失败。 */
-function lineOutcome(line: string): LineOutcome {
-  const candidates: Array<{ readonly index: number; readonly outcome: 'pass' | 'fail' }> = [];
-  const add = (marker: string, outcome: 'pass' | 'fail'): void => {
-    let from = 0;
-    for (;;) {
-      const index = line.indexOf(marker, from);
-      if (index < 0) {
-        break;
-      }
-      candidates.push({ index, outcome });
-      from = index + Math.max(1, marker.length);
-    }
-  };
-  for (const marker of FAILURE_MARKERS) {
-    add(marker, 'fail');
-  }
-  for (const marker of SUCCESS_MARKERS) {
-    add(marker, 'pass');
-  }
-  for (const match of line.matchAll(/\b(?:PASS|FAIL)\b/giu)) {
-    candidates.push({
-      index: match.index,
-      outcome: (match[0] ?? '').toUpperCase() === 'PASS' ? 'pass' : 'fail',
-    });
-  }
-  for (const match of line.matchAll(/退出码\s*[:：]?\s*(-?\d+)/gu)) {
-    candidates.push({ index: match.index, outcome: match[1] === '0' ? 'pass' : 'fail' });
-  }
-  for (const match of line.matchAll(/exit\s+code\s*[:：]?\s*(-?\d+)/giu)) {
-    candidates.push({ index: match.index, outcome: match[1] === '0' ? 'pass' : 'fail' });
-  }
-  for (const match of line.matchAll(/\b(?:✓|✗|✅|❌)\b/gu)) {
-    candidates.push({ index: match.index, outcome: match[0] === '✓' || match[0] === '✅' ? 'pass' : 'fail' });
-  }
-  if (candidates.length === 0) {
-    return 'none';
-  }
-  candidates.sort((a, b) => a.index - b.index || (a.outcome === 'fail' ? -1 : 1));
-  return candidates[0]?.outcome ?? 'none';
 }
 
 /**
@@ -852,111 +800,14 @@ function inspectOneRound(
 
   // ── 已配置检查证据 ────────────────────────────────────────────────────
   const autoSection = sectionInfo.get('已配置检查');
-  if (autoSection !== undefined && autoSection.content.length > 0) {
-    const endIndex = autoSection.endIndex;
-    const configured = context.checks ?? [];
-    const configuredCommands = configured.map((check) => check.command);
-    const entries = collectEvidenceEntries(scan, autoSection.headingIndex + 1, endIndex);
-    const entryOutcome = (entry: EvidenceEntry): LineOutcome => {
-      let sawPass = false;
-      for (const line of entry.lines) {
-        const outcome = lineOutcome(line.text);
-        if (outcome === 'fail') {
-          return 'fail';
-        }
-        if (outcome === 'pass') {
-          sawPass = true;
-        }
-      }
-      return sawPass ? 'pass' : 'none';
-    };
-    const mentionsKey = (text: string, key: CheckKey): boolean => {
-      switch (key) {
-        case 'test':
-          return /\btest\b/iu.test(text) || text.includes('测试');
-        case 'typecheck':
-          return /\btypecheck\b/iu.test(text) || text.includes('类型检查');
-        case 'lint':
-          return /\blint\b/iu.test(text);
-        case 'build':
-          return /\bbuild\b/iu.test(text) || text.includes('构建');
-      }
-    };
-
-    // 没有传入配置上下文时（例如只做纯结构解析）不判断“命令是否齐全”，
-    // 但仍会检查“失败却写通过”的自相矛盾证据。
-    if (context.checks !== undefined) {
-      for (const check of configured) {
-        const mentionsCommand = (entry: EvidenceEntry): EvidenceLine | undefined =>
-          entry.lines.find((line) => line.text.includes(check.command));
-        const candidates = entries.filter((entry) => mentionsCommand(entry) !== undefined);
-        if (candidates.length === 0) {
-          issue(
-            'review.missing-check-evidence',
-            `「## 已配置检查」没有记录已配置的检查命令「${check.command}」（acu/config.yaml 的 checks.${check.key}）；必须实际运行并记录命令与结果。`,
-            autoSection.line,
-          );
-          continue;
-        }
-        const firstCandidate = candidates[0];
-        if (firstCandidate === undefined) {
-          continue;
-        }
-        const withEvidence = candidates.find((entry) => RESULT_EVIDENCE_PATTERN.test(entry.text));
-        if (withEvidence === undefined) {
-          const commandLine = mentionsCommand(firstCandidate);
-          issue(
-            'review.missing-check-evidence',
-            `「## 已配置检查」记录了已配置的检查命令「${check.command}」（checks.${check.key}），但没有写出结果证据（例如「通过（退出码 0）」或「失败（退出码 1）」）；未运行不能算检查证据。`,
-            (commandLine?.index ?? firstCandidate.start) + 1,
-          );
-        }
-      }
-
-      // 未配置的检查项可以省略，也可以注明“未配置”；但不得为它们编造通过结果。
-      for (const entry of entries) {
-        if (entryOutcome(entry) !== 'pass') {
-          continue;
-        }
-        for (const key of CHECK_KEYS) {
-          if (configured.some((check) => check.key === key)) {
-            continue;
-          }
-          const mentioned = entry.lines.find((line) => mentionsKey(line.text, key));
-          if (mentioned === undefined) {
-            continue;
-          }
-          issue(
-            'review.unconfigured-check-result',
-            `「## 已配置检查」记录了未配置的检查「${key}」（checks.${key}）的通过结果；acu/config.yaml 没有配置该命令。未配置但真实运行的验证应写在「## 补充验证」并引用真实执行记录，不得把未配置命令写进「## 已配置检查」或编造通过结果。`,
-            mentioned.index + 1,
-          );
-        }
-      }
-    }
-
-    for (const entry of entries) {
-      if (verdict !== '通过') {
-        continue;
-      }
-      const looksLikeCheck = entry.lines.some(
-        (line) =>
-          configuredCommands.some((command) => line.text.includes(command)) ||
-          CHECK_KEYS.some((keyword) => new RegExp(`\\b${keyword}\\b`, 'iu').test(line.text)) ||
-          CHECK_TEXT_KEYWORDS.some((keyword) => line.text.includes(keyword)),
-      );
-      if (!looksLikeCheck) {
-        continue;
-      }
-      const failed = entry.lines.find((line) => lineOutcome(line.text) === 'fail');
-      if (failed !== undefined) {
-        issue(
-          'review.passed-with-failed-check',
-          '「## 已配置检查」记录了失败的检查结果，但审核结论为「通过」；已配置检查失败时结论必须为「阻塞」，修复并复审后才能改为通过。',
-          failed.index + 1,
-        );
-      }
-    }
+  if (autoSection !== undefined) {
+    validateConfiguredCheckSection({
+      scan,
+      section: autoSection,
+      ...(context.checks === undefined ? {} : { checks: context.checks }),
+      verdict,
+      issue,
+    });
   }
 
   // ── 补充验证：真实运行但未登记为已配置检查的验证 ─────────────────────
@@ -965,145 +816,43 @@ function inspectOneRound(
     (verificationState?.evidence ?? []).map((record) => [record.id, record]),
   );
   const supplementarySection = sectionInfo.get('补充验证');
-  if (supplementarySection !== undefined && supplementarySection.content.length > 0) {
-    const entries = collectEvidenceEntries(
+  if (supplementarySection !== undefined) {
+    validateSupplementarySection({
       scan,
-      supplementarySection.headingIndex + 1,
-      supplementarySection.endIndex,
-    );
-    for (const entry of entries) {
-      if (isNoneText(entry.text)) {
-        continue;
-      }
-      let sawPass = false;
-      let sawFail = false;
-      for (const line of entry.lines) {
-        const outcome = lineOutcome(line.text);
-        if (outcome === 'fail') {
-          sawFail = true;
-        } else if (outcome === 'pass') {
-          sawPass = true;
-        }
-      }
-      if (!sawPass && !sawFail) {
-        continue;
-      }
-      if (sawFail && verdict === '通过') {
-        issue(
-          'review.passed-with-failed-check',
-          '「## 补充验证」记录了失败的验证结果，但审核结论为「通过」；必需验证失败时结论必须为「阻塞」，修复并重新取得当前证据、复审后才能改为通过。',
-          entry.start + 1,
-        );
-      }
-      if (verificationState === undefined) {
-        continue;
-      }
-      const referenced = findEvidenceIds(entry.text)
-        .map((id) => recordsById.get(id))
-        .filter((record): record is VerificationEvidenceState => record !== undefined);
-      const valid = referenced.some(
-        (record) =>
-          record.kind === 'execution-record' &&
-          record.applicable &&
-          record.current &&
-          ((sawPass && record.outcome === 'passed') ||
-            (!sawPass && sawFail && record.outcome === 'failed')) &&
-          entry.text.includes(record.command),
-      );
-      if (!valid) {
-        const hasCurrentRecord = referenced.some(
-          (record) => record.applicable && record.current,
-        );
-        issue(
-          hasCurrentRecord
-            ? 'review.supplementary-evidence-mismatch'
-            : 'review.supplementary-evidence-missing',
-          hasCurrentRecord
-            ? '「## 补充验证」的结果与引用的执行记录不一致：必须引用当前适用、结果相符的执行记录，并写出该记录的真实命令；不能用别的命令或手写的“通过”冒充。'
-            : '「## 补充验证」写了验证结果，但没有引用由 acu verify 产生且当前适用的执行记录（例如「执行记录 E1」）；手写的“通过”没有对应记录，不能作为工具执行的验证证据。',
-          entry.start + 1,
-        );
-      }
-    }
+      section: supplementarySection,
+      verdict,
+      ...(verificationState === undefined ? {} : { verificationState }),
+      issue,
+    });
   }
 
   // ── 验证证据：逐项核对当前状态与实际记录 ──────────────────────────────
   const evidenceSection = sectionInfo.get('验证证据');
-  if (
-    verificationState !== undefined &&
-    evidenceSection !== undefined &&
-    evidenceSection.content.length > 0
-  ) {
-    const entries = collectEvidenceEntries(
+  if (verificationState !== undefined && evidenceSection !== undefined) {
+    validateVerificationEvidenceSection({
       scan,
-      evidenceSection.headingIndex + 1,
-      evidenceSection.endIndex,
-    );
-    const segmentsById = new Map<string, VerificationEvidenceSegment[]>();
-    for (const entry of entries) {
-      for (const segment of splitVerificationEvidenceSegments(entry)) {
-        const existing = segmentsById.get(segment.id) ?? [];
-        existing.push(segment);
-        segmentsById.set(segment.id, existing);
-      }
-    }
-    const itemsById = new Map<string, VerificationItemState>(
-      verificationState.verificationItems.map((item) => [item.id, item]),
-    );
-    for (const item of verificationState.verificationItems) {
-      const segments = segmentsById.get(item.id) ?? [];
-      if (segments.length === 0) {
-        issue(
-          'review.missing-verification-item',
-          `「## 验证证据」没有逐项记录验证项 ${item.id} 的当前状态与实际证据；每项都必须写出当前状态，并在当前通过或失败时引用对应的当前证据记录编号（执行记录 E# 或观察记录 O#）。`,
-          evidenceSection.line,
-        );
-        continue;
-      }
-      const segment =
-        segments.find((candidate) => reportedVerificationStatus(candidate.text) !== null) ??
-        segments[0]!;
-      const reported = reportedVerificationStatus(segment.text);
-      if (reported !== item.status) {
-        issue(
-          'review.verification-status-mismatch',
-          `「## 验证证据」把验证项 ${item.id} 写为「${
-            reported === null ? '未写当前状态' : VERIFICATION_STATUS_LABELS[reported]
-          }」，但 ACU 当前计算的真实状态是「${VERIFICATION_STATUS_LABELS[item.status]}」；审核必须逐项引用真实验证状态，不能手写通过。`,
-          segment.line,
-        );
-      }
-      const evidenceIds = findEvidenceIds(segment.text);
-      for (const id of evidenceIds) {
-        if (!recordsById.has(id)) {
-          issue(
-            'review.unknown-evidence',
-            `「## 验证证据」中验证项 ${item.id} 引用了不存在的证据记录 ${id}；必须引用 acu verify 产生的执行记录或 acu observe 产生的观察记录。`,
-            segment.line,
-          );
-        }
-      }
-      if (
-        (item.status === 'passed' || item.status === 'failed') &&
-        item.currentEvidence !== null &&
-        !evidenceIds.includes(item.currentEvidence)
-      ) {
-        issue(
-          'review.verification-evidence-mismatch',
-          `验证项 ${item.id} 当前${item.status === 'passed' ? '通过' : '失败'}的真实证据是当前证据记录 ${item.currentEvidence}，但「## 验证证据」没有引用它；旧记录、未运行或手写的“通过”不能作为当前证据。`,
-          segment.line,
-        );
-      }
-    }
-    for (const [id, segments] of segmentsById) {
-      if (!itemsById.has(id)) {
-        issue(
-          'review.unknown-verification-item',
-          `「## 验证证据」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
-          segments[0]!.line,
-        );
-      }
-    }
+      section: evidenceSection,
+      sectionLabel: '验证证据',
+      items: verificationState.verificationItems,
+      allItems: verificationState.verificationItems,
+      recordsById,
+      issue,
+      codes: {
+        missing: 'review.missing-verification-item',
+        statusMismatch: 'review.verification-status-mismatch',
+        evidenceMismatch: 'review.verification-evidence-mismatch',
+      },
+      missingMessage: (item) =>
+        `「## 验证证据」没有逐项记录验证项 ${item.id} 的当前状态与实际证据；每项都必须写出当前状态，并在当前通过或失败时引用对应的当前证据记录编号（执行记录 E# 或观察记录 O#）。`,
+      statusMismatchMessage: (item, reported) =>
+        `「## 验证证据」把验证项 ${item.id} 写为「${
+          reported === null ? '未写当前状态' : VERIFICATION_STATUS_LABELS[reported]
+        }」，但 ACU 当前计算的真实状态是「${VERIFICATION_STATUS_LABELS[item.status]}」；审核必须逐项引用真实验证状态，不能手写通过。`,
+      evidenceMismatchMessage: (item) =>
+        `验证项 ${item.id} 当前${item.status === 'passed' ? '通过' : '失败'}的真实证据是当前证据记录 ${item.currentEvidence}，但「## 验证证据」没有引用它；旧记录、未运行或手写的“通过”不能作为当前证据。`,
+      unknownItemMessage: (id) =>
+        `「## 验证证据」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
+    });
   }
 
   // ── 外部与观察验收：单独核对环境前提、观察者与当前证据 ──────────────────
@@ -1153,137 +902,68 @@ function inspectOneRound(
       );
     }
   }
-  if (
-    verificationState !== undefined &&
-    externalSectionInfo !== undefined &&
-    externalSectionInfo.content.length > 0
-  ) {
-    const entries = collectEvidenceEntries(
+  if (verificationState !== undefined && externalSectionInfo !== undefined) {
+    validateVerificationEvidenceSection({
       scan,
-      externalSectionInfo.headingIndex + 1,
-      externalSectionInfo.endIndex,
-    );
-    const segmentsById = new Map<string, VerificationEvidenceSegment[]>();
-    for (const entry of entries) {
-      for (const segment of splitVerificationEvidenceSegments(entry)) {
-        const existing = segmentsById.get(segment.id) ?? [];
-        existing.push(segment);
-        segmentsById.set(segment.id, existing);
-      }
-    }
-    const itemsById = new Map<string, VerificationItemState>(
-      verificationState.verificationItems.map((item) => [item.id, item]),
-    );
-    for (const item of externalItems) {
-      const segments = segmentsById.get(item.id) ?? [];
-      if (segments.length === 0) {
-        issue(
-          'review.missing-external-acceptance',
-          `「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有记录外部或观察类验证项 ${item.id} 的当前状态与环境前提；必须逐项单独核对，不能只在「## 验证证据」带过。`,
-          externalSectionInfo.line,
-        );
-        continue;
-      }
-      const segment =
-        segments.find((candidate) => reportedVerificationStatus(candidate.text) !== null) ??
-        segments[0]!;
-      const reported = reportedVerificationStatus(segment.text);
-      if (reported !== item.status) {
-        issue(
-          'review.external-status-mismatch',
-          `「## ${EXTERNAL_ACCEPTANCE_SECTION}」把验证项 ${item.id} 写为「${
-            reported === null ? '未写当前状态' : VERIFICATION_STATUS_LABELS[reported]
-          }」，但 ACU 当前计算的真实状态是「${VERIFICATION_STATUS_LABELS[item.status]}」；外部或观察验收不能手写通过，也不能用风险接受代替。`,
-          segment.line,
-        );
-      }
-      const evidenceIds = findEvidenceIds(segment.text);
-      for (const id of evidenceIds) {
-        if (!recordsById.has(id)) {
-          issue(
-            'review.unknown-evidence',
-            `「## ${EXTERNAL_ACCEPTANCE_SECTION}」中验证项 ${item.id} 引用了不存在的证据记录 ${id}；必须引用 acu verify 或 acu observe 实际产生的记录。`,
-            segment.line,
-          );
-        }
-      }
-      if (item.currentEvidence !== null && !evidenceIds.includes(item.currentEvidence)) {
-        issue(
-          'review.external-evidence-mismatch',
-          `验证项 ${item.id} 的当前证据记录是 ${item.currentEvidence}，但「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有引用它；外部或观察验收必须引用当前适用的证据。`,
-          segment.line,
-        );
-      }
-      const currentRecord =
-        item.currentEvidence === null ? undefined : recordsById.get(item.currentEvidence);
-      if (currentRecord?.kind === 'observation-evidence') {
-        const observerLabel = currentRecord.observer === 'agent' ? '代理' : '用户';
-        if (!segment.text.includes(observerLabel)) {
-          issue(
-            'review.observation-observer-mismatch',
-            `验证项 ${item.id} 的当前观察记录 ${currentRecord.id} 的观察者是「${observerLabel}观察」，但「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有如实标明观察者；不得把代理观察记成用户观察，或用代理观察代替用户确认。`,
-            segment.line,
-          );
-        }
-      }
-      if (item.prerequisiteStatus === 'missing') {
-        for (const name of item.prerequisites.flatMap((entry) => entry.missing)) {
-          if (!segment.text.includes(name)) {
+      section: externalSectionInfo,
+      sectionLabel: EXTERNAL_ACCEPTANCE_SECTION,
+      items: externalItems,
+      allItems: verificationState.verificationItems,
+      recordsById,
+      issue,
+      codes: {
+        missing: 'review.missing-external-acceptance',
+        statusMismatch: 'review.external-status-mismatch',
+        evidenceMismatch: 'review.external-evidence-mismatch',
+      },
+      missingMessage: (item) =>
+        `「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有记录外部或观察类验证项 ${item.id} 的当前状态与环境前提；必须逐项单独核对，不能只在「## 验证证据」带过。`,
+      statusMismatchMessage: (item, reported) =>
+        `「## ${EXTERNAL_ACCEPTANCE_SECTION}」把验证项 ${item.id} 写为「${
+          reported === null ? '未写当前状态' : VERIFICATION_STATUS_LABELS[reported]
+        }」，但 ACU 当前计算的真实状态是「${VERIFICATION_STATUS_LABELS[item.status]}」；外部或观察验收不能手写通过，也不能用风险接受代替。`,
+      evidenceMismatchMessage: (item) =>
+        `验证项 ${item.id} 的当前证据记录是 ${item.currentEvidence}，但「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有引用它；外部或观察验收必须引用当前适用的证据。`,
+      unknownItemMessage: (id) =>
+        `「## ${EXTERNAL_ACCEPTANCE_SECTION}」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
+      afterItem: (item, segment) => {
+        const currentRecord =
+          item.currentEvidence === null ? undefined : recordsById.get(item.currentEvidence);
+        if (currentRecord?.kind === 'observation-evidence') {
+          const observerLabel = currentRecord.observer === 'agent' ? '代理' : '用户';
+          if (!segment.text.includes(observerLabel)) {
             issue(
-              'review.external-prerequisite-gap',
-              `「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有说明验证项 ${item.id} 缺失的外部前提：环境变量 ${name} 未设置。审核必须展示具体的环境缺口。`,
+              'review.observation-observer-mismatch',
+              `验证项 ${item.id} 的当前观察记录 ${currentRecord.id} 的观察者是「${observerLabel}观察」，但「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有如实标明观察者；不得把代理观察记成用户观察，或用代理观察代替用户确认。`,
               segment.line,
             );
           }
         }
-      }
-    }
-    for (const [id, segments] of segmentsById) {
-      if (!itemsById.has(id)) {
-        issue(
-          'review.unknown-verification-item',
-          `「## ${EXTERNAL_ACCEPTANCE_SECTION}」引用了未在任务清单中声明的验证项 ${id}；审核只能引用已声明的验证项。`,
-          segments[0]!.line,
-        );
-      }
-    }
+        if (item.prerequisiteStatus === 'missing') {
+          for (const name of item.prerequisites.flatMap((entry) => entry.missing)) {
+            if (!segment.text.includes(name)) {
+              issue(
+                'review.external-prerequisite-gap',
+                `「## ${EXTERNAL_ACCEPTANCE_SECTION}」没有说明验证项 ${item.id} 缺失的外部前提：环境变量 ${name} 未设置。审核必须展示具体的环境缺口。`,
+                segment.line,
+              );
+            }
+          }
+        }
+      },
+    });
   }
 
-  if (verificationState !== undefined && verdict === '通过') {
-    if (verificationState.verificationBlocks.length > 0) {
-      for (const block of verificationState.verificationBlocks) {
-        issue(
-          'review.verification-blocked',
-          `验证阻断 [${block.code}]：${block.message} 必需验证没有全部成立，审核结论不得为「通过」；本流程不提供有条件通过。`,
-          evidenceSection?.line ?? verdictLine ?? 1,
-        );
-      }
-    } else if (!verificationState.currentlyVerified) {
-      issue(
-        'review.verification-blocked',
-        '当前验证没有通过：并非全部必需验证项都取得了当前适用的验证证据，审核结论不得为「通过」。',
-        evidenceSection?.line ?? verdictLine ?? 1,
-      );
-    }
-  }
+  validateVerdictAgainstVerification({
+    ...(verificationState === undefined ? {} : { verificationState }),
+    verdict,
+    issue,
+    fallbackLine: verdictLine ?? 1,
+    ...(evidenceSection === undefined ? {} : { evidenceSectionLine: evidenceSection.line }),
+  });
 
   // ── 规范轴必须有验收依据 ──────────────────────────────────────────────
-  const specSection = sectionInfo.get('规范轴');
-  if (specSection !== undefined && specSection.content.length > 0) {
-    const content = specSection.content;
-    const hasBasis =
-      ACCEPTANCE_ID_PATTERN.test(content) ||
-      content.includes('验收场景') ||
-      content.includes('预期结果') ||
-      content.includes('诊断记录');
-    if (!hasBasis) {
-      issue(
-        'review.missing-acceptance-basis',
-        '「## 规范轴」没有写明验收依据（规范增量中的需求编号与验收场景、小改动流程中提案的预期结果，或缺陷修复流程中提案的预期结果与诊断记录）；无法证明逐条核对过验收依据。',
-        specSection.line,
-      );
-    }
-  }
+  validateSpecBasisSection({ section: sectionInfo.get('规范轴'), issue });
 
   const report: ReviewReport = {
     title: titleHeading?.text ?? '',
@@ -1307,265 +987,12 @@ function inspectOneRound(
   return { report, issues };
 }
 
-interface EvidenceLine {
-  readonly index: number;
-  readonly text: string;
-}
-
-/** 一条检查或验证证据：列表项或段落及其续行，围栏代码块整体属于所在证据。 */
-interface EvidenceEntry {
-  readonly start: number;
-  readonly lines: readonly EvidenceLine[];
-  readonly text: string;
-}
-
-/**
- * 把证据章节正文切成条目：空行（围栏之外）与下一个列表项分隔条目；
- * 缩进续行与围栏代码块（含围栏内的空行与看起来像列表项的行）都属于所在条目。
- */
-function collectEvidenceEntries(
-  scan: ReturnType<typeof scanMarkdown>,
-  start: number,
-  end: number,
-): EvidenceEntry[] {
-  const entries: EvidenceEntry[] = [];
-  let index = start;
-  while (index < end) {
-    const first = scan.lines[index] ?? '';
-    if (scan.fenced[index] !== true && first.trim().length === 0) {
-      index += 1;
-      continue;
-    }
-    const entryStart = index;
-    const entryIndent = (/^\s*/u.exec(first)?.[0].length ?? 0);
-    const entryLines: EvidenceLine[] = [];
-    while (index < end) {
-      const line = scan.lines[index] ?? '';
-      const fenced = scan.fenced[index] === true;
-      if (!fenced && line.trim().length === 0) {
-        break;
-      }
-      if (index > entryStart && !fenced && LIST_ITEM_PATTERN.test(line)) {
-        const indent = /^\s*/u.exec(line)?.[0].length ?? 0;
-        if (indent <= entryIndent) {
-          break;
-        }
-      }
-      entryLines.push({ index, text: line });
-      index += 1;
-    }
-    entries.push({
-      start: entryStart,
-      lines: entryLines,
-      text: entryLines.map((line) => line.text).join('\n'),
-    });
-  }
-  return entries;
-}
-
-const VERIFICATION_STATUS_LABELS: Readonly<Record<VerificationItemStatus, string>> = {
-  'not-run': '未运行',
-  passed: '当前通过',
-  failed: '失败',
-  stale: '证据过期',
-};
-
-interface VerificationEvidenceSegment {
-  readonly id: string;
-  readonly text: string;
-  readonly line: number;
-}
-
-/** 找出文本中以 V 开头的稳定验证项编号及其起始位置。 */
-function findVerificationIds(text: string): Array<{ readonly id: string; readonly start: number }> {
-  const found: Array<{ readonly id: string; readonly start: number }> = [];
-  const pattern = /(^|[^A-Za-z0-9_])(V[1-9]\d*)(?![0-9A-Za-z_])/gu;
-  for (const match of text.matchAll(pattern)) {
-    const id = match[2];
-    if (id === undefined) {
-      continue;
-    }
-    found.push({ id, start: (match.index ?? 0) + (match[1]?.length ?? 0) });
-  }
-  return found;
-}
-
-/** 找出文本中以 E 开头的执行记录编号或以 O 开头的观察记录编号。 */
-function findEvidenceIds(text: string): string[] {
-  const found: string[] = [];
-  const pattern = /(^|[^A-Za-z0-9_])([EO][1-9]\d*)(?![0-9A-Za-z_])/gu;
-  for (const match of text.matchAll(pattern)) {
-    if (match[2] !== undefined) {
-      found.push(match[2]);
-    }
-  }
-  return [...new Set(found)];
-}
-
-/**
- * 把一段证据条目按出现的验证项编号切成多个片段。每条列表项通常只写一项；
- * 同一段里并排写多项时也能分别核对各自的状态与证据。
- */
-function splitVerificationEvidenceSegments(entry: EvidenceEntry): VerificationEvidenceSegment[] {
-  const matches = findVerificationIds(entry.text);
-  return matches.map((match, index) => {
-    const end = matches[index + 1]?.start ?? entry.text.length;
-    const text = entry.text.slice(match.start, end);
-    const newlines = entry.text.slice(0, match.start).split('\n').length - 1;
-    return { id: match.id, text, line: entry.start + newlines + 1 };
-  });
-}
-
-/** 读取审核报告里为某个验证项写下的状态标签；无法识别时为 null。 */
-function reportedVerificationStatus(text: string): VerificationItemStatus | null {
-  // 只看状态所在的短句，忽略括号内的退出码/记录说明，避免“通过（退出码 0）”之外的
-  // 解释文字（例如证据描述）干扰状态判断；也支持把状态写在验证项下一行的写法。
-  const cleaned = text.replace(/[（(][^）)]*[）)]/gu, '');
-  for (const clause of cleaned.split(/[；;\n]/u)) {
-    if (clause.includes('未运行')) {
-      return 'not-run';
-    }
-    if (clause.includes('过期')) {
-      return 'stale';
-    }
-    if (clause.includes('失败') || clause.includes('未通过') || clause.includes('不通过')) {
-      return 'failed';
-    }
-    if (clause.includes('当前通过') || clause.includes('通过')) {
-      return 'passed';
-    }
-  }
-  return null;
-}
-
 /** 根据当前 review.md 的路径推导第 N 轮历史文件应放的位置。 */
 function historyPathFor(reviewFile: string, round: number): string {
   const separator = reviewFile.lastIndexOf('/');
   const directory = separator < 0 ? '' : reviewFile.slice(0, separator);
   const name = `${REVIEW_HISTORY_DIRECTORY}/${reviewHistoryFileName(round)}`;
   return directory.length === 0 ? name : `${directory}/${name}`;
-}
-
-interface RoundRelationshipInput {
-  readonly round: number;
-  readonly report: ReviewReport;
-  readonly file: string;
-  readonly previous?: ReviewReport;
-  readonly previousFile?: string;
-  readonly earlierIds: ReadonlySet<string>;
-  readonly push: (
-    code: string,
-    message: string,
-    file: string,
-    line?: number,
-  ) => void;
-}
-
-/**
- * 核对一轮报告与之前各轮的关系：旧阻塞逐项关闭核对、已关闭/未关闭与当前阻塞项一致、
- * 新问题使用新编号、同一问题回归沿用原编号。单份报告自身的结构问题由 inspectOneRound 报告。
- */
-function checkRoundRelationship(input: RoundRelationshipInput): void {
-  const { round, report, file, previous, previousFile, earlierIds, push } = input;
-  const currentIds = new Set(
-    report.blockerItems.flatMap((item) => (item.id === null ? [] : [item.id])),
-  );
-  // 升级前的历史报告没有稳定阻塞编号，只能作为当时的完整快照保留，
-  // 不能反写成带 B# 的新格式。新报告从不变量重新核对当前问题；
-  // 从这份旧快照之后产生的阻塞才开始纳入稳定编号与逐项关闭核对。
-  const previousItems =
-    previous !== undefined && !previous.historyFormat ? [] : (previous?.blockerItems ?? []);
-  const previousIds = new Set(
-    previousItems.flatMap((item) => (item.id === null ? [] : [item.id])),
-  );
-
-  const closureById = new Map<string, ReviewBlockerClosure>();
-  for (const closure of report.closureChecks) {
-    if (!closureById.has(closure.id)) {
-      closureById.set(closure.id, closure);
-    }
-  }
-
-  for (const closure of report.closureChecks) {
-    if (previousIds.has(closure.id)) {
-      continue;
-    }
-    const available = [...previousIds].sort();
-    push(
-      'review.invalid-blocker-reference',
-      previous === undefined
-        ? `「## ${REVIEW_CLOSURE_SECTION}」引用了 ${closure.id}，但这是第 ${round} 轮的首轮审核，没有上一轮阻塞项可核对；首轮只写「无」，不得引用不存在的旧阻塞。`
-        : `「## ${REVIEW_CLOSURE_SECTION}」引用了 ${closure.id}，但它不在上一轮（第 ${round - 1} 轮）的阻塞项中；上一轮的阻塞编号是 ${
-            available.length === 0 ? '（无）' : available.join('、')
-          }。不得引用不存在的旧项，也不能给上一轮漏掉的问题补造编号。`,
-      file,
-      closure.line,
-    );
-  }
-
-  if (previous !== undefined) {
-    for (const item of previousItems) {
-      if (item.id === null) {
-        push(
-          'review.previous-blocker-unidentified',
-          `上一轮（第 ${round - 1} 轮）的阻塞项「${item.text.slice(0, 30)}」没有稳定编号，无法逐项核对是否关闭。必须保留上一轮完整报告原文，并恢复当时已带稳定编号（B1、B2……）的报告版本补齐历史；不得删除旧项或改写旧结论。`,
-          previousFile ?? file,
-          item.line,
-        );
-        continue;
-      }
-      const closure = closureById.get(item.id);
-      if (closure === undefined) {
-        push(
-          'review.missing-blocker-closure',
-          `上一轮阻塞 ${item.id} 没有出现在「## ${REVIEW_CLOSURE_SECTION}」；必须逐项写明是「已关闭」还是「未关闭」并给出对应证据，遗漏、只写「已处理」或含糊省略都不能通过。`,
-          file,
-          report.closureLine ?? report.roundLine ?? report.verdictLine ?? 1,
-        );
-        continue;
-      }
-      if (closure.status === 'open' && !currentIds.has(item.id)) {
-        push(
-          'review.unresolved-blocker-omitted',
-          `旧阻塞 ${item.id} 在关闭核对中标记为「未关闭」，但当前「## 阻塞项」没有保留它；未关闭的问题必须继续作为当前阻塞项，不能靠从当前列表删除来消除。`,
-          file,
-          closure.line,
-        );
-      }
-      if (closure.status === 'closed' && currentIds.has(item.id)) {
-        push(
-          'review.closed-blocker-still-listed',
-          `旧阻塞 ${item.id} 在关闭核对中标记为「已关闭」，却又出现在当前「## 阻塞项」；两者相互矛盾，请按实际证据写清已关闭还是仍未关闭。`,
-          file,
-          closure.line,
-        );
-      }
-    }
-  }
-
-  let maximumEarlier = 0;
-  for (const id of earlierIds) {
-    const number = Number.parseInt(id.slice(1), 10);
-    if (Number.isFinite(number) && number > maximumEarlier) {
-      maximumEarlier = number;
-    }
-  }
-  for (const blocker of report.blockerItems) {
-    if (blocker.id === null || earlierIds.has(blocker.id)) {
-      continue;
-    }
-    const number = Number.parseInt(blocker.id.slice(1), 10);
-    if (number <= maximumEarlier) {
-      push(
-        'review.blocker-id-allocation',
-        `阻塞项 ${blocker.id} 从未被使用过，却小于或等于历史最高编号 B${maximumEarlier}；新问题必须分配全新的更大编号（从 B${
-          maximumEarlier + 1
-        } 起），同一问题回归才沿用原编号。`,
-        file,
-        blocker.line,
-      );
-    }
-  }
 }
 
 /**
@@ -1693,6 +1120,7 @@ export function inspectReviewText(
           ? {}
           : { previous: previousInfo.report, previousFile: previousInfo.file }),
         earlierIds,
+        closureSection: REVIEW_CLOSURE_SECTION,
         push,
       });
     }

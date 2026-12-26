@@ -204,6 +204,33 @@ describe('缺陷修复工作流：status 与 validate', () => {
       assert.equal(status.stage, '审核');
       assert.equal(status.next, '/acu-review');
 
+      project.write(
+        `acu/changes/${CHANGE_ID}/verification.md`,
+        [
+          `# 变更验证项：${CHANGE_ID}`,
+          '',
+          '## 验证项',
+          '',
+          '### V1 原始登录场景回归',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：运行声明命令，退出码为 0。',
+          '- 关联任务：无',
+          '- 对应需求：无',
+          '- 验收依据：诊断记录：刷新分支读取了过期状态，代码位置 src/login.ts。',
+          '',
+        ].join('\n'),
+      );
+      const verified = project.run([
+        'verify',
+        '--change',
+        CHANGE_ID,
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
       project.write(`acu/changes/${CHANGE_ID}/review.md`, REVIEW_PASS());
       status = statusOf(project);
       assert.equal(status.stage, '提交');

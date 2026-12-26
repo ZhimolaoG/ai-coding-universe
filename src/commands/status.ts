@@ -220,18 +220,48 @@ function inspectChange(
 ): ChangeStatus {
   const changeDirectory = join(cwd, 'acu', 'changes', changeId);
   const proposal = readProposal(changeDirectory);
-  const review = readReview(cwd, changeDirectory, changeId, checks);
+  const loadedVerification = loadVerificationState(cwd, changeId);
+  const verificationState = loadedVerification.state;
+  const structuralReview = readReview(cwd, changeDirectory, changeId, checks);
+  const review: ReviewInfo =
+    verificationState === null
+      ? structuralReview
+      : {
+          exists: verificationState.review.exists,
+          verdict: verificationState.review.verdict,
+          valid: verificationState.review.valid,
+          legacyFormat: verificationState.review.legacyFormat,
+        };
   const diagnosis = readDiagnosis(changeDirectory, changeId);
   const tasksText = readRegularText(join(changeDirectory, 'tasks.md'));
   const tasks = tasksText === null ? null : readTaskProgress(changeDirectory);
   const legacyTasks = tasksText !== null && !hasVerificationItemsSection(tasksText);
-  let migration: MigrationState | null = null;
-  if (legacyTasks || review.legacyFormat) {
-    const loaded = loadVerificationState(cwd, changeId);
-    migration =
-      loaded.state?.migration ??
-      assessMigration({ tasksText, legacyReview: review.legacyFormat });
+  let migration: MigrationState | null =
+    verificationState?.migration.required === true ? verificationState.migration : null;
+  if (migration === null && (legacyTasks || review.legacyFormat)) {
+    const assessed = assessMigration({ tasksText, legacyReview: review.legacyFormat });
+    migration = assessed.required ? assessed : null;
   }
+  const verification =
+    verificationState === null
+      ? {
+          currentlyVerified: false,
+          blocks: [
+            {
+              code: 'verification.invalid-state',
+              message:
+                loadedVerification.issues.map((issue) => issue.code).join('、') ||
+                '无法计算当前验证状态',
+            },
+          ],
+        }
+      : {
+          currentlyVerified: verificationState.currentlyVerified,
+          blocks: verificationState.verificationBlocks.map((block) => ({
+            code: block.code,
+            message: block.message,
+          })),
+        };
   const inference = inferChangeStatus({
     configured,
     hasProposal: proposal.hasProposal,
@@ -243,6 +273,7 @@ function inspectChange(
     reviewValid: review.valid,
     diagnosis,
     ...(migration === null ? {} : { migration }),
+    verification,
   });
   return {
     id: changeId,

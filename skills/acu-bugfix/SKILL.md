@@ -69,7 +69,7 @@ license: MIT
 - 确认回归测试或原始回路已红后，只实施针对已证实根因的**最小修复**。不顺手重构、升级依赖或增加用户未要求的行为；选择最小原因修复而不是掩盖症状。
 - 先运行回归测试至绿，再重跑**未经最小化的原始反馈回路**至绿；两者都绿才说明该症状被修复。随后运行与改动相关的测试、类型检查、lint 与构建。
 - 任一验证失败时不得宣告已修复：继续定位失败原因（必要时回到第 2–4 步），或把状态保持为 `已定位` / `受阻` 并如实报告。
-- 本阶段不创建 `specs/`、`design.md`、`tasks.md` 或 `review.md`，不改规范来迁就实现。
+- 本阶段不创建 `specs/`、`design.md`、`tasks.md` 或 `review.md`，不改规范来迁就实现。缺陷修复没有任务清单，第 6 步必须在 `acu/changes/<change-id>/verification.md` 声明变更级验证项（格式见本技能目录的 `references/verification-template.md`），并通过 `acu verify` / `acu observe` 取得实际证据。
 
 ### 6. 验证、清理并停在阶段闸门
 
@@ -77,6 +77,7 @@ license: MIT
 - **只有**原始回路转绿、回归保护通过或已记录正确接缝缺失、相关检查无阻塞失败且未决风险已说明时，才把状态从 `已定位` 改为 `已修复`。检查失败或证据不足时保持原状态并停在闸门。
 - 清理所有临时探针、调试日志与一次性 harness：按唯一 `[DEBUG-...]` 前缀检索并移除，删除临时文件，恢复无意改动的配置；需要保留的产物只放在变更目录并说明理由。把清理结果写入「清理」。
 - 清理后再次运行原始回路与回归测试，确认清理没有改变结论。随后先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。无法运行时就按模板手工核对，并明确告诉用户“未运行 acu validate”。
+- **声明并取得当前证据**：在 `acu/changes/<change-id>/verification.md` 的 `## 验证项` 区逐项写 `V1`、`V2`……，包含证据方式、真实命令（工具执行）、通过标准、`关联任务：无`、`对应需求：无` 与 `验收依据：诊断记录：<diagnosis.md 原文>`（或 `提案预期结果：<条目原文>`）。运行 `acu verify --change <change-id> --item <V#>` 或按实际观察运行 `acu observe --change <change-id> --item <V#>` 取得证据；`acu verification --change <change-id> --json` 必须显示相关验证项当前通过且没有验证阻断。只有实际证据能支撑当前通过，`diagnosis.md` 的手写结果、旧报告或未确认的观察都不行；证据在实现、测试、依赖、构建配置或验证项定义变化后过期，需要重新取得。
 - 不创建 Git 提交、不推送、不归档、不写 `review.md`，也不自动调用 `/acu-review` 或 `/acu-commit`。状态为 `已修复` 且校验通过时，只建议用户在确认后显式调用 `/acu-review`。
 
 ## 产物模板与引用
@@ -84,13 +85,13 @@ license: MIT
 - 精简变更提案模板、字段规则与范围边界：`references/proposal-template.md`（新建缺陷修复变更时读取）。
 - 诊断记录模板与各状态必须写出的证据：`references/diagnosis-template.md`（创建或更新 `diagnosis.md` 时读取）。
 - 反馈回路形式、收紧方法、非确定性/性能分支、无回路时升级、假设与插桩、回归接缝与清理：`references/diagnosis-guide.md`（建立回路、复现受阻、测试假设或处理性能/非确定性缺陷时读取）。
-- 本阶段产物：缺陷修复变更的 `proposal.md`、完整 `diagnosis.md`、最小实现改动与保留的回归测试；不修改主规格、规范增量、设计、任务清单或审核报告。
+- 本阶段产物：缺陷修复变更的 `proposal.md`、完整 `diagnosis.md`、`verification.md`（变更级验证项声明）、最小实现改动与保留的回归测试；不修改主规格、规范增量、设计、任务清单或审核报告。
 
 ## 阶段闸门摘要
 
 结束前向用户展示以下四部分，然后**等待用户确认**；**不要自动调用** `/acu-review`，也不要自动提交、推送或归档：
 
-- 完成了什么：`<change-id>`、症状与期望、反馈回路命令、修复前红/修复后绿证据、最小复现、根因、改动文件、回归测试与每项实际检查的命令和结果（含未配置/未运行项）、`diagnosis.md` 当前状态与 `acu validate` 结果。
+- 完成了什么：`<change-id>`、症状与期望、反馈回路命令、修复前红/修复后绿证据、最小复现、根因、改动文件、回归测试与每项实际检查的命令和结果（含未配置/未运行项）、`diagnosis.md` 当前状态、`verification.md` 的验证项及 `acu verification --change <change-id> --json` 的当前状态与 `acu validate` 结果。
 - 关键决定：所选反馈回路与接缝、最小化取舍、主要假设及证伪情况、为何这是最小修复、哪些风险和回归接缝缺失（若有）、是否转为更早阶段。
 - 待确认事项：仍为 `进行中` / `已定位` / `受阻` 的原因，需要用户补充的环境或脱敏产物，未通过的检查，超出原范围的改动风险，或用户要求只定位时“尚未修复”的事实。
 - 下一阶段建议：状态为 `已修复`、检查通过且 `acu validate` 通过时，建议用户确认后显式调用 `/acu-review`；只定位或受阻时说明下一步需要什么，再建议再次显式调用 `/acu-bugfix` 继续；若已转回常规路径，建议 `/acu-discuss`。

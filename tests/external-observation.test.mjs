@@ -402,6 +402,8 @@ describe('外部验收任务与环境前提', () => {
 
     const valid = createProject({ tasks: externalTasks() });
     try {
+      const verified = verifyItem(valid, 'V1');
+      assert.equal(verified.status, 0, verified.stdout);
       const before = valid.snapshot();
       const result = valid.run(['validate', '--change', 'add-login', '--json']);
       assert.equal(result.status, 0, `独立外部验收任务应通过校验：${result.stdout}${result.stderr}`);
@@ -1017,6 +1019,11 @@ describe('审核与外部验收', () => {
         missingSection.stdout,
       );
 
+      // 外部验收尚未开始：任务还不能保持已完成的勾选状态。
+      project.write(
+        'acu/changes/add-login/tasks.md',
+        externalTasks({ externalTaskStatus: ' ' }),
+      );
       writeReview(
         project,
         reviewText({
