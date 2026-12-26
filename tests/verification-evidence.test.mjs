@@ -191,7 +191,13 @@ describe('acu verify：真实执行产生可过期的执行证据', () => {
       const addedFiles = Object.keys(after)
         .filter((path) => !path.endsWith('/') && !(path in before))
         .sort();
-      assert.deepEqual(addedFiles, [recordFile], 'verify 只应新增一份执行记录，不保存完整输出或环境值');
+      const reservationFile = `acu/changes/add-login/evidence/slots/${record.id}`;
+      assert.equal(project.read(reservationFile).includes('"id"'), true, '成功提交后必须保留该编号的持久预留');
+      assert.deepEqual(
+        addedFiles,
+        [recordFile, reservationFile].sort(),
+        'verify 只应新增一份执行记录及其持久编号预留，不保存完整输出或环境值',
+      );
 
       const { result: stateResult, state } = runVerification(project);
       assert.equal(stateResult.status, 0, `当前验证通过时不应有验证阻断；stdout：${stateResult.stdout}`);

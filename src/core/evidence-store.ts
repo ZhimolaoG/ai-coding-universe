@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -28,18 +28,28 @@ import {
 } from './evidence.js';
 import type { ValidationIssue } from './issues.js';
 
-/** 一次取证占用的稳定编号与附件目录；目录本身是独占创建的，编号因此不会重复。 */
+/** 一次取证占用的稳定编号、附件目录与持久预留文件。 */
 export interface EvidenceSlot {
   readonly id: string;
   readonly prefix: 'E' | 'O';
   readonly attachmentDirectory: string;
+  /** 以独占创建写入的编号预留；成功提交后保留，失败时只释放本次调用自己的。 */
+  readonly reservationFile: string;
+  readonly reservationToken: string;
 }
 
 function attachmentsRoot(cwd: string, changeId: string): string {
   return join(evidenceRootDirectory(cwd, changeId), 'attachments');
 }
 
-/** 记录文件与附件目录中已经出现过的最大编号；两者都算占用，避免复用历史目录。 */
+function reservationsRoot(cwd: string, changeId: string): string {
+  return join(evidenceRootDirectory(cwd, changeId), 'slots');
+}
+
+/**
+ * 记录文件、附件目录与持久预留中已经出现过的最大编号。
+ * 旧版本留下的附件目录（没有预留文件）也计入占用，保证历史编号不被复用。
+ */
 function maximumExistingNumber(cwd: string, changeId: string, prefix: 'E' | 'O'): number {
   let maximum = 0;
   const recordDirectory = prefix === 'E'
@@ -67,12 +77,25 @@ function maximumExistingNumber(cwd: string, changeId: string, prefix: 'E' | 'O')
   } catch {
     // 附件根目录尚不存在。
   }
+  const reservationPattern = new RegExp(`^${prefix}([1-9]\\d*)$`, 'u');
+  try {
+    for (const entry of readdirSync(reservationsRoot(cwd, changeId))) {
+      const match = reservationPattern.exec(entry);
+      if (match?.[1] !== undefined) {
+        maximum = Math.max(maximum, Number.parseInt(match[1], 10));
+      }
+    }
+  } catch {
+    // 预留目录尚不存在。
+  }
   return maximum;
 }
 
 /**
- * 原子预留一个证据编号：用独占 mkdir 创建该编号专属的附件目录。
- * 两个并发调用即使同时读到相同的最大编号，也只有一个能创建成功，另一个拿到下一个编号。
+ * 原子预留一个证据编号：用独占创建写入该编号专属的持久预留文件。
+ * 两个并发调用即使同时读到相同的最大编号，也只有一个能写入成功，另一个拿到下一个编号。
+ * 成功提交后预留文件保留，因此即使没有任何附件，编号也不会被后续调用复用。
+ * 崩溃遗留的预留只占用旧编号，后续调用继续向上选择，不会被永久阻塞。
  */
 export function reserveEvidenceSlot(
   cwd: string,
@@ -80,14 +103,33 @@ export function reserveEvidenceSlot(
   prefix: 'E' | 'O',
 ): EvidenceSlot {
   const root = attachmentsRoot(cwd, changeId);
-  mkdirSync(root, { recursive: true });
+  const reservations = reservationsRoot(cwd, changeId);
+  mkdirSync(reservations, { recursive: true });
   let number = maximumExistingNumber(cwd, changeId, prefix) + 1;
   for (let attempt = 0; attempt < 100_000; attempt += 1) {
     const id = `${prefix}${number}`;
-    const directory = join(root, id);
+    const reservationFile = join(reservations, id);
+    const reservationToken = randomUUID();
     try {
-      mkdirSync(directory);
-      return { id, prefix, attachmentDirectory: directory };
+      writeFileSync(
+        reservationFile,
+        `${JSON.stringify({
+          version: 1,
+          id,
+          prefix,
+          token: reservationToken,
+          pid: process.pid,
+          createdAt: new Date().toISOString(),
+        })}\n`,
+        { flag: 'wx' },
+      );
+      return {
+        id,
+        prefix,
+        attachmentDirectory: join(root, id),
+        reservationFile,
+        reservationToken,
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         number += 1;
@@ -110,10 +152,23 @@ export function removeCreatedFiles(paths: readonly string[]): void {
   }
 }
 
-/** 释放本次调用预留、且仍为空的附件目录（非递归；里面还有任何文件就保持原样）。 */
+/**
+ * 失败时释放本次调用自己的预留：只删除令牌匹配的预留文件，并且只移除仍为空的
+ * 本次附件目录（非递归；里面还有任何文件就保持原样）。
+ */
 export function releaseEvidenceSlot(slot: EvidenceSlot | null): void {
   if (slot === null) {
     return;
+  }
+  try {
+    const reservation = JSON.parse(readFileSync(slot.reservationFile, 'utf8')) as {
+      token?: unknown;
+    };
+    if (reservation.token === slot.reservationToken) {
+      unlinkSync(slot.reservationFile);
+    }
+  } catch {
+    // 预留已不存在或无法确认属于本次调用：保持原样，绝不误删他者预留。
   }
   try {
     rmdirSync(slot.attachmentDirectory);
@@ -178,6 +233,9 @@ export function storeEvidenceAttachments(
 ): { readonly stored: EvidenceAttachment[]; readonly created: string[] } {
   const stored: EvidenceAttachment[] = [];
   const created: string[] = [];
+  if (attachments.length === 0) {
+    return { stored, created };
+  }
   const usedNames = new Set<string>();
   let existingNames: Set<string>;
   try {
@@ -186,7 +244,7 @@ export function storeEvidenceAttachments(
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw error;
     }
-    mkdirSync(slot.attachmentDirectory);
+    mkdirSync(slot.attachmentDirectory, { recursive: true });
     existingNames = new Set<string>();
   }
   try {
@@ -248,7 +306,7 @@ export interface ExecutionEvidenceInput {
 
 /**
  * 在已预留的编号上写入一份执行记录。附件与记录都使用独占创建；
- * 失败时只清理本次新建的附件并释放仍为空的预留目录。
+ * 成功时保留持久预留，失败时只清理本次新建的附件并释放自己的预留与仍为空的附件目录。
  */
 export function commitExecutionEvidence(
   cwd: string,
@@ -281,10 +339,6 @@ export function commitExecutionEvidence(
       failureReason: input.failureReason,
     };
     writeExecutionRecord(cwd, changeId, record);
-    // 没有附件时不为本次调用留下空目录；记录文件本身已经占用该编号。
-    if (input.attachments.length === 0) {
-      releaseEvidenceSlot(slot);
-    }
     return record;
   } catch (error) {
     removeCreatedFiles(created);
@@ -338,9 +392,6 @@ export function commitObservationEvidence(
       attachments: stored,
     };
     writeObservationRecord(cwd, changeId, record);
-    if (input.attachments.length === 0) {
-      releaseEvidenceSlot(slot);
-    }
     return record;
   } catch (error) {
     removeCreatedFiles(created);

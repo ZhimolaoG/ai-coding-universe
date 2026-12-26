@@ -289,7 +289,7 @@ describe('审查修复 B：并发取证与失败清理', () => {
   });
 
   it('记录写入失败只清理本次新建的附件，历史记录、历史附件与孤儿附件保持不动', () => {
-    const sabotageCommand = `node -e "const fs=require('fs');const d=fs.readdirSync('acu/changes/add-login/evidence/attachments').sort().at(-1);fs.writeFileSync('acu/changes/add-login/evidence/executions/'+d+'.json','{}')"`;
+    const sabotageCommand = `node -e "const fs=require('fs');const d=fs.readdirSync('acu/changes/add-login/evidence/slots').sort().at(-1);fs.writeFileSync('acu/changes/add-login/evidence/executions/'+d+'.json','{}')"`;
     const project = createProject({
       tasks: tasksDocument({
         items: [verificationItem({ id: 'V1' }), verificationItem({ id: 'V2', command: sabotageCommand })],
