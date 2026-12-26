@@ -497,6 +497,7 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       assert.deepEqual(staged, [
         `acu/archive/${CHANGE_ID}/design.md`,
         `acu/archive/${CHANGE_ID}/evidence/executions/E1.json`,
+        `acu/archive/${CHANGE_ID}/evidence/slots/E1`,
         `acu/archive/${CHANGE_ID}/proposal.md`,
         `acu/archive/${CHANGE_ID}/review.md`,
         `acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`,

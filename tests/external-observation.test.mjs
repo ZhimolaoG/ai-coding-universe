@@ -601,8 +601,8 @@ describe('外部验收任务与环境前提', () => {
         Object.keys(after)
           .filter((path) => !path.endsWith('/') && !(path in before))
           .sort(),
-        [recordFile],
-        'observe 只应新增一份观察记录，不保存环境变量值',
+        [recordFile, `acu/changes/add-login/evidence/slots/${record.id}`].sort(),
+        'observe 只应新增一份观察记录及其持久编号预留，不保存环境变量值',
       );
 
       const { result, state } = runVerification(project, {
