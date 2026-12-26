@@ -20,7 +20,15 @@ acu/
 │  ├─ specs/<capability>/spec.md        # 规范增量
 │  ├─ design.md                         # 独立技术设计
 │  ├─ tasks.md                          # 任务清单
+│  ├─ verification.md                   # 没有任务清单时的变更级验证项声明
+│  ├─ check-decisions.json              # 用户明确确认的检查登记 / 不适用决定
+│  ├─ reopens.json                      # 依据最新审核重开不实任务的追加记录
+│  ├─ evidence/                          # 真实验证证据（按需产生）
+│  │  ├─ executions/E<N>.json            # 不可变的执行记录
+│  │  ├─ observations/O<N>.json          # 不可变的观察证据（观察者/操作/结果/用户确认）
+│  │  └─ attachments/<E<N>|O<N>>/...     # 仅显式附件副本
 │  ├─ review.md                         # 审核报告
+│  ├─ review-history/NNN.md             # 上一轮及更早的完整审核报告（不可变）
 │  └─ prototype/                        # 可选验证原型
 │     ├─ ...                            # 原型文件
 │     └─ NOTES.md                       # 问题、观察、结论与回写
@@ -258,9 +266,37 @@ acu/
   - 对应需求：REQ-<AREA>-001、REQ-<AREA>-002
   - 依赖：T1
   - 验证：运行 `<测试命令>`，并人工核对<输入、步骤与预期结果>。
+
+- [ ] **T3** <依赖真实环境的外部验收，例如“在真实浏览器中确认登录体验”>
+  - 对应需求：REQ-<AREA>-001
+  - 依赖：T2
+  - 环境：外部
+  - 验证：补齐外部前提后按验证项 V2 用 `acu observe` 记录真实观察；工具驱动的外部验收用 `acu verify` 取得执行记录。
+
+## 验证项
+
+### V1 <可独立核对的验证，例如“登录表单校验通过”>
+
+- 证据方式：工具执行
+- 命令：<在项目根目录真实执行的命令，例如 npm test -- test/login.test.js>
+- 通过标准：运行 `<测试命令>`，退出码为 0，并观察到<预期的校验结果>。
+- 关联任务：T1、T2
+- 对应需求：REQ-<AREA>-001
+
+### V2 <需要真实环境或观察者的一项验收>
+
+- 证据方式：观察证据
+- 通过标准：<可观察的通过结果>。
+- 关联任务：T3
+- 对应需求：REQ-<AREA>-001
+- 环境：外部
+- 环境前提：环境变量 ACU_E2E_URL 指向真实浏览器入口
+- 环境前提：存在可用的真实浏览器
+- 观察方式：<观察者实际打开的对象、操作步骤与需要记录的可观察结果>。
+- 需要用户确认：是
 ```
 
-- 任务行语法：`- [ ] **T<N>** 描述`（未完成）或 `- [x] **T<N>** 描述`（已完成并验证）；`T<N>` 为 T 后接不带前导零的正整数，不重复，按编号递增排列。
+- 任务行语法：`- [ ] **T<N>** 描述`（未完成）或 `- [x] **T<N>** 描述`（任务完成）；`T<N>` 为 T 后接不带前导零的正整数，不重复，按编号递增排列。
 
 完成并验证后把对应复选框改为已完成，例如：
 
@@ -274,17 +310,96 @@ acu/
 - `对应需求：` 只能引用本变更规范增量中“新增需求”或“修改需求”的编号，多个用顿号分隔；删除的需求不得引用。每条新增或修改需求必须至少被一个任务引用（校验 `tasks.md` 时）。
 - `依赖：` 写 `无`，或写编号更小且已存在的任务列表（如 `T1、T2`）。不得自依赖、引用缺失任务、指向更大编号或成环（编号只能依赖更小任务，因此天然无环）。
 - `验证：` 写可运行的命令或人工可核对的步骤与预期结果，不写“工作正常”。
-- 实现与验证完成后才把 `- [ ]` 改为 `- [x]`；`/acu-implement` 不重排、不重新编号已有任务。
+- 依赖真实 DSH、浏览器、凭据或人员的验收必须是独立任务，并在任务下写 `- 环境：外部`；外部任务只能关联环境为外部的验证项，不能与普通实现任务合并。环境为外部的验证项也只能关联这些外部任务，不能藏在普通实现任务里。
+- 没有 `tasks.md` 的变更（缺陷修复、跳过任务清单的小改动、无规范增量流程）不创建任务清单，改用 `verification.md` 声明验证项；同一个变更不能让 `tasks.md` 与 `verification.md` 同时声明验证项（`verification.duplicate-declaration`）。旧 `tasks.md` 缺少 `## 验证项` 时可以用 `verification.md` 补录，此时继续写原任务编号与需求编号，不要求 `验收依据：`。
+- 实现完成且完成当时所需验证证据成立后才把 `- [ ]` 改为 `- [x]`；`- [x]` 表示任务完成，不等于当前验证通过，证据过期也不会自动取消 `[x]`。`/acu-implement` 不重排、不重新编号已有任务。
+- 依赖尚未完成时，下游任务不能保持 `- [x]`；`acu validate` 会以 `task.completed-with-incomplete-dependency` 拒绝这种状态。`acu reopen` 会连带重开被质疑任务及依赖它且原本已完成的全部后续任务；未依赖它的已完成任务保持完成。
+- 新格式任务清单必须包含 `## 验证项` 区，为本次必须验证的结果声明验证项。每项以 `### V<N> <标题>` 开头，`V<N>` 是 `V` 后接不带前导零的正整数，稳定、唯一。每项必须有 `证据方式：`、`通过标准：`、`关联任务：`、`对应需求：`；接受 `工具执行` 时还必须有 `命令：`。任一缺失、编号重复、关联任务不存在或需求未知/已删除/格式错误，都会让 `acu validate` 拒绝并给出文件与行号。没有该区的旧活跃变更不会因此静默通过：`acu validate` 报 `migration.required`，`acu verification` / `acu status` 给出需要迁移与缺口；由用户回 `/acu-tasks` 确认补录，旧 `[x]` 与旧文字验证标准保留为历史，不自动转成验证证据。新格式变更即使验证项尚未运行、没有当前证据或尚无审核，也只走正常「未运行」/缺失规则，不误报迁移。
+- 任务打开 `acu validate` 时，每个已勾选 `[x]` 任务的关联验证项必须曾取得可接受的成功证据（`hasAcceptedSuccess`）：证据方式被声明接受、结果通过，且 `需要用户确认：是` 时必须是用户确认的观察证据。只有失败记录或工具执行绕过确认都不足够，报告 `task.completed-without-verification-evidence`；合法的“完成后输入变化导致证据过期”只改变当前状态，仍保留完成事实，不报此错。
+- `证据方式：` 可写 `工具执行`（需要执行记录）或 `观察证据`（需要观察者实际观察），可接受的多种方式用顿号分隔。`命令：` 写 ACU 在项目根目录真实启动的命令，不能是说明文字。`关联任务：` 只写本清单中已存在的任务；多个任务共同交付同一结果或共同证明同一通过标准时，在一项验证中一起列出；没有任务的悬空项会被拒绝。
+- `环境：` 可省略（默认项目内）或写 `项目内` / `外部`；`环境：外部` 至少写一条 `环境前提：`，每条写一个真实运行时、系统、凭据或人员前提。需要 ACU 核对的环境变量写成 `环境前提：环境变量 <NAME> ...`（多个名称用顿号分隔）；ACU 只检查名称是否存在并报告已满足、缺失或未知，不记录也不输出变量值。接受 `观察证据` 时必须写 `观察方式：`。外部是环境维度，不是第三种证据方式。
+- 主观体验或业务签收的验证项写 `需要用户确认：是`：确认要求独立于证据方式，只有带用户明确确认（`--confirm`）的当前观察证据才能通过；`acu verify` 的执行记录、未确认的代理观察都不能算当前通过，状态保持未运行并给出 `verification.confirmation-required`。`acu validate` 拒绝“需要用户确认：是”却不接受 `观察证据` 的组合（`verification.confirmation-requires-observation`）。
+- 只声明、尚未取得证据的验证项状态是 `未运行`。实现阶段用 `acu verify --change <change-id> --item <V#>` 真实执行工具执行验证项的命令：执行记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，成功与失败都保存，记录验证项、实际命令、工作目录、退出码、起止时间与输入指纹；默认不保存环境变量值与完整输出，`--attach <path>` 显式传入的文件才复制到 `evidence/attachments/E<N>/`，记录只保留附件文件名、相对路径、字节数与 SHA-256。记录只读保留，不删除、不改写。编号在命令开始前写入 `evidence/slots/E<N>` 独占持久预留，成功后保留；并发调用不会取得同一编号，崩溃遗留只占用旧编号而不阻塞后续分配。
+- 实际观察真实结果后，用 `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm]` 记录观察证据：记录写在 `evidence/observations/O<N>.json`，含验证项、观察者、实际操作、结果、观察时间、记录时间、`userConfirmed`/`confirmedAt`、输入指纹与附件引用；显式附件复制到 `evidence/attachments/O<N>/`。观察编号同样以 `evidence/slots/O<N>` 持久预留。`--observer agent` 与 `--observer user` 必须如实区分；代理观察不能记成用户观察，`--confirm` 只表示调用者已取得用户对这次观察或签收的明确确认。外部环境变量缺失时 `acu verify` 与 `acu observe` 都拒绝且不写记录；观察证据只在输入指纹仍适用时算当前通过。观察证据不能充当工具执行记录，工具驱动的外部执行仍必须用 `acu verify` 的真实执行记录。
+- `acu verification --change <change-id> --json` 只读输出任务完成、当前验证通过、当前证据、历史引用、检查登记、迁移需求、验证阻断与 `review`（当前审核 verdict / round / 历史引用 / 是否合法），不能从 `[x]` 推断当前验证通过。验证项 `status` 为 `not-run` / `passed` / `failed` / `stale`，并带 `hasAcceptedSuccess`；相关实现、测试、依赖、构建配置、验证项定义、适用命令或检查登记变化后旧记录成为历史，状态变为证据过期；只改任务勾选、审核报告或旧证据本身不会使证据过期。输入指纹覆盖除仓库根 `acu/` 外的相关项目文件，包内嵌套的 `acu` 目录仍是普通输入；执行证据的指纹在命令开始前采集，运行中改写实现文件不会被算进被验证状态。`migration` 为 `{ version: 1, required, gaps }`：旧活跃变更没有新格式 `## 验证项` 且没有 `verification.md`，或当前审核仍是旧格式时 `required` 为 true，`gaps` 逐项给出缺少的 `verification-items` / `current-evidence` / `review` 及对应 `code`、`message`、`verificationItems`；新格式或已用 `verification.md` 声明的变更 `required` 为 false 且 `gaps` 为空。旧任务勾选、旧文字通过、旧自动检查与旧报告不会升级成当前证据，也不会自动改写。存在验证阻断或仍需要迁移时该命令以 `1` 退出。`acu status` 消费同一份状态，有验证阻断时不给 `/acu-commit`；`acu validate` 与 `acu archive` 也拒绝审核后输入变化导致审核与证据不一致的旧审核。
+- 检查登记预检只读取 `package.json` 的 `scripts`，仅对已声明接受 `工具执行`、且命令实际调用相关 npm 脚本（或命令正文等于脚本命令）并映射到 `test` / `typecheck` / `lint` / `build` 的验证项报告候选；其它脚本不形成义务。状态中的 `checkRegistration.candidates` 报告检查键、当前命令、候选命令、适用验证项与差异；`gaps` 只列未决候选，并在 `verificationBlocks` 形成 `verification.registration-gap`（按适用验证项的 `tasks` / `requirements` 阻断）。`decisions` 列出保存的决定及 `current`；范围改变后旧决定保留但不再适用。`currentlyVerified` 仍只由实际证据决定，未决登记即使已有通过证据也仍是验证阻断。
 - 模板：`skills/acu-tasks/references/tasks-template.md`。
+
+## `verification.md`（没有任务清单时的变更级验证项声明）
+
+缺陷修复变更、跳过任务清单的小改动与无规范增量流程没有 `tasks.md`，在 `acu/changes/<change-id>/verification.md` 的 `## 验证项` 区用与任务清单相同的 `### V<N> <标题>` 与结构化字段声明验证项。`证据方式：`、`通过标准：`、`命令：`、`环境：`、`环境前提：`、`观察方式：`、`需要用户确认：`、`验收依据：` 的取值规则与上文一致；没有任务清单时 `关联任务：` 写 `无`，没有规范增量时 `对应需求：` 写 `无`（存在规范增量需求时必须引用实际新增/修改需求编号），并必须逐项写可核对的 `验收依据：`。`acu validate` 认可三类验收依据：本变更的规范增量需求编号、`提案预期结果：<提案「预期结果」原文>`、`诊断记录：<diagnosis.md 原文>`；空泛或无法对应到原文的依据报 `verification.invalid-acceptance-basis`，缺少报 `verification.missing-acceptance-basis`。模板见 `skills/acu-tasks/references/verification-template.md`。
+
+## `reopens.json`（依据最新审核重开不实任务的记录）
+
+`acu/changes/<change-id>/reopens.json` 只由实现阶段的非交互命令 `acu reopen --change <change-id> --task <T#> --reason <text>` 在用户再次显式调用 `/acu-implement` 后追加。审核自身不修改任务：它只在最新 `review.md` 的阻塞中用 `不实任务：T#；关联验证项：V#` 报告问题；仅证据过期时只写验证项阻塞，不写「不实任务：」，这种阻塞不能授权重开。
+
+```json
+{
+  "version": 1,
+  "changeId": "add-login",
+  "records": [
+    {
+      "version": 1,
+      "id": "R1",
+      "targetTask": "T2",
+      "reopenedTasks": ["T2", "T3"],
+      "reason": "审核第 2 轮 B1 证明 T2 未完成",
+      "reviewRound": 2,
+      "reviewBlockers": ["B1"],
+      "reopenedAt": "2026-12-26T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+- 只有当前最新 `review.md` 中存在把目标任务写进 `不实任务：` 的合格 `B#` 阻塞，且该阻塞带有存在、相互关联的 `关联验证项：V#` 时，命令才写入记录；旧审核历史、缺失审核或未被质疑的任务都不能授权重开。
+- `reopenedTasks` 必须包含 `targetTask` 以及依赖它（含间接）且原本已完成的全部后续任务；只把这些任务行的复选框从 `[x]` 改为 `[ ]`，不新增、不删除、不重排、不重新编号任务，不修改旧执行证据、旧审核报告或 `review-history/`。
+- 每条记录保存原因 `reason`、关联审核轮次 `reviewRound` 与阻塞编号 `reviewBlockers`、目标任务 `targetTask`、受影响任务 `reopenedTasks` 与时间 `reopenedAt`；`id` 为唯一的 `R<N>`。无效文件会让 `acu validate` 报告 `reopen.invalid-records`，不能被当作合法重开历史。
+- 需要新的修复或回归工作时仍须经 `/acu-tasks` 由用户确认增加任务；`acu reopen` 不会自动新增任务。
+- 相关规则见 [CLI 参考：acu reopen](../guide/cli.md#acu-reopen)。
+
+## `check-decisions.json`（检查登记决定）
+
+`acu/changes/<change-id>/check-decisions.json` 只由 `acu check-decision --confirm` 写入；它是用户明确确认后追加的记录，不是认证签名，也不是可以手写“通过”的证据。文件不存在表示尚无用户决定：相关候选仍待决。
+
+```json
+{
+  "version": 1,
+  "changeId": "add-login",
+  "decisions": [
+    {
+      "version": 1,
+      "id": "D1",
+      "checkKey": "test",
+      "candidateId": "test:unit",
+      "scriptName": "test:unit",
+      "scriptCommand": "node --test test/unit.test.js",
+      "applicableVerificationItems": ["V1"],
+      "candidateCommand": "npm run test:unit",
+      "beforeCommand": null,
+      "afterCommand": "npm run test:unit",
+      "decision": "register",
+      "decidedAt": "2026-12-26T00:00:00.000Z",
+      "scopeFingerprint": "<对脚本、命令与适用验证项完整定义计算的范围指纹>"
+    }
+  ]
+}
+```
+
+- 文件顶层必须为 `version: 1`、与该变更目录一致的 `changeId` 与 `decisions` 数组；每条 `id` 是唯一的 `D<N>`（正整数、不带前导零），必有合法检查键、候选/脚本字段、非空适用验证项、合法的 ISO 8601 `decidedAt` 与非空 `scopeFingerprint`。无效文件会让 `acu verification` 与 `check-decision` 拒绝工作，绝不用它关闭缺口。
+- `decision` 只能是 `register` 或 `not-applicable`。`register` 的 `afterCommand` 必须等于 `candidateCommand`，且只在显式确认后把 `acu/config.yaml` 的 `checks.<checkKey>` 差量改为该值；`not-applicable` 的 `afterCommand` 必须等于 `beforeCommand`，不修改配置。`beforeCommand` 未登记时为 `null`。
+- 决定的作用范围包含 `checkKey`、候选/脚本名与正文、候选命令、决定后命令以及适用验证项的完整定义。脚本、命令、登记或适用验证项变化后，旧记录的 `current` 与候选状态重新计算；未决、明确不适用、已登记是不同状态。不适用只关闭当前候选的登记问题，仍需实际 `acu verify` 证据；登记可能使旧证据因输入变化过期，也需重新运行。
+- 相关规则见 [CLI 参考：检查登记预检](../guide/cli.md#检查登记预检-checkregistration) 与 [CLI 参考：acu check-decision](../guide/cli.md#acu-check-decision)。
 
 ## `review.md`（审核报告）
 
-`acu/changes/<change-id>/review.md`，`/acu-review` 的唯一产物；复审时覆盖为最新一次报告。
+`acu/changes/<change-id>/review.md`，`/acu-review` 的产物，始终是当前最新一轮报告。复审顺序固定为**先归档、再撰写、最后校验**：先用 `acu review-archive --change <change-id>` 把当前完整报告原样归档到 `acu/changes/<change-id>/review-history/NNN.md`（`001.md`、`002.md`……，已有历史不可覆盖），再撰写新一轮 `review.md`，最后运行 `acu validate --change <change-id>`。审核自身不修改、覆盖或删除已归档旧报告。旧格式当前审核属于需要迁移的旧活跃变更：不得为迁移补写轮次/阻塞编号、改写旧结论或改成通过；`acu review-archive` 可把旧原文逐字节原样保留为历史，再由新报告独立核对当前证据，旧格式历史不纳入新报告的稳定阻塞编号关闭链。
 
 ```markdown
 # 审核报告：<change-id>
 
 - 结论：通过
+- 轮次：1
 
 ## 审核范围与基线
 
@@ -305,12 +420,25 @@ acu/
 - 安全：<结论与理由>
 - 测试质量：<测试先行的失败证据、边界覆盖与断言有效性>
 
-## 自动检查
+## 已配置检查
 
 - `<checks.test 命令>`：通过（退出码 0）。
-- `<checks.typecheck 命令>`：未配置。
-- `<checks.lint 命令>`：未配置。
-- `<checks.build 命令>`：未配置。
+
+## 补充验证
+
+- `<实际运行但未登记为已配置检查的命令>`：通过（退出码 0）；验证项 V1；执行记录 E1。
+
+## 验证证据
+
+- V1：当前通过；证据：E1（执行记录，退出码 0）。
+
+## 外部与观察验收
+
+- V2：未运行；外部前提缺失：环境变量 ACU_E2E_URL 未设置；存在可用的真实浏览器尚未确认。
+
+## 旧阻塞关闭核对
+
+无（首轮审核，无上一轮阻塞项）。
 
 ## 阻塞项
 
@@ -326,10 +454,18 @@ acu/
 规则：
 
 - 一级标题必须在第一个非空行；结论行必须紧跟标题（中间只允许空行），且全文件只有一个结论行：`- 结论：通过` 或 `- 结论：阻塞`。
-- 必须包含五个二级章节：`## 规范轴`、`## 质量轴`、`## 自动检查`、`## 阻塞项`、`## 建议项`，每节都有实际内容；`## 阻塞项` 与 `## 建议项` 写“无”或列表。
-- `## 阻塞项` 为“无”（也接受只含一个列表项的 `- 无`）时才允许结论为“通过”；有阻塞项时结论必须是“阻塞”，并且必须修复后复审、更新本报告。
+- 新格式报告在结论后写 `- 轮次：<正整数>`：首轮为 1，每开始新一轮先 `acu review-archive --change <change-id>` 归档旧报告，新报告轮次递增 1。`acu validate` 通过公开入口校验当前报告与 `review-history/` 的轮次连续性；历史缺失、轮次回退或旧报告被改写会以 `review.history-missing` / `review.history-ahead` 等错误要求补齐原文，不能删除旧项或改写旧结论。
+- 新格式报告必须包含 `## 旧阻塞关闭核对`：首轮写「无（首轮审核，无上一轮阻塞项）。」；复审时上一轮**每个**阻塞项都要逐项出现且只出现一次，写 `B1：已关闭。证据：……` 或 `B1：未关闭。证据：……`。`证据：` 必须写可核对的具体依据（`文件:行号`、测试/命令与结果、退出码、执行记录编号或提交号等）；遗漏、只写“已处理”“已修复”或含糊省略都会被拒绝。已关闭的旧项不得仍列在 `## 阻塞项`；未关闭的旧项必须保留为当前阻塞项。
+- 阻塞项使用稳定编号 `B1：`、`B2：`……（如 `- B1：……`），同一报告内不得重复；新问题必须用从未使用过的更大编号，同一问题回归沿用原编号。历史报告引用不存在的编号、非法格式编号或轮次会被校验拒绝。旧格式首轮报告（无轮次行、稳定编号，且可缺少新增的补充验证/验证证据章节）仍保持结构可读并能原样归档为历史，不因迁移被改写；活跃旧报告不能直接继续作为当前通过依据，需先原样保留旧报告，再由新审核独立核对当前证据；已归档历史不得改写。
+- 审核只报告问题，不取消任务勾选、不自行新增任务，也不直接重开任务。已勾选任务实际未完成或验证不实时，在同一条 `B#` 阻塞中写 `不实任务：T#；关联验证项：V#`，两者必须存在且相互关联；无效引用会被 `review.unknown-task-reference`、`review.unknown-verification-reference`、`review.false-task-without-verification`、`review.false-task-verification-mismatch` 等错误拒绝。仅证据过期、未运行或失败时只写验证项阻塞与 `关联验证项：V#`，不写「不实任务：」；任务重开只能由实现阶段依据最新审核执行。
+- 必须包含七个二级章节：`## 规范轴`、`## 质量轴`、`## 已配置检查`、`## 补充验证`、`## 验证证据`、`## 阻塞项`、`## 建议项`，每节都有实际内容；`## 阻塞项` 与 `## 建议项` 写“无”或列表。已配置检查、本次补充验证与证据状态必须分开呈现。存在外部或观察类验证项时还必须包含 `## 外部与观察验收` 并逐项覆盖；没有时可以省略或写“无”，缺少必要的外部章节会被 `acu validate` 拒绝。已配置检查、本次补充验证、验证项证据与外部/观察验收必须分开呈现。
+- `## 阻塞项` 为“无”（也接受只含一个列表项的 `- 无`）、全部必需验证项当前都有适用的通过证据（`currentlyVerified` 为 true）且没有验证阻断时，才允许结论为“通过”；有阻塞项、缺失验证项、未运行、失败、过期或未决检查登记时结论必须是“阻塞”，并且必须修复后复审、更新本报告。没有“有条件通过”。
 - `## 规范轴` 必须写出验收依据（需求编号、验收场景、小改动流程中提案的预期结果，或缺陷修复流程中提案的预期结果与 `diagnosis.md`）。
-- `## 自动检查` 必须逐项记录 `acu/config.yaml` 中实际配置的 `checks.test`、`checks.typecheck`、`checks.lint`、`checks.build`：实际运行的命令与结果证据（如“通过（退出码 0）”）。命令与结果可以写在同一列表项、缩进续行或围栏代码块中，续行和围栏内的证据同样参与校验。没有配置的检查可以省略，也可以如实写“未配置”，但不得把它们写成通过结果。结论为“通过”时不能出现失败结果（包括续行或围栏代码块中的失败）。
+- `## 已配置检查` 必须逐项记录 `acu/config.yaml` 中实际配置的 `checks.test`、`checks.typecheck`、`checks.lint`、`checks.build`：实际运行的命令与结果证据（如“通过（退出码 0）”）。没有配置的检查可以省略，也可以如实写“未配置”，但不得把它们写成通过结果，也不得把未配置命令的成功实跑放进本节。
+- `## 补充验证` 记录本次变更实际运行并取得执行记录、但不属于已配置检查的验证：写出确切命令、结果、对应验证项与当前执行记录编号（如 `执行记录 E1`）。未登记但真实运行且有记录的补充验证不因不在配置中而被判成编造；没有记录的手写“通过”、人工说明或外部描述不能充当工具执行证据。
+- `## 验证证据` 必须逐项覆盖任务清单的全部验证项，写出 `acu verification --change <change-id> --json` 计算的当前状态（未运行 / 当前通过 / 失败 / 证据过期）与当前执行记录编号（`currentEvidence`）。当前通过或失败必须引用当前记录（例如 `V1：当前通过；证据：E1`）；手写的通过、旧记录、错误类型或人工证据不能满足工具执行验证项。
+- `## 外部与观察验收` 必须逐项核对环境为外部或接受观察证据的验证项：写出当前状态、`prerequisiteStatus` 与每条前提（已满足 / 缺失 / 未知；缺失时写出缺少的环境变量名，只写名称不写值）、观察者与当前证据编号（执行记录 `E#` 或观察记录 `O#`）。当前观察证据为 `observer: agent` 时必须写“代理观察”，为 `user` 时写“用户观察”，不得写反；`需要用户确认：是` 的验证项只有 `userConfirmed` 为 true 的当前记录才算通过。外部前提缺失、待用户确认或未运行都必须阻塞，不能用本地测试桩、手写通过或风险接受替代。
+- `acu validate` 与 `acu archive` 会用 ACU 统一计算的验证状态核对报告：证据、配置或输入在审核后发生变化，或存在任何验证阻断时，通过结论不再有效，归档停止。旧活跃变更缺少新格式验证项、当前证据或新审核时还会以 `migration.required` / `archive.migration-required` 阻止继续；必须经用户确认补录、由实现阶段取得新证据、由审核阶段原样保留旧报告后写新审核，不能自动改写旧产物或把旧结论升级为证据。审核只写当前 `review.md`（旧报告归档只由 `acu review-archive` 新建历史文件），不修改任务、证据、配置、实现或已归档历史。
 - 建议包含 `## 审核范围与基线`，写明比较基线与排除项。
 - 模板与检查清单：`skills/acu-review/references/review-template.md`。
 
@@ -353,13 +489,14 @@ conventions:
 ```
 
 - `version` 必须为整数 `1`；`language` 为非空字符串；`project.name` 与 `project.summary` 为非空字符串。
-- `checks` 可选，只允许 `test`、`typecheck`、`lint`、`build` 四个键，存在时必须是非空字符串；未配置的项不要写空字符串。
+- `checks` 可选，只允许 `test`、`typecheck`、`lint`、`build` 四个键，存在时必须是非空字符串；未配置的项不要写空字符串。`checks` 只登记当前经用户确认的现有命令；检查配置是当前配置事实，后续阶段每次从真实项目重新读取。没有的检查省略对应键，不把“尚未配置”写进 `project.summary` 或 `conventions` 当作长期结论。
+- `acu/config.yaml` 的 `checks` 只在用户明确确认后由 `acu check-decision ... --decision register --confirm` 差量修改目标键；不得由候选存在、脚本出现、预检或技能自动写入。明确不适用不改配置，也不豁免 `acu verify` 的实际验证义务。
 - `conventions` 可选，必须是字符串数组。
 - 模板：`skills/acu-init/references/config-template.md`。
 
 ## `acu/constitution.md`（项目原则）
 
-由 `/acu-init` 写入的中文项目原则，约束规范、设计、实现与审核。`/acu-review` 的质量轴会对照它检查。模板见 `skills/acu-init/references/constitution-template.md`。
+由 `/acu-init` 写入的中文项目原则，只记录长期适用、约束规范、设计、实现与审核的原则与约定，不记录当前是否存在 `package.json`、脚本或检查是否已配置等会随实现变化的事实；这些当前配置事实以 `acu/config.yaml` 与各阶段从真实项目的读取结果为准。`/acu-review` 的质量轴会对照它检查。模板见 `skills/acu-init/references/constitution-template.md`。
 
 ## `acu/agents/`（Agent 约定层）与 ACU 受管区块
 

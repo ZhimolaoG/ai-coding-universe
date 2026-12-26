@@ -1,6 +1,11 @@
 import { makeIssue, type ValidationIssue } from './issues.js';
 import { scanMarkdown } from './markdown.js';
 import { isValidRequirementId } from './requirement.js';
+import {
+  parseVerificationItems,
+  validateVerificationItemsText,
+  type VerificationEnvironment,
+} from './verification.js';
 
 /** 一条任务：稳定编号、复选框状态、需求引用、依赖与验证标准。 */
 export interface TaskItem {
@@ -11,6 +16,8 @@ export interface TaskItem {
   readonly requirements: readonly string[];
   readonly dependencies: readonly string[];
   readonly verification: string;
+  /** 任务的环境维度；外部验收任务是独立任务，不能与普通实现任务混在一起。 */
+  readonly environment: VerificationEnvironment;
   /** 任务行的 1 起始行号。 */
   readonly line: number;
   /** 任务块最后一行的 1 起始行号（含）。 */
@@ -26,13 +33,13 @@ export interface TaskValidationContext {
   readonly removedRequirements?: readonly string[];
 }
 
-type TaskField = '对应需求' | '依赖' | '验证';
+type TaskField = '对应需求' | '依赖' | '验证' | '环境';
 const REQUIRED_FIELDS: readonly TaskField[] = ['对应需求', '依赖', '验证'];
 const CHECKBOX_LINE_PATTERN = /^\s*[-*+]\s+\[([ xX])\]\s*(.*)$/u;
 const TASK_LINE_PATTERN = /^ {0,3}- \[([ xX])\]\s+\*\*([^*]+)\*\*(?:\s+(.*?))?\s*$/u;
 const TASK_ID_PATTERN = /^T([1-9]\d*)$/u;
 const LEADING_BOLD_PATTERN = /^\*\*([^*]+)\*\*/u;
-const FIELD_LINE_PATTERN = /^\s+-\s+(对应需求|依赖|验证)\s*[:：]\s*(.*?)\s*$/u;
+const FIELD_LINE_PATTERN = /^\s+-\s+(对应需求|依赖|验证|环境)\s*[:：]\s*(.*?)\s*$/u;
 const ID_LIST_SEPARATOR = /[\s、,，]+/u;
 
 interface ParsedField {
@@ -40,7 +47,8 @@ interface ParsedField {
   readonly line: number;
 }
 
-interface ParsedTask extends Omit<TaskItem, 'requirements' | 'dependencies' | 'verification'> {
+interface ParsedTask
+  extends Omit<TaskItem, 'requirements' | 'dependencies' | 'verification' | 'environment'> {
   readonly fields: Map<TaskField, ParsedField>;
   readonly endLine: number;
 }
@@ -117,6 +125,7 @@ function toTaskItem(entry: ParsedTask): TaskItem {
     requirements: splitIds(requirements),
     dependencies: dependencyIds(dependencyValue),
     verification: entry.fields.get('验证')?.value ?? '',
+    environment: entry.fields.get('环境')?.value === '外部' ? 'external' : 'project',
     line: entry.line,
     endLine: entry.endLine,
   };
@@ -381,9 +390,45 @@ export function validateTasksText(text: string, context: TaskValidationContext):
         }
       }
     }
+    const environmentField = task.fields.get('环境');
+    if (environmentField !== undefined) {
+      if (
+        environmentField.value.length === 0 ||
+        (environmentField.value !== '项目内' && environmentField.value !== '外部')
+      ) {
+        issues.push(
+          issueFor(
+            context,
+            'task.invalid-environment',
+            `任务 ${task.id} 的「环境：」只能写「项目内」或「外部」；外部验收任务写「环境：外部」，省略时默认为项目内。`,
+            environmentField.line,
+          ),
+        );
+      }
+    }
   }
 
   const parsedItems = parsedTasks.map(toTaskItem);
+  // 依赖语义：依赖尚未完成时，下游任务不能保持已完成；重开必须覆盖全部已完成下游任务。
+  for (const task of parsedItems) {
+    if (!task.done) {
+      continue;
+    }
+    for (const dependency of task.dependencies) {
+      const dependencyTask = taskById.get(dependency);
+      if (dependencyTask === undefined || dependencyTask.done) {
+        continue;
+      }
+      issues.push(
+        issueFor(
+          context,
+          'task.completed-with-incomplete-dependency',
+          `任务 ${task.id} 已勾选完成，但它依赖的任务 ${dependency} 尚未完成；依赖未完成时下游任务不能保持完成。请依据最新审核用 acu reopen 连带重开依赖它的已完成任务，或先完成依赖再勾选。`,
+          task.line,
+        ),
+      );
+    }
+  }
   for (const requirement of findUncoveredRequirements(parsedItems, context.activeRequirements)) {
     issues.push(
       issueFor(
@@ -410,6 +455,35 @@ export function validateTasksText(text: string, context: TaskValidationContext):
           context,
           'task.dependency-cycle',
           `任务 ${id} 位于依赖循环中：${path}；任务依赖必须指向编号更小的已存在任务，因此不得成环。`,
+          task.line,
+        ),
+      );
+    }
+  }
+  issues.push(
+    ...validateVerificationItemsText(text, {
+      file: context.file,
+      ...(context.changeId === undefined ? {} : { changeId: context.changeId }),
+      activeRequirements: context.activeRequirements,
+      removedRequirements: context.removedRequirements ?? [],
+      knownTasks: parsedItems.map((task) => task.id),
+      taskEnvironments: Object.fromEntries(
+        parsedItems.map((task) => [task.id, task.environment]),
+      ),
+    }),
+  );
+  const acceptanceTaskIds = new Set(
+    parseVerificationItems(text)
+      .filter((item) => item.environment === 'external')
+      .flatMap((item) => item.tasks),
+  );
+  for (const task of parsedItems) {
+    if (task.environment === 'external' && !acceptanceTaskIds.has(task.id)) {
+      issues.push(
+        issueFor(
+          context,
+          'task.external-without-acceptance',
+          `任务 ${task.id} 声明了「环境：外部」，但没有关联任何外部验收验证项；外部任务是独立的外部验收任务，必须在「## 验证项」中有环境为外部的验证项关联它。`,
           task.line,
         ),
       );

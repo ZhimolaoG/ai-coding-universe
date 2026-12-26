@@ -7,6 +7,8 @@ import {
   type ConfiguredCheck,
 } from '../core/config.js';
 import { inspectDiagnosisText } from '../core/diagnosis.js';
+import { readCheckDecisions } from '../core/check-registration.js';
+import { readReopenRecords } from '../core/reopen.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
 import {
   isBugfixFlow,
@@ -18,17 +20,24 @@ import {
   analyzeDeltaDocuments,
   inspectDeltaSpecTree,
   inspectMainSpecTree,
-  requirementIdsByChange,
   validateMainSpecDocuments,
   type DeltaDocument,
 } from '../core/spec-files.js';
-import { validateTasksText } from '../core/tasks.js';
+import type { TaskItem } from '../core/tasks.js';
 import { validateReviewText } from '../core/review.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
 import { usageError } from '../usage.js';
 import { formatIssue, parseJsonChangeArgs } from './options.js';
+import { readReviewHistory } from './review-history.js';
+import {
+  loadMigrationState,
+  loadVerificationContext,
+  loadVerificationState,
+  type VerificationContext,
+} from './verification-context.js';
+import type { VerificationState } from '../core/verification-state.js';
 
 const CONFIG_FILE = 'acu/config.yaml';
 
@@ -228,53 +237,59 @@ function readDiagnosisIssues(
   return [...inspectDiagnosisText(text, { file, changeId }).issues];
 }
 
-/** 读取一个活跃变更的 tasks.md 并校验；文件不存在时视为尚未进入任务阶段。 */
-function readTaskIssues(
-  cwd: string,
+function issueKey(issue: ValidationIssue): string {
+  return `${issue.code}|${issue.file}|${issue.line ?? ''}|${issue.message}`;
+}
+
+function appendUniqueIssues(target: ValidationIssue[], incoming: readonly ValidationIssue[]): void {
+  const seen = new Set(target.map(issueKey));
+  for (const issue of incoming) {
+    const key = issueKey(issue);
+    if (!seen.has(key)) {
+      seen.add(key);
+      target.push(issue);
+    }
+  }
+}
+
+/**
+ * 任务完成必须曾经取得过可接受的通过证据：失败记录、未确认的观察或工具执行
+ * 不能支撑 `需要用户确认` 的验证项；完成后输入变化导致证据过期仍保留完成事实。
+ */
+function completionEvidenceIssues(
   changeId: string,
-  activeRequirements: readonly string[],
-  removedRequirements: readonly string[],
+  state: VerificationState,
+  tasks: readonly TaskItem[],
 ): ValidationIssue[] {
-  const file = `acu/changes/${changeId}/tasks.md`;
-  const tasksPath = join(cwd, 'acu', 'changes', changeId, 'tasks.md');
-  if (!existsSync(tasksPath)) {
-    return [];
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const itemById = new Map(state.verificationItems.map((item) => [item.id, item]));
+  const issues: ValidationIssue[] = [];
+  for (const task of state.taskCompletion.tasks) {
+    if (!task.completed) {
+      continue;
+    }
+    for (const itemId of task.verificationItems) {
+      const item = itemById.get(itemId);
+      if (item === undefined || item.hasAcceptedSuccess) {
+        continue;
+      }
+      const rawTask = taskById.get(task.id);
+      issues.push(
+        makeIssue({
+          code: 'task.completed-without-verification-evidence',
+          file: `acu/changes/${changeId}/tasks.md`,
+          ...(rawTask === undefined ? {} : { line: rawTask.line }),
+          changeId,
+          message: `任务 ${task.id} 已勾选完成，但关联的验证项 ${itemId} 从未取得可接受的通过证据；${
+            item.requiresUserConfirmation
+              ? '该验证项需要用户明确确认的观察证据，工具执行记录或未经确认的观察不算成功。'
+              : '失败记录、未运行或未引用真实成功记录都不算成功；执行记录与观察证据必须符合该验证项声明的证据方式。'
+          }请先真实执行或观察取得当前通过证据，或取消勾选该任务。`,
+        }),
+      );
+    }
   }
-  let isFile = false;
-  try {
-    isFile = statSync(tasksPath).isFile();
-  } catch {
-    isFile = false;
-  }
-  if (!isFile) {
-    return [
-      makeIssue({
-        code: 'task.unreadable',
-        file,
-        changeId,
-        message: `无法读取 ${file}：任务清单必须是可读的普通文件。`,
-      }),
-    ];
-  }
-  let text: string;
-  try {
-    text = readFileSync(tasksPath, 'utf8');
-  } catch {
-    return [
-      makeIssue({
-        code: 'task.unreadable',
-        file,
-        changeId,
-        message: `无法读取 ${file}：任务清单必须是可读的普通文件。`,
-      }),
-    ];
-  }
-  return validateTasksText(text, {
-    file,
-    changeId,
-    activeRequirements,
-    removedRequirements,
-  });
+  return issues;
 }
 
 /** 读取一个活跃变更的 review.md 并校验；文件不存在时视为尚未进入审核阶段。 */
@@ -282,6 +297,7 @@ function readReviewIssues(
   cwd: string,
   changeId: string,
   checks: readonly ConfiguredCheck[],
+  verificationState?: VerificationState,
 ): ValidationIssue[] {
   const file = `acu/changes/${changeId}/review.md`;
   const reviewPath = join(cwd, 'acu', 'changes', changeId, 'review.md');
@@ -317,7 +333,17 @@ function readReviewIssues(
       }),
     ];
   }
-  return validateReviewText(text, { file, changeId, checks });
+  const history = readReviewHistory(cwd, changeId);
+  return [
+    ...history.issues,
+    ...validateReviewText(text, {
+      file,
+      changeId,
+      checks,
+      ...(verificationState === undefined ? {} : { verificationState }),
+      history: history.entries,
+    }),
+  ];
 }
 
 export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRuntime): number {
@@ -392,23 +418,74 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
   specIssues.push(...deltaAnalysis.issues);
   issues.push(...specIssues);
 
-  // 第四阶段：任务清单只在文件存在时校验；缺少 tasks.md 是尚未到达任务阶段的正常状态。
-  const requirementIds = requirementIdsByChange(deltaAnalysis.documents);
+  // 第四阶段：任务清单与变更级验证项声明复用同一个加载/校验入口；缺少 tasks.md
+  // 时仍可走 verification.md，二者都没有时由验证状态报告缺少验证项而不是静态放过。
+  const contexts = new Map<string, VerificationContext>();
   for (const id of targetIds) {
-    const ids = requirementIds.get(id);
+    const context = loadVerificationContext(cwd, id, {
+      reportRequirementSourceIssues: false,
+    });
+    contexts.set(id, context);
+    issues.push(...context.issues);
+  }
+
+  // 检查登记决定只校验已存在的文件；没有用户决定是正常状态，绝不据此要求登记。
+  for (const id of targetIds) {
+    issues.push(...readCheckDecisions(cwd, id).issues);
+    // 重开记录只校验已存在的文件；它不新增任务、不删除旧证据或旧审核。
+    issues.push(...readReopenRecords(cwd, id).issues);
+  }
+
+  // 统一验证状态：所有活跃变更都计算一次，用于任务完成的成功证据核对、
+  // 审核校验与迁移；失败时补齐前面阶段没有报告过的证据/登记问题（不重复输出）。
+  const verificationStates = new Map<string, VerificationState | null>();
+  for (const id of targetIds) {
+    const loaded = loadVerificationState(cwd, id);
+    verificationStates.set(id, loaded.state);
+    if (loaded.state === null) {
+      appendUniqueIssues(issues, loaded.issues);
+      continue;
+    }
     issues.push(
-      ...readTaskIssues(
-        cwd,
-        id,
-        ids?.active ?? [],
-        ids?.removed ?? [],
-      ),
+      ...completionEvidenceIssues(id, loaded.state, contexts.get(id)?.tasks ?? []),
     );
   }
 
   // 第五阶段：审核报告只在文件存在时校验；缺少 review.md 是尚未进入审核阶段的正常状态。
   for (const id of targetIds) {
-    issues.push(...readReviewIssues(cwd, id, configState.checks));
+    const verificationState = verificationStates.get(id) ?? undefined;
+    issues.push(
+      ...readReviewIssues(
+        cwd,
+        id,
+        configState.checks,
+        verificationState ?? undefined,
+      ),
+    );
+  }
+
+  // 旧活跃变更的迁移核对：不为迁移改写任何产物，只阻止其静默进入下一受控阶段。
+  for (const id of targetIds) {
+    const migration = loadMigrationState(cwd, id);
+    if (!migration.required) {
+      continue;
+    }
+    const file = migration.gaps.some((gap) => gap.artifact === 'verification-items')
+      ? `acu/changes/${id}/tasks.md`
+      : migration.gaps.some((gap) => gap.artifact === 'review')
+        ? `acu/changes/${id}/review.md`
+        : `acu/changes/${id}/tasks.md`;
+    issues.push(
+      makeIssue({
+        code: 'migration.required',
+        file,
+        line: 1,
+        changeId: id,
+        message: `需要迁移：旧活跃变更「${id}」缺少新验证模型所需产物。${migration.gaps
+          .map((gap) => gap.message)
+          .join(' ')} 旧任务勾选、旧文字通过、旧自动检查与旧报告不会升级为当前工具证据；请由用户确认后回到相应阶段补录、重验并重新审核。`,
+      }),
+    );
   }
 
   if (options.json) {
@@ -420,7 +497,7 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     const changeNote =
       targetIds.length === 0
         ? '未发现活跃变更。'
-        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、规范增量、任务清单与审核报告合法。`;
+        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、规范增量、任务清单、检查登记决定、重开记录与审核报告合法。`;
     io.out(`校验通过：acu/config.yaml 结构合法；${changeNote}\n`);
     return 0;
   }

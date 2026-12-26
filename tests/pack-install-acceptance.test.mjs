@@ -195,7 +195,7 @@ describe('干净环境 tarball 验收：npm pack → 离线安装 → init → v
     const help = runNpm(['exec', '--offline', '--', 'acu', '--help'], consumer, npmEnv);
     assert.equal(help.status, 0, `acu --help 应成功：${help.stderr}`);
     assert.match(help.stdout, /[\u4e00-\u9fff]/u, '帮助应为中文');
-    for (const command of ['init', 'update', 'validate', 'status', 'archive']) {
+    for (const command of ['init', 'update', 'validate', 'status', 'verification', 'verify', 'archive']) {
       assert.ok(help.stdout.includes(command), `帮助应列出 ${command} 命令`);
     }
 

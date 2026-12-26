@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "E1",
+  "kind": "execution-record",
+  "verificationItem": "V1",
+  "command": "node -e \"process.exit(0)\"",
+  "workingDirectory": "<项目根目录>",
+  "exitCode": 0,
+  "signal": null,
+  "outcome": "passed",
+  "startedAt": "2026-12-25T17:12:14.688Z",
+  "endedAt": "2026-12-25T17:12:14.761Z",
+  "inputFingerprint": "78d0cc6ee07b9c6676a227717f29662a7acb8fea983b67758bce59226db3b7e1",
+  "inputFingerprintVersion": 1,
+  "attachments": [],
+  "failureReason": null
+}

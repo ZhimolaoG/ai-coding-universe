@@ -2,6 +2,7 @@
  * 本文件使用的 YAML 解析能力来自 yaml（https://github.com/eemeli/yaml）。
  * ISC License — Copyright 2018-2025 Eemeli Aro <eemeli@gmail.com>。
  */
+import { isDeepStrictEqual } from 'node:util';
 import { LineCounter, parseDocument, type Document } from 'yaml';
 import { CHECK_KEYS, type CheckKey, type ConfiguredCheck } from './checks.js';
 import type { ValidationIssue } from './issues.js';
@@ -226,4 +227,74 @@ export function validateConfigText(text: string, file = 'acu/config.yaml'): Conf
   }
 
   return issues;
+}
+
+export type ConfigUpdateResult =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly issues: readonly ConfigIssue[] };
+
+/**
+ * 把一条已确认的检查命令写入配置文本，只设置 checks.<key>。
+ * 保留其它键、顺序与注释；写入前验证原配置，写入后再次验证且核对没有其它语义变化。
+ */
+export function applyConfiguredCheck(
+  text: string,
+  key: CheckKey,
+  command: string,
+): ConfigUpdateResult {
+  const beforeIssues = validateConfigText(text);
+  if (beforeIssues.length > 0) {
+    return { ok: false, issues: beforeIssues };
+  }
+  let doc: Document.Parsed;
+  try {
+    doc = parseDocument(text, { prettyErrors: false, uniqueKeys: true });
+  } catch {
+    return {
+      ok: false,
+      issues: [
+        makeIssue('config.syntax', 'acu/config.yaml', 'acu/config.yaml 不是可解析的 YAML，无法登记检查。'),
+      ],
+    };
+  }
+  const before = doc.toJS() as Record<string, unknown>;
+  const expected: unknown = JSON.parse(JSON.stringify(before));
+  if (!isRecord(expected)) {
+    return {
+      ok: false,
+      issues: [makeIssue('config.invalid-type', 'acu/config.yaml', 'acu/config.yaml 顶层必须是映射。')],
+    };
+  }
+  const expectedChecks = isRecord(expected.checks) ? expected.checks : {};
+  expectedChecks[key] = command;
+  expected.checks = expectedChecks;
+  doc.setIn(['checks', key], command);
+  const newline = text.includes('\r\n') ? '\r\n' : '\n';
+  let updated = doc.toString().replace(/\r?\n/gu, newline);
+  const originalEnding = /(?:\r?\n)+$/u.exec(text)?.[0] ?? '';
+  const generatedEnding = /(?:\r?\n)+$/u.exec(updated)?.[0] ?? '';
+  updated = `${updated.slice(0, updated.length - generatedEnding.length)}${originalEnding}`;
+  const afterIssues = validateConfigText(updated);
+  if (afterIssues.length > 0) {
+    return { ok: false, issues: afterIssues };
+  }
+  let after: unknown;
+  try {
+    after = parseDocument(updated, { prettyErrors: false, uniqueKeys: true }).toJS();
+  } catch {
+    after = undefined;
+  }
+  if (!isDeepStrictEqual(after, expected)) {
+    return {
+      ok: false,
+      issues: [
+        makeIssue(
+          'registration.unexpected-config-change',
+          'acu/config.yaml',
+          '登记检查只允许修改目标 checks 键；本次生成会改变其它配置，已拒绝写入。',
+        ),
+      ],
+    };
+  }
+  return { ok: true, text: updated };
 }

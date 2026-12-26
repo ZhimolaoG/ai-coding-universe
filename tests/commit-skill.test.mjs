@@ -150,6 +150,36 @@ describe('/acu-commit 归档与提交技能', () => {
     assert.match(source, /不得编造[^\n]*(?:结果|通过)/, '未配置的检查不得编造结果');
   });
 
+  it('继续前重新调用同一验证状态：要求最新审核通过且没有验证阻断，证据或配置在审核后改变就停止', () => {
+    const source = readBody(readSkill());
+    expectPhrases(source, [
+      'acu verification --change <change-id> --json',
+      'npx --yes ai-coding-universe verification --change <change-id> --json',
+      'currentlyVerified',
+      'verificationBlocks',
+      '验证阻断',
+      '缺失',
+      '未运行',
+      '失败',
+      '过期',
+      '未决',
+      '当前执行记录编号',
+      '审核后',
+      '重新 `/acu-review`',
+      '最新审核',
+    ]);
+    assert.match(
+      source,
+      /currentlyVerified[\s\S]{0,40}true[\s\S]{0,120}verificationBlocks[\s\S]{0,40}为空[\s\S]{0,200}(?:停止|不得归档|不得提交)/,
+      '没有验证阻断与当前验证通过是继续归档的必要条件',
+    );
+    assert.match(
+      source,
+      /审核后证据、配置或输入已变化[\s\S]{0,160}重新 `\/acu-review`/,
+      '审核后输入变化必须重新审核',
+    );
+  });
+
   it('先解析本地 CLI 并运行 acu archive <change-id>（含 npx 回退）后才暂存：归档失败就停止，不手工伪造归档', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
@@ -276,6 +306,16 @@ describe('/acu-commit 归档与提交技能', () => {
       'review.md',
       '结论',
       '通过',
+      '已配置检查',
+      '补充验证',
+      '验证证据',
+      '验证阻断',
+      'currentlyVerified',
+      'verificationBlocks',
+      '当前执行记录编号',
+      '手写通过',
+      '审核后',
+      '重新 `/acu-review`',
       '任务',
       '[x]',
       '最终检查',

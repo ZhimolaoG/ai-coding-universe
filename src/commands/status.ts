@@ -2,6 +2,11 @@ import { readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
 import { inspectDiagnosisText, type DiagnosisStatus } from '../core/diagnosis.js';
+import {
+  assessMigration,
+  hasVerificationItemsSection,
+  type MigrationState,
+} from '../core/migration.js';
 import { isValidChangeId, parseProposalText } from '../core/proposal.js';
 import { inspectReviewText, type ReviewVerdict } from '../core/review.js';
 import {
@@ -15,6 +20,8 @@ import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
 import { usageError } from '../usage.js';
 import { parseJsonChangeArgs } from './options.js';
+import { readReviewHistory } from './review-history.js';
+import { loadVerificationState } from './verification-context.js';
 
 /** 一个活跃变更在 `acu status` 中的稳定字段（`--json` 直接输出这些字段）。 */
 export interface ChangeStatus {
@@ -27,6 +34,8 @@ export interface ChangeStatus {
   readonly tasks: StatusTaskProgress | null;
   readonly next: StatusSkill;
   readonly reason: string;
+  /** 旧活跃变更的迁移需求；新格式变更或尚未出现旧格式产物时为 null。 */
+  readonly migration: MigrationState | null;
 }
 
 /** 读取普通文本文件；不存在、不是普通文件或读取失败时返回 null。 */
@@ -136,6 +145,7 @@ interface ReviewInfo {
   readonly exists: boolean;
   readonly verdict: ReviewVerdict | null;
   readonly valid: boolean;
+  readonly legacyFormat: boolean;
 }
 
 interface DiagnosisInfo {
@@ -145,27 +155,31 @@ interface DiagnosisInfo {
 }
 
 function readReview(
+  cwd: string,
   changeDirectory: string,
   changeId: string,
   checks: readonly ConfiguredCheck[],
 ): ReviewInfo {
   const text = readRegularText(join(changeDirectory, 'review.md'));
   if (text === null) {
-    return { exists: false, verdict: null, valid: false };
+    return { exists: false, verdict: null, valid: false, legacyFormat: false };
   }
   try {
+    const history = readReviewHistory(cwd, changeId);
     const inspection = inspectReviewText(text, {
       file: `acu/changes/${changeId}/review.md`,
       changeId,
       checks,
+      history: history.entries,
     });
     return {
       exists: true,
       verdict: inspection.report.verdict,
-      valid: inspection.issues.length === 0,
+      valid: history.issues.length === 0 && inspection.issues.length === 0,
+      legacyFormat: !inspection.report.historyFormat,
     };
   } catch {
-    return { exists: true, verdict: null, valid: false };
+    return { exists: true, verdict: null, valid: false, legacyFormat: false };
   }
 }
 
@@ -206,9 +220,48 @@ function inspectChange(
 ): ChangeStatus {
   const changeDirectory = join(cwd, 'acu', 'changes', changeId);
   const proposal = readProposal(changeDirectory);
-  const review = readReview(changeDirectory, changeId, checks);
+  const loadedVerification = loadVerificationState(cwd, changeId);
+  const verificationState = loadedVerification.state;
+  const structuralReview = readReview(cwd, changeDirectory, changeId, checks);
+  const review: ReviewInfo =
+    verificationState === null
+      ? structuralReview
+      : {
+          exists: verificationState.review.exists,
+          verdict: verificationState.review.verdict,
+          valid: verificationState.review.valid,
+          legacyFormat: verificationState.review.legacyFormat,
+        };
   const diagnosis = readDiagnosis(changeDirectory, changeId);
-  const tasks = readTaskProgress(changeDirectory);
+  const tasksText = readRegularText(join(changeDirectory, 'tasks.md'));
+  const tasks = tasksText === null ? null : readTaskProgress(changeDirectory);
+  const legacyTasks = tasksText !== null && !hasVerificationItemsSection(tasksText);
+  let migration: MigrationState | null =
+    verificationState?.migration.required === true ? verificationState.migration : null;
+  if (migration === null && (legacyTasks || review.legacyFormat)) {
+    const assessed = assessMigration({ tasksText, legacyReview: review.legacyFormat });
+    migration = assessed.required ? assessed : null;
+  }
+  const verification =
+    verificationState === null
+      ? {
+          currentlyVerified: false,
+          blocks: [
+            {
+              code: 'verification.invalid-state',
+              message:
+                loadedVerification.issues.map((issue) => issue.code).join('、') ||
+                '无法计算当前验证状态',
+            },
+          ],
+        }
+      : {
+          currentlyVerified: verificationState.currentlyVerified,
+          blocks: verificationState.verificationBlocks.map((block) => ({
+            code: block.code,
+            message: block.message,
+          })),
+        };
   const inference = inferChangeStatus({
     configured,
     hasProposal: proposal.hasProposal,
@@ -219,6 +272,8 @@ function inspectChange(
     reviewVerdict: review.verdict,
     reviewValid: review.valid,
     diagnosis,
+    ...(migration === null ? {} : { migration }),
+    verification,
   });
   return {
     id: changeId,
@@ -228,6 +283,7 @@ function inspectChange(
     tasks,
     next: inference.next,
     reason: inference.reason,
+    migration,
   };
 }
 

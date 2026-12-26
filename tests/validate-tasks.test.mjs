@@ -116,7 +116,28 @@ function createTaskProject({ changeId = 'add-login', delta, main = {}, tasks } =
     delta ?? deltaText([['新增需求', [requirementBlock()]]]),
   );
   if (tasks !== undefined) {
-    project.write(`acu/changes/${changeId}/tasks.md`, tasks);
+    let content = tasks;
+    if (!content.includes('## 验证项')) {
+      const taskId = /^\s*- \[[ xX]\] \*\*(T[1-9]\d*)\*\*/mu.exec(content)?.[1];
+      const requirementId = /^\s+- 对应需求：.*?(REQ-[A-Z][A-Z0-9]*-\d{3})/mu.exec(content)?.[1];
+      if (taskId !== undefined && requirementId !== undefined) {
+        content = [
+          content.trimEnd(),
+          '',
+          '## 验证项',
+          '',
+          '### V1 验证通过',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：命令退出码为 0。',
+          `- 关联任务：${taskId}`,
+          `- 对应需求：${requirementId}`,
+          '',
+        ].join('\n');
+      }
+    }
+    project.write(`acu/changes/${changeId}/tasks.md`, content);
   }
   for (const [capability, text] of Object.entries(main)) {
     project.write(`acu/specs/${capability}/spec.md`, text);
@@ -180,6 +201,15 @@ describe('acu validate：任务清单', () => {
     });
     const project = createTaskProject({ tasks: legalTasks });
     try {
+      const verified = project.run([
+        'verify',
+        '--change',
+        'add-login',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
       const before = project.snapshot();
       const result = project.run(['validate']);
       assert.equal(result.status, 0, `合法任务清单应通过；stderr：${result.stderr}`);
@@ -581,6 +611,15 @@ describe('acu validate：任务清单', () => {
 
       const legal = createTaskProject({ tasks: taskText({ status: 'x' }) });
       try {
+        const verified = legal.run([
+          'verify',
+          '--change',
+          'add-login',
+          '--item',
+          'V1',
+          '--json',
+        ]);
+        assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
         const passed = legal.run(['validate', '--json']);
         assert.equal(passed.status, 0, passed.stderr);
         assert.equal(passed.stderr, '');
@@ -604,7 +643,19 @@ describe('acu validate：任务清单', () => {
       );
       project.write(
         'acu/changes/add-login/tasks.md',
-        taskText({ requirements: 'REQ-AUTH-001' }),
+        [
+          taskText({ requirements: 'REQ-AUTH-001' }),
+          '## 验证项',
+          '',
+          '### V1 验证通过',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：命令退出码为 0。',
+          '- 关联任务：T1',
+          '- 对应需求：REQ-AUTH-001',
+          '',
+        ].join('\n'),
       );
       project.write('acu/changes/bad-change/proposal.md', proposalFor('bad-change'));
       project.write(

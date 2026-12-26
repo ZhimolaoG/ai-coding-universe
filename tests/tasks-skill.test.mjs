@@ -228,4 +228,138 @@ describe('/acu-tasks 任务清单技能', () => {
       '拆分指南',
     );
   });
+
+  it('模板与技能说明何时声明验证项、何时关联多个任务，以及任务完成与当前验证通过的区别', () => {
+    const source = readBody(readSkill());
+    expectPhrases(source, [
+      '## 验证项',
+      'V1',
+      '证据方式：',
+      '工具执行',
+      '观察证据',
+      '通过标准：',
+      '关联任务：',
+      '环境：外部',
+      '环境前提：',
+      '观察方式：',
+      '任务完成',
+      '当前验证通过',
+      '复选框',
+      '未运行',
+      '多个任务',
+      '一个任务',
+      'acu verification --change <change-id> --json',
+      'acu verify --change <change-id> --item <V#>',
+      '命令：',
+      '不写证据',
+      '证据过期',
+    ]);
+    assert.match(source, /为本次变更[\s\S]{0,100}声明验证项/, '应说明何时声明验证项');
+    assert.match(
+      source,
+      /多个任务[\s\S]{0,140}(?:同一|共同)[\s\S]{0,120}验证项|一项[^\n]{0,80}多个任务/,
+      '应说明多个任务共同对应一项验证时在同一验证项中关联多个任务',
+    );
+    assert.match(
+      source,
+      /\[x\][\s\S]{0,180}(?:不|不能|不得|并不)[\s\S]{0,80}当前验证通过/,
+      '应说明任务完成复选框不等于当前验证通过',
+    );
+
+    const template = readFileSync(join(REFERENCES_DIRECTORY, 'tasks-template.md'), 'utf8');
+    expectPhrases(
+      template,
+      [
+        '## 验证项',
+        '### V1',
+        '### V2',
+        '证据方式：工具执行',
+        '证据方式：观察证据',
+        '通过标准：',
+        '关联任务：T1',
+        '关联任务：T1、T2',
+        '对应需求：',
+        '环境：外部',
+        '环境前提：',
+        '观察方式：',
+        '任务完成',
+        '当前验证通过',
+        '未运行',
+        '多个任务',
+        'acu verification --change <change-id> --json',
+        '命令：',
+        'acu verify --change <change-id> --item <V#>',
+      ],
+      '含验证项的任务模板',
+    );
+
+    const guidance = readFileSync(
+      join(REFERENCES_DIRECTORY, 'task-breakdown-guidance.md'),
+      'utf8',
+    );
+    expectPhrases(
+      guidance,
+      [
+        '验证项',
+        '命令：',
+        'acu verify --change <change-id> --item <V#>',
+        'V1',
+        '证据方式：',
+        '通过标准：',
+        '关联任务：',
+        '观察证据',
+        '环境：外部',
+        '环境前提：',
+        '观察方式：',
+        '多个任务',
+        '任务完成',
+        '当前验证通过',
+        '未运行',
+      ],
+      '拆分指南',
+    );
+  });
+
+  it('预计新增或修改检查脚本的任务必须安排预检、用户确认登记与随后取得实际证据的步骤', () => {
+    const source = readBody(readSkill());
+    expectPhrases(source, [
+      '新增或修改检查脚本',
+      '登记步骤',
+      '`acu verification --change <change-id> --json`',
+      '`acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm`',
+      '`--decision not-applicable --confirm`',
+      '用户明确确认',
+      '不得自动修改 `acu/config.yaml`',
+      '未决',
+      '不适用',
+      '必须取得实际验证证据',
+    ]);
+    assert.match(
+      source,
+      /新增或修改检查脚本[\s\S]{0,260}登记步骤/,
+      '任务清单作者必须为新增或修改检查脚本安排登记步骤',
+    );
+    assert.match(
+      source,
+      /登记步骤[\s\S]{0,500}`acu verification --change <change-id> --json`/,
+      '登记的验证步骤必须从同一只读预检开始',
+    );
+    for (const [label, text] of [
+      ['任务模板', readFileSync(join(REFERENCES_DIRECTORY, 'tasks-template.md'), 'utf8')],
+      ['拆分指南', readFileSync(join(REFERENCES_DIRECTORY, 'task-breakdown-guidance.md'), 'utf8')],
+    ]) {
+      expectPhrases(
+        text,
+        [
+          '新增或修改检查脚本',
+          '登记步骤',
+          '`acu verification --change <change-id> --json`',
+          '`acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm`',
+          '`--decision not-applicable --confirm`',
+          '用户明确确认',
+        ],
+        label,
+      );
+    }
+  });
 });

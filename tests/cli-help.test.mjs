@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createTempProject } from './support/temp-project.mjs';
 
-const COMMAND_NAMES = ['init', 'update', 'validate', 'status', 'archive'];
+const COMMAND_NAMES = [
+  'init',
+  'update',
+  'validate',
+  'status',
+  'verification',
+  'verify',
+  'check-decision',
+  'review-archive',
+  'archive',
+];
 
 describe('acu --help', () => {
   /** @type {ReturnType<typeof createTempProject>} */
@@ -16,7 +26,7 @@ describe('acu --help', () => {
     project.cleanup();
   });
 
-  it('用中文列出五个子命令、用法与获取帮助的方法，并以 0 退出', () => {
+  it('用中文列出全部子命令、用法与获取帮助的方法，并以 0 退出', () => {
     const before = project.snapshot();
 
     const result = project.run(['--help']);

@@ -6,8 +6,12 @@
 
 - [ ] 用户显式调用了 `/acu-commit`；多个活跃变更时已先让用户确认 `<change-id>`。
 - [ ] 当前目录是 **Git 仓库**：`git rev-parse --is-inside-work-tree` 输出 `true`。不是 Git 仓库时停止，说明原因，不归档。
-- [ ] `acu/changes/<change-id>/review.md` 存在且有效：有一级标题与唯一结论行，包含规范轴、质量轴、自动检查、阻塞项、建议项；`acu validate --change <change-id>` 通过。
-- [ ] `review.md` 的结论为「通过」，且 `## 阻塞项` 为「无」；结论为「阻塞」、结论缺失、通过但仍有阻塞项、自动检查证据失败时停止。不得只改结论或删除阻塞项来绕过审核。
+- [ ] `acu/changes/<change-id>/review.md` 存在且有效：有一级标题与唯一结论行，包含规范轴、质量轴、已配置检查、补充验证、验证证据、外部与观察验收、阻塞项、建议项；`acu validate --change <change-id>` 通过。
+- [ ] 重新调用 `acu verification --change <change-id> --json`（本地 CLI 优先，只有本地入口不存在时才回退 npx）：退出码 0、`currentlyVerified` 为 true、`verificationBlocks` 为空。任一验证项缺失、未运行、失败、过期、外部前提缺失、待用户确认或存在未决检查登记时停止，不得归档或提交。
+- [ ] `review.md` 的结论为「通过」，且 `## 阻塞项` 为「无」；结论为「阻塞」、结论缺失、通过但仍有阻塞项、已配置检查或验证项失败、`verificationBlocks` 非空时停止。不得只改结论或删除阻塞项来绕过审核。
+- [ ] `## 验证证据` 逐项列出的当前状态与当前执行记录编号（也可能是观察记录 `O#`）和 `acu verification` 输出一致；`## 补充验证` 只引用真实、当前适用的执行记录；`## 外部与观察验收` 逐项记录环境前提状态、观察者与 `O#`/`E#` 当前证据，代理观察与用户观察、用户确认状态均如实区分。证据或配置在审核后改变、或当前证据编号改变时停止，重新 `/acu-review`，不得手写通过或改写证据。
+- [ ] 外部或观察验收不能由本地测试桩、手写通过或风险接受替代；其必需义务只能来自已确认规范的修改，提交阶段不得自行删除验证项、改写环境前提或代替用户确认签收。
+- [ ] 审核只写 `review.md`；发现任务、证据、配置或实现需要修改时停止并回到相应阶段，不在提交阶段代改。
 - [ ] 缺陷修复流程的 `diagnosis.md` 存在且有效，状态为「已修复」，反馈回路、回归保护与验证证据完整；否则停止并建议继续 `/acu-bugfix`，不得伪造或改写状态。
 - [ ] 读取 `proposal.md` 的「适用流程」：包含「任务清单」时必须有 `tasks.md`；只要 `tasks.md` 存在，所有任务都必须是 `- [x]`，不得还有 `- [ ]` 或未勾选的复选框。任务未完成时列出任务编号并停止，回到 `/acu-implement`。
 - [ ] 已阅读 `acu/config.yaml` 与 `acu/constitution.md`，知道要实际运行哪些最终检查。
@@ -27,9 +31,11 @@
 
 - [ ] 配置中没有的检查项写「未配置」，不得用别的命令冒充，不得编造结果或通过证据。
 - [ ] 任一检查失败时立即停止：不得归档、不得暂存、不得提交；报告失败并建议修复后重新检查与复审（更新 `review.md`）。
+- [ ] 最终检查不改写实现、配置、任务、证据或审核报告；若检查或任何输入变化使证据过期或当前证据编号改变，停止并要求用户重新 `/acu-review`。
 
 ## 3. 归档（`acu archive <change-id>`）
 
+- [ ] 归档前再次运行 `acu verification --change <change-id> --json` 与 `acu validate --change <change-id>`：最新审核通过、`currentlyVerified` 为 true 且没有验证阻断；否则停止。
 - [ ] 前置闸门与最终检查全部通过后，先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu archive <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe archive <change-id>`。不要只检查 `acu` 是否在 PATH 中。
 - [ ] 退出码为 0；归档失败时停止，不得暂存或提交，不得手工继续掩盖失败。
 - [ ] 归档后 `acu/changes/<change-id>/` 已不存在，`acu/archive/<change-id>/` 存在，归档中的原规范增量仍可读。

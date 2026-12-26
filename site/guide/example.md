@@ -66,9 +66,9 @@ acu validate --change filter-bookmarks-by-tag
 
 ## 5. 审核：/acu-review
 
-`/acu-review` 围绕本次变更差异，分别给出规范轴与质量轴结论，并实际运行 `acu/config.yaml` 中配置的检查命令。本示例只配置了 `npm test`，自动检查只记录 `npm test` 的实际结果；未配置的检查可以省略，也可以注明“未配置”，但不得写成通过。结论为“通过”，阻塞项为“无”。
+`/acu-review` 围绕本次变更差异，分别给出规范轴与质量轴结论，调用 `acu verification --change filter-bookmarks-by-tag --json` 逐项读取验证项当前状态与当前执行记录编号，并实际运行 `acu/config.yaml` 中配置的检查命令。本示例只配置了 `npm test`，已配置检查只记录它的实际结果；真实运行且有执行记录的补充验证写在「补充验证」并引用记录编号，不因未配置而被判成编造。`## 验证证据` 逐项记录验证项的状态与实际记录，`## 验证证据` 中任何未运行、失败、过期或未决登记都会阻止通过。本示例 V1 当前通过并引用 E1，结论为“通过”，阻塞项为“无”。
 
-**你的确认点**：审核范围与比较基线；两轴发现的问题；自动检查证据；阻塞项的修复与复审；是否接受建议项。只有通过后，下一步才是 `/acu-commit`。
+**你的确认点**：审核范围与比较基线；两轴发现的问题；已配置检查与补充验证；验证项当前状态与真实证据；阻塞项的修复与复审；是否接受建议项。只有通过且没有验证阻断后，下一步才是 `/acu-commit`。
 
 <<< @/examples/filter-bookmarks-by-tag/change/review.md
 
@@ -78,7 +78,7 @@ acu validate --change filter-bookmarks-by-tag
 
 示例项目已初始化 Git 并有基线提交 `c62fe5d`，因此满足 `/acu-commit` 的 Git 前置条件。若你的项目还不是 Git 仓库，请先在项目根目录运行 `git init` 并创建一次基线提交；`/acu-commit` 不会替你初始化仓库，非 Git 目录会被拒绝。
 
-你显式调用 `/acu-commit`。它先确认审核通过、任务全部完成、最终检查通过且当前是 Git 仓库，然后调用：
+你显式调用 `/acu-commit`。它先重新调用 `acu verification` 确认最新审核通过、`currentlyVerified` 为 true 且 `verificationBlocks` 为空，任务全部完成、最终检查通过且当前是 Git 仓库，然后调用：
 
 ```bash
 acu archive filter-bookmarks-by-tag
@@ -120,7 +120,7 @@ acu archive filter-bookmarks-by-tag
 | 规范设计 | `/acu-spec` | `specs/bookmarks/spec.md`、`design.md` | 需求与验收场景、设计取舍 | 增量参与合并后原样归档；主规格被更新 |
 | 任务清单 | `/acu-tasks` | `tasks.md` | 任务切分、依赖、验证标准 | 随变更目录归档 |
 | 实现 | `/acu-implement` | 源码、测试、`tasks.md` 复选框 | 已完成项与检查结果 | 源码进入提交；任务状态随变更归档 |
-| 审核 | `/acu-review` | `review.md` | 两轴结论、自动检查证据、阻塞项 | 随变更目录归档 |
+| 审核 | `/acu-review` | `review.md` | 两轴结论、已配置检查、补充验证、验证证据、外部与观察验收、阻塞项 | 随变更目录归档 |
 | 提交 | `/acu-commit` | 主规格、归档目录、本地提交 | 文件清单与提交说明 | `acu/specs/` + `acu/archive/<id>/` |
 | 推送（可选） | `/acu-push` | 远程分支更新 | 分支、远程与待推送提交 | 不产生工作流文件 |
 

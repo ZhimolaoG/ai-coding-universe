@@ -43,7 +43,7 @@ npx ai-coding-universe init --agent dsh --yes
 - `AGENTS.md` 中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`（已有 `CLAUDE.md` 时也写入）：导航到 `acu/` 与上面的约定文档。
 - `acu/specs/`、`acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）。
 
-`acu/GLOSSARY.md` 与 `acu/adr/` 按需产生，不会在初始化阶段创建。写入前它会展示候选内容并等你确认；不存在可用的测试命令时不会编造。`/acu-init` 也会补齐项目级安装本来会创建的目录骨架与受管区块，所以只装了技能的仓库也可以从这一步开始。
+`acu/GLOSSARY.md` 与 `acu/adr/` 按需产生，不会在初始化阶段创建。写入前它会展示候选内容并等你确认；不存在可用的测试命令时不会编造，也不会把这种当前状态写成长期原则。初始化只记录长期适用的原则与约定：当前是否存在包清单、脚本或检查配置，只是会随实现变化的当前配置事实；`acu/config.yaml` 只登记当前经确认的现有命令，后续阶段每次从真实项目重新读取，已有并经确认的检查命令仍按原规则记录。`/acu-init` 也会补齐项目级安装本来会创建的目录骨架与受管区块，所以只装了技能的仓库也可以从这一步开始。
 
 ## 3. 讨论第一个需求
 
@@ -80,7 +80,7 @@ npx ai-coding-universe init --agent dsh --yes
 /acu-spec       → 规范增量与 design.md
 /acu-tasks      → tasks.md
 /acu-implement  → 测试先行的实现，更新任务复选框
-/acu-review     → review.md（规范轴、质量轴与自动检查证据）
+/acu-review     → review.md（规范轴、质量轴、已配置检查、补充验证、验证证据与外部/观察验收）
 /acu-commit     → 归档、合并主规格、确认后创建本地提交
 ```
 
@@ -94,11 +94,17 @@ npx ai-coding-universe init --agent dsh --yes
 acu status
 acu validate --change <change-id>
 acu status --json
+acu verification --change <change-id> --json
+acu verify --change <change-id> --item <V#>
+acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--confirm]
 ```
 
 - `acu status` 列出活跃变更、标题、规模、任务进度、阶段与下一步建议，不写任何文件。
 - `acu validate --change <change-id>` 校验配置、提案、已存在的诊断记录、规范增量、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
 - `acu status --json` 的顶层字段为 `version`、`ok`、`configured`、`changes`，每个变更包含 `id`、`title`、`size`、`stage`、`tasks`、`next`、`reason`。
+- `acu verification --change <change-id> --json` 只读输出 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`verificationBlocks`；它区分任务完成与当前验证通过，给出每个验证项的 `status`（`not-run` / `passed` / `failed` / `stale`）、当前证据与历史引用，存在验证阻断时以 `1` 退出。
+- `acu verify --change <change-id> --item <V#>` 真实运行验证项声明的 `命令：`，成功与失败都保存为 `acu/changes/<change-id>/evidence/executions/E<N>.json`；相关输入变化后旧记录保留为历史、证据过期。默认不保存环境变量值与完整输出，只有显式 `--attach <path>` 的文件才复制为附件。
+- `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm]` 记录真实观察证据到 `evidence/observations/O<N>.json`，含观察者、操作、结果、时间、用户确认与附件引用；代理观察与用户观察明确区分，`需要用户确认：是` 的签收只有在用户确认（`--confirm`）后才成立。外部前提中的 `环境变量 <NAME>` 只按名称检查，绝不记录变量值；缺失时状态列出缺少的变量名并保持未运行，测试桩、手写通过与风险接受不能替代真实外部验收。
 
 归档由 `/acu-commit` 调用 `acu archive <change-id>` 完成，没有独立的 `/acu-archive` 技能：
 
@@ -106,7 +112,7 @@ acu status --json
 acu archive <change-id>
 ```
 
-它只在审核结论为“通过”、任务全部完成（流程包含任务清单时）且合并校验通过时执行，把规范增量合并进 `acu/specs/` 并将变更目录移动到 `acu/archive/<change-id>/`。
+它只在审核结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）且合并校验通过时执行，把规范增量合并进 `acu/specs/` 并将变更目录移动到 `acu/archive/<change-id>/`；审核后证据、配置或输入变化会停止归档。
 
 ## 接下来
 

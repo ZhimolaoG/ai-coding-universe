@@ -222,7 +222,7 @@ describe('发布配置：npm 包清单与发布说明', () => {
     assert.deepEqual(manifest.files, ['dist', 'skills', 'README.md', 'LICENSE']);
     assert.deepEqual(manifest.dependencies ?? {}, {});
     assert.equal(manifest.name, 'ai-coding-universe');
-    assert.equal(manifest.version, '0.1.2');
+    assert.equal(manifest.version, '0.1.3');
     assert.equal(manifest.bin?.acu, 'dist/cli.js');
     assert.equal(manifest.engines?.node, '>=20');
     assert.equal(manifest.homepage, undefined, '当前没有真实 homepage，不应虚构');
@@ -245,7 +245,7 @@ describe('发布配置：npm 包清单与发布说明', () => {
     ]) {
       assert.ok(releasing.includes(phrase), `发布说明应包含「${phrase}」`);
     }
-    for (const phrase of ['Settings → Pages', 'GitHub Actions', 'DOCS_BASE', 'v0.1.2']) {
+    for (const phrase of ['Settings → Pages', 'GitHub Actions', 'DOCS_BASE', 'v0.1.3']) {
       assert.ok(releasing.includes(phrase), `发布说明应包含「${phrase}」`);
     }
   });

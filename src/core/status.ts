@@ -1,5 +1,6 @@
 import type { ReviewVerdict } from './review.js';
 import type { DiagnosisStatus } from './diagnosis.js';
+import type { MigrationState } from './migration.js';
 import { isBugfixFlow } from './proposal.js';
 
 /** `acu status` 能给出的下一阶段建议技能。 */
@@ -20,6 +21,7 @@ export const STATUS_STAGES = [
   '缺陷修复',
   '规范设计',
   '任务清单',
+  '需要迁移',
   '实现',
   '审核',
   '提交',
@@ -37,6 +39,12 @@ export interface StatusDiagnosisProgress {
   readonly valid: boolean;
 }
 
+/** 由统一验证状态给出的当前验证事实；status 只用它，不重新解析证据。 */
+export interface StatusVerificationSummary {
+  readonly currentlyVerified: boolean;
+  readonly blocks: readonly { readonly code: string; readonly message: string }[];
+}
+
 /** 推断一个活跃变更所处阶段所需的全部事实；这些事实由命令层从磁盘读取。 */
 export interface StatusInferenceInput {
   readonly configured: boolean;
@@ -50,6 +58,10 @@ export interface StatusInferenceInput {
   readonly reviewValid: boolean;
   /** 缺陷修复流程的 diagnosis.md 事实；其它流程忽略。 */
   readonly diagnosis?: StatusDiagnosisProgress;
+  /** 旧活跃变更缺少新验证模型产物时的迁移需求；省略表示没有旧格式痕迹。 */
+  readonly migration?: MigrationState;
+  /** 由 ACU 统一计算的当前验证状态摘要；有阻断时不得建议提交。 */
+  readonly verification?: StatusVerificationSummary;
 }
 
 export interface StatusInference {
@@ -91,6 +103,22 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
   /** 小改动流程：不包含规范设计，也不包含任务清单。 */
   const smallFlow = !includesSpec && !includesTasks;
   const bugfixFlow = isBugfixFlow(flow);
+
+  if (input.migration?.required) {
+    const gaps = input.migration.gaps;
+    const next: StatusSkill = gaps.some((gap) => gap.artifact === 'verification-items')
+      ? '/acu-tasks'
+      : gaps.some((gap) => gap.artifact === 'current-evidence')
+        ? '/acu-implement'
+        : '/acu-review';
+    return {
+      stage: '需要迁移',
+      next,
+      reason: `需要迁移：此活跃变更缺少新验证模型所需产物。${gaps
+        .map((gap) => gap.message)
+        .join(' ')} 旧任务勾选、旧文字通过、旧自动检查与旧报告不会升级成当前证据；请由用户确认后返回受影响的阶段补录、重验并重新审核。`,
+    };
+  }
 
   if (bugfixFlow) {
     const diagnosis = input.diagnosis;
@@ -163,6 +191,25 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
   }
 
   if (input.reviewVerdict === '通过' && input.reviewValid) {
+    const verification = input.verification;
+    if (
+      verification !== undefined &&
+      (verification.blocks.length > 0 || !verification.currentlyVerified)
+    ) {
+      const detail = verification.blocks
+        .slice(0, 3)
+        .map((block) => `[${block.code}] ${block.message}`)
+        .join(' ');
+      return {
+        stage: '审核',
+        next: '/acu-review',
+        reason: `审核报告结论为「通过」，但当前验证状态存在阻断，不能建议 /acu-commit：${
+          detail.length > 0
+            ? detail
+            : '并非全部必需验证项都有当前适用的通过证据。'
+        } 请先重新取得当前适用的验证证据，再重新运行 /acu-review。`,
+      };
+    }
     return {
       stage: '提交',
       next: '/acu-commit',
@@ -177,13 +224,24 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
       reason: '审核结论为「阻塞」；请先修复阻塞项，再由用户重新运行 /acu-review 复审并更新 review.md。',
     };
   }
+  const verificationBlocked =
+    input.verification !== undefined &&
+    (input.verification.blocks.length > 0 || !input.verification.currentlyVerified);
+  const verificationSuffix = verificationBlocked
+    ? ` 当前验证状态存在阻断：${
+        (input.verification?.blocks ?? [])
+          .slice(0, 2)
+          .map((block) => `[${block.code}] ${block.message}`)
+          .join(' ') || '并非全部必需验证项都有当前适用的通过证据。'
+      } 请先重新取得当前适用的验证证据。`
+    : '';
   return {
     stage: '审核',
     next: '/acu-review',
     reason: input.reviewExists
       ? input.reviewVerdict === '通过'
-        ? 'review.md 的结论为「通过」，但审核报告结构或证据不合法；请运行 /acu-review 重新生成有效报告。'
-        : 'review.md 中没有可用的审核结论；请运行 /acu-review 生成有效报告。'
-      : '实现已完成，但还没有审核报告；请运行 /acu-review 审核并写入 review.md。',
+        ? `review.md 的结论为「通过」，但审核报告结构或证据不合法；请运行 /acu-review 重新生成有效报告。${verificationSuffix}`
+        : `review.md 中没有可用的审核结论；请运行 /acu-review 生成有效报告。${verificationSuffix}`
+      : `实现已完成，但还没有审核报告；请运行 /acu-review 审核并写入 review.md。${verificationSuffix}`,
   };
 }

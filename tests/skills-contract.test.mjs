@@ -275,6 +275,93 @@ describe('包内 acu-* 技能契约', () => {
     assert.ok(skill.includes('先解析本地 CLI'), 'acu-init 自身的校验步骤也应先解析本地 CLI');
   });
 
+  it('acu-init 的项目原则模板只写长期原则，不把当前没有脚本或检查未配置写成项目约定', () => {
+    const source = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-init', 'references', 'constitution-template.md'),
+      'utf8',
+    );
+    const template = /```markdown\r?\n([\s\S]*?)```/u.exec(source)?.[1];
+    assert.ok(template, 'constitution 模板应给出候选 acu/constitution.md 的 markdown 代码块');
+    assert.doesNotMatch(
+      template,
+      /未配置|没有配置|尚未配置|没有\s*`?package\.json|没有[^\n]*脚本/u,
+      '生成到 acu/constitution.md 的模板不应包含会随实现过期的当前负事实',
+    );
+    assert.match(template, /验证|检查/, '项目原则应保留长期适用的验证要求');
+    assert.match(template, /不得|不能|真实/, '项目原则应要求验证基于真实执行，而非当前缺失状态');
+
+    for (const phrase of [
+      '长期适用',
+      '不写进本文件',
+      '当前是否存在 `package.json`、脚本或检查命令',
+      '每次从真实项目重新读取',
+    ]) {
+      assert.ok(source.includes(phrase), `constitution 模板填写提示应说明「${phrase}」`);
+    }
+  });
+
+  it('acu-init 的配置模板只把检查命令作为当前配置事实，最小示例的摘要不写尚未配置', () => {
+    const source = readFileSync(
+      join(SKILLS_DIRECTORY, 'acu-init', 'references', 'config-template.md'),
+      'utf8',
+    );
+    const minimalSection = source.slice(
+      source.indexOf('## 最小合法示例'),
+      source.indexOf('## 生成时注意'),
+    );
+    const minimalBlock = /```yaml\r?\n([\s\S]*?)```/u.exec(minimalSection)?.[1];
+    assert.ok(minimalBlock, 'config 模板应给出最小合法示例');
+    const minimal = parse(minimalBlock);
+    assert.equal(typeof minimal.project?.summary, 'string', '最小示例应有项目摘要');
+    assert.ok(minimal.project.summary.trim().length > 0, '最小示例的摘要不能为空');
+    assert.doesNotMatch(
+      minimal.project.summary,
+      /未配置|没有配置|尚未配置|没有[^\n]*(?:脚本|检查|package)/u,
+      '项目摘要不应写入会随实现过期的当前负事实',
+    );
+    assert.equal(minimal.checks, undefined, '没有已确认命令时直接省略 checks，而不是写入不存在的命令');
+
+    const fullBlock = /```yaml\r?\n([\s\S]*?)```/u.exec(source)?.[1];
+    assert.ok(fullBlock, 'config 模板应给出完整示例');
+    const full = parse(fullBlock);
+    assert.deepEqual(
+      full.checks,
+      {
+        test: 'npm test',
+        typecheck: 'npm run typecheck',
+        lint: 'npm run lint',
+        build: 'npm run build',
+      },
+      '已有的检查命令仍按原规则逐项记录',
+    );
+
+    for (const phrase of [
+      '只记录当前经用户确认',
+      '后续阶段每次从真实项目',
+      '重新读取',
+      '已有并经确认的命令仍按原规则',
+    ]) {
+      assert.ok(source.includes(phrase), `config 模板生成提示应说明「${phrase}」`);
+    }
+  });
+
+  it('acu-init 技能只把未配置的检查当作当前配置事实，不向长期原则或项目约定写入负事实', () => {
+    const source = readFileSync(join(SKILLS_DIRECTORY, 'acu-init', 'SKILL.md'), 'utf8');
+    for (const phrase of [
+      '不写进长期原则或项目约定',
+      '当前配置事实',
+      '后续阶段每次从真实项目重新读取',
+      '已有并经确认的检查命令仍记录在 `acu/config.yaml`',
+    ]) {
+      assert.ok(source.includes(phrase), `acu-init 技能应说明「${phrase}」`);
+    }
+    assert.doesNotMatch(
+      source,
+      /没有配置时的如实说明规则/u,
+      '技能不应要求把“没有配置”写成长期原则',
+    );
+  });
+
   it('所有使用 npx 回退的阶段技能都先解析本地 CLI', () => {
     let checkedFiles = 0;
     for (const skill of listSkillDirectories()) {

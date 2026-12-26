@@ -97,19 +97,47 @@ const DEFAULT_SECTIONS = {
     '逐条核对 REQ-AUTH-001 与验收场景：登录页接受邮箱与密码，输入正确时进入工作台；无漏实现、无偏离、无未要求行为。',
   质量轴:
     '检查项目原则、可读性、复杂度、边界条件、错误处理、安全与测试质量，未发现阻塞项。',
-  自动检查: [
+  已配置检查: [
     '- `npm test`：通过（退出码 0）。',
     '- `npm run typecheck`：通过（退出码 0）。',
     '- `npm run lint`：通过（退出码 0）。',
     '- `npm run build`：通过（退出码 0）。',
   ].join('\n'),
+  补充验证: '无。',
+  验证证据: '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
   阻塞项: '无',
   建议项: '无',
 };
 
+const DEFAULT_VERIFICATION_COMMAND = 'node -e "process.exit(0)"';
+
+function tasksText(requirementId) {
+  return [
+    '# 任务清单：add-login',
+    '',
+    '## 任务',
+    '',
+    '- [x] **T1** 建立登录表单的校验规则',
+    `  - 对应需求：${requirementId}`,
+    '  - 依赖：无',
+    '  - 验证：运行验证项 V1 的命令并核对结果。',
+    '',
+    '## 验证项',
+    '',
+    '### V1 登录表单校验通过',
+    '',
+    '- 证据方式：工具执行',
+    `- 命令：${DEFAULT_VERIFICATION_COMMAND}`,
+    '- 通过标准：运行声明命令，退出码为 0。',
+    '- 关联任务：T1',
+    `- 对应需求：${requirementId}`,
+    '',
+  ].join('\n');
+}
+
 /**
  * 生成一份审核报告。sections 中的键覆盖默认章节；值为 null 时省略该章节。
- * 章节顺序固定为：审核范围与基线 → 五个必需章节。
+ * 章节顺序固定为：审核范围与基线 → 七个必需章节。
  */
 function reviewText({
   verdict = '通过',
@@ -117,11 +145,15 @@ function reviewText({
   sections = {},
   verdictLine,
   omitVerdict = false,
+  legacy = false,
 } = {}) {
   const merged = { ...DEFAULT_SECTIONS, ...sections };
   const lines = [title, ''];
   if (!omitVerdict) {
     lines.push(verdictLine ?? `- 结论：${verdict}`, '');
+  }
+  if (!legacy) {
+    lines.push('- 轮次：1', '');
   }
   lines.push(
     '## 审核范围与基线',
@@ -129,10 +161,42 @@ function reviewText({
     '比较基线：Git 提交 c62fe5d；只审核本次变更引入的差异，不计无关既有代码与用户未提交改动。',
     '',
   );
-  for (const name of ['规范轴', '质量轴', '自动检查', '阻塞项', '建议项']) {
-    const content = merged[name];
+  const names = [
+    '规范轴',
+    '质量轴',
+    '已配置检查',
+    '补充验证',
+    '验证证据',
+    ...(legacy ? [] : ['旧阻塞关闭核对']),
+    '阻塞项',
+    '建议项',
+  ];
+  for (const name of names) {
+    let content = name === '旧阻塞关闭核对' ? '无（首轮审核，无上一轮阻塞项）。' : merged[name];
     if (content === null) {
       continue;
+    }
+    if (!legacy && name === '阻塞项' && typeof content === 'string') {
+      const trimmed = content.trim();
+      const plain = trimmed
+        .replace(/^(?:[-*+]|\d+[.)])\s+/u, '')
+        .replace(/\*\*|__|`/gu, '')
+        .replace(/[。.]+$/u, '')
+        .trim();
+      if (plain !== '无') {
+        let index = 0;
+        content = content
+          .split('\n')
+          .map((line) => {
+            const match = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/u.exec(line);
+            if (match === null || /^B[1-9]\d*/u.test(match[1])) {
+              return line;
+            }
+            index += 1;
+            return `- B${index}：${match[1]}`;
+          })
+          .join('\n');
+      }
     }
     lines.push(`## ${name}`, '', content, '');
   }
@@ -144,12 +208,29 @@ function createReviewProject({
   changeId = 'add-login',
   requirementId = 'REQ-AUTH-001',
   review,
+  verify = review !== undefined,
   checks = DEFAULT_CHECKS,
 } = {}) {
   const project = createTempProject();
   project.write('acu/config.yaml', configText(checks));
   project.write(`acu/changes/${changeId}/proposal.md`, proposalFor(changeId));
   project.write(`acu/changes/${changeId}/specs/auth/spec.md`, deltaText(requirementId));
+  project.write(`acu/changes/${changeId}/tasks.md`, tasksText(requirementId));
+  if (verify) {
+    const verified = project.run([
+      'verify',
+      '--change',
+      changeId,
+      '--item',
+      'V1',
+      '--json',
+    ]);
+    assert.equal(
+      verified.status,
+      0,
+      `夹具应能真实执行验证项 V1 并生成 E1：${verified.stdout}${verified.stderr}`,
+    );
+  }
   if (review !== undefined) {
     project.write(`acu/changes/${changeId}/review.md`, review);
   }
@@ -204,7 +285,7 @@ describe('acu validate：审核报告', () => {
         sections: {
           规范轴:
             '逐条核对 REQ-AUTH-001 与验收场景：登录失败提示尚未覆盖，发现漏实现。',
-          自动检查: [
+          已配置检查: [
             '- `npm test`：失败（退出码 1）：存在未通过的登录用例。',
             '- `npm run typecheck`：通过（退出码 0）。',
             '- `npm run lint`：通过（退出码 0）。',
@@ -226,7 +307,7 @@ describe('acu validate：审核报告', () => {
   });
 
   it('缺少任一必需二级章节或章节为空都报错，并指出章节名、文件与行号', () => {
-    const names = ['规范轴', '质量轴', '自动检查', '阻塞项', '建议项'];
+    const names = ['规范轴', '质量轴', '已配置检查', '补充验证', '验证证据', '阻塞项', '建议项'];
     for (const name of names) {
       const missing = createReviewProject({ review: reviewText({ sections: { [name]: null } }) });
       try {
@@ -344,10 +425,10 @@ describe('acu validate：审核报告', () => {
     }
   });
 
-  it('自动检查必须记录已配置命令的实际结果；未配置项可以省略或注明“未配置”，但不得编造', () => {
+  it('已配置检查必须记录已配置命令的实际结果；未配置项可以省略或注明“未配置”，但不得编造', () => {
     // (a) 只写“已检查通过”，没有记录任何命令。
     const noCommands = createReviewProject({
-      review: reviewText({ sections: { 自动检查: '已运行相关检查，全部通过。' } }),
+      review: reviewText({ sections: { 已配置检查: '已运行相关检查，全部通过。' } }),
     });
     try {
       const result = noCommands.run(['validate']);
@@ -371,7 +452,7 @@ describe('acu validate：审核报告', () => {
       '- `npm run lint`：已完成检查。',
       '- `npm run build`',
     ].join('\n');
-    const noResult = createReviewProject({ review: reviewText({ sections: { 自动检查: commandOnly } }) });
+    const noResult = createReviewProject({ review: reviewText({ sections: { 已配置检查: commandOnly } }) });
     try {
       const result = noResult.run(['validate']);
       assert.equal(result.status, 1);
@@ -389,7 +470,7 @@ describe('acu validate：审核报告', () => {
     // (c) 配置里没有 checks：不强制列出“未配置”，如实说明没有可运行的检查即可。
     const noChecks = createReviewProject({
       review: reviewText({
-        sections: { 自动检查: 'acu/config.yaml 未配置检查命令，本轮没有可运行的自动检查。' },
+        sections: { 已配置检查: 'acu/config.yaml 未配置检查命令，本轮没有可运行的已配置检查。' },
       }),
       checks: null,
     });
@@ -405,8 +486,8 @@ describe('acu validate：审核报告', () => {
     const declared = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查:
-            'acu/config.yaml 未设置 checks：test、typecheck、lint、build 均未配置，本轮没有可运行的自动检查命令。',
+          已配置检查:
+            'acu/config.yaml 未设置 checks：test、typecheck、lint、build 均未配置，本轮没有可运行的已配置检查命令。',
         },
       }),
       checks: null,
@@ -423,7 +504,7 @@ describe('acu validate：审核报告', () => {
     const fabricated = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查: '- `npm test`：通过（退出码 0）。\n- lint：通过（退出码 0）。',
+          已配置检查: '- `npm test`：通过（退出码 0）。\n- lint：通过（退出码 0）。',
         },
       }),
       checks: { test: 'npm test' },
@@ -442,7 +523,7 @@ describe('acu validate：审核报告', () => {
 
     // (e) 只配置了部分检查：已配置的有结果即可，其余未配置项可以省略。
     const partial = createReviewProject({
-      review: reviewText({ sections: { 自动检查: '- `npm test`：通过（退出码 0）。' } }),
+      review: reviewText({ sections: { 已配置检查: '- `npm test`：通过（退出码 0）。' } }),
       checks: { test: 'npm test' },
     });
     try {
@@ -456,7 +537,7 @@ describe('acu validate：审核报告', () => {
     const partialDeclared = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查: '- `npm test`：通过（退出码 0）。\n- typecheck、lint、build：未配置。',
+          已配置检查: '- `npm test`：通过（退出码 0）。\n- typecheck、lint、build：未配置。',
         },
       }),
       checks: { test: 'npm test' },
@@ -470,10 +551,10 @@ describe('acu validate：审核报告', () => {
     }
   });
 
-  it('自动检查证据把缩进续行视为同一条证据：失败写在续行里也阻止“通过”', () => {
+  it('已配置检查证据把缩进续行视为同一条证据：失败写在续行里也阻止“通过”', () => {
     const review = reviewText({
       sections: {
-        自动检查: [
+        已配置检查: [
           '- `npm test`',
           '  结果：失败（退出码 1）。',
           '- `npm run typecheck`：通过（退出码 0）。',
@@ -501,7 +582,7 @@ describe('acu validate：审核报告', () => {
     const passed = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查: [
+          已配置检查: [
             '- `npm test`',
             '  通过（退出码 0）。',
             '- `npm run typecheck`：通过（退出码 0）。',
@@ -523,7 +604,7 @@ describe('acu validate：审核报告', () => {
     const nested = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查: [
+          已配置检查: [
             '- `npm test`',
             '  - 结果：失败（退出码 1）。',
             '- `npm run typecheck`：通过（退出码 0）。',
@@ -543,7 +624,7 @@ describe('acu validate：审核报告', () => {
     }
   });
 
-  it('围栏代码块中的命令与结果同样算自动检查证据，既可证明通过也能揭示失败', () => {
+  it('围栏代码块中的命令与结果同样算已配置检查证据，既可证明通过也能揭示失败', () => {
     const fence = (lines) => ['```text', ...lines, '```'].join('\n');
     const passEvidence = [
       fence(['$ npm test', 'PASS']),
@@ -552,7 +633,7 @@ describe('acu validate：审核报告', () => {
       fence(['$ npm run build', 'PASS']),
     ].join('\n\n');
     const passed = createReviewProject({
-      review: reviewText({ sections: { 自动检查: passEvidence } }),
+      review: reviewText({ sections: { 已配置检查: passEvidence } }),
     });
     try {
       const result = passed.run(['validate']);
@@ -565,7 +646,7 @@ describe('acu validate：审核报告', () => {
     const failing = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查: [
+          已配置检查: [
             fence(['$ npm test', 'FAIL']),
             '- `npm run typecheck`：通过（退出码 0）。',
             '- `npm run lint`：通过（退出码 0）。',
@@ -609,11 +690,11 @@ describe('acu validate：审核报告', () => {
     }
   });
 
-  it('自动检查记录了失败结果却写“通过”时校验失败', () => {
+  it('已配置检查记录了失败结果却写“通过”时校验失败', () => {
     const project = createReviewProject({
       review: reviewText({
         sections: {
-          自动检查: [
+          已配置检查: [
             '- `npm test`：失败（退出码 1）：存在未通过的登录用例。',
             '- `npm run typecheck`：通过（退出码 0）。',
             '- `npm run lint`：通过（退出码 0）。',
@@ -624,7 +705,7 @@ describe('acu validate：审核报告', () => {
     });
     try {
       const result = project.run(['validate']);
-      assert.equal(result.status, 1, '自动检查失败却写通过应失败');
+      assert.equal(result.status, 1, '已配置检查失败却写通过应失败');
       assert.equal(result.stdout, '');
       assert.ok(result.stderr.includes('[review.passed-with-failed-check]'), result.stderr);
       assert.match(result.stderr, /acu\/changes\/add-login\/review\.md:\d+/);
@@ -673,7 +754,7 @@ describe('acu validate：审核报告', () => {
   });
 
   it('review.md 不存在时 validate 仍通过，且不会创建 review.md', () => {
-    const project = createReviewProject();
+    const project = createReviewProject({ verify: true });
     try {
       const result = project.run(['validate']);
       assert.equal(result.status, 0, `尚无 review.md 的早期变更应通过；stderr：${result.stderr}`);
@@ -741,6 +822,16 @@ describe('acu validate：审核报告', () => {
     try {
       project.write('acu/changes/add-export/proposal.md', proposalFor('add-export'));
       project.write('acu/changes/add-export/specs/export/spec.md', deltaText('REQ-EXP-001'));
+      project.write('acu/changes/add-export/tasks.md', tasksText('REQ-EXP-001'));
+      const addedVerification = project.run([
+        'verify',
+        '--change',
+        'add-export',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(addedVerification.status, 0, addedVerification.stderr);
       project.write(
         'acu/changes/add-export/review.md',
         reviewText({
@@ -788,6 +879,7 @@ describe('审核报告核心解析：供后续归档与提交闸门复用', () =
     const blocked = parseReviewText(
       reviewText({
         verdict: '阻塞',
+        legacy: true,
         sections: {
           阻塞项: '1. 第一个阻塞：缺少空邮箱校验。\n2. 第二个阻塞：失败路径没有测试。',
           建议项: '- 建议 A：补充注释。\n- 建议 B：拆分长函数。',
@@ -802,7 +894,7 @@ describe('审核报告核心解析：供后续归档与提交闸门复用', () =
     assert.equal(blocked.blockersDeclaredNone, false);
     assert.equal(blocked.suggestionsDeclaredNone, false);
     assert.match(blocked.sections.规范轴, /REQ-AUTH-001/);
-    assert.ok(blocked.sections.自动检查.includes('npm test'));
+    assert.ok(blocked.sections.已配置检查.includes('npm test'));
     assert.equal(blocked.sections.阻塞项.startsWith('1. 第一个阻塞'), true);
 
     const passed = parseReviewText(reviewText());
@@ -825,7 +917,7 @@ describe('审核报告核心解析：供后续归档与提交闸门复用', () =
     assert.deepEqual(validateReviewText(reviewText(), { file: 'review.md', checks }), []);
 
     const issues = validateReviewText(
-      reviewText({ sections: { 阻塞项: '- 缺少空邮箱校验。' } }),
+      reviewText({ legacy: true, sections: { 阻塞项: '- 缺少空邮箱校验。' } }),
       { file: 'acu/changes/add-login/review.md', changeId: 'add-login', checks },
     );
     const mismatch = issues.find((issue) => issue.code === 'review.pass-with-blockers');

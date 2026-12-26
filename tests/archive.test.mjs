@@ -119,10 +119,20 @@ function deltaText({ heading = '# 登录 规范增量', added = [], modified = [
 }
 
 function reviewText({ verdict = '通过', blockers = '无' } = {}) {
+  const numberedBlockers =
+    blockers.trim() === '无'
+      ? blockers
+      : blockers
+          .split('\n')
+          .map((line, index) =>
+            line.replace(/^\s*(?:\d+[.)]|[-*+])\s+/u, `- B${index + 1}：`),
+          )
+          .join('\n');
   return [
     '# 审核报告：add-login',
     '',
     `- 结论：${verdict}`,
+    '- 轮次：1',
     '',
     '## 审核范围与基线',
     '',
@@ -136,16 +146,28 @@ function reviewText({ verdict = '通过', blockers = '无' } = {}) {
     '',
     '检查项目原则、可读性、复杂度、边界条件、错误处理、安全与测试质量，未发现阻塞项。',
     '',
-    '## 自动检查',
+    '## 已配置检查',
     '',
     '- `npm test`：通过（退出码 0）。',
     '- `npm run typecheck`：通过（退出码 0）。',
     '- `npm run lint`：通过（退出码 0）。',
     '- `npm run build`：通过（退出码 0）。',
     '',
+    '## 补充验证',
+    '',
+    '- `node -e "process.exit(0)"`：通过（退出码 0）；验证项 V1；执行记录 E1。',
+    '',
+    '## 验证证据',
+    '',
+    '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+    '',
+    '## 旧阻塞关闭核对',
+    '',
+    '无（首轮审核，无上一轮阻塞项）。',
+    '',
     '## 阻塞项',
     '',
-    blockers,
+    numberedBlockers,
     '',
     '## 建议项',
     '',
@@ -164,8 +186,53 @@ function taskText({ id = 'T1', status = 'x', requirements = 'REQ-AUTH-001', depe
   ].join('\n');
 }
 
-function tasksDocument(tasks) {
-  return ['# 任务清单：add-login', '', ...tasks.flatMap((task) => [task, ''])].join('\n');
+function verificationSection(requirementId = 'REQ-AUTH-001', taskId = 'T1') {
+  return [
+    '## 验证项',
+    '',
+    '### V1 登录入口的真实执行验证',
+    '',
+    '- 证据方式：工具执行',
+    '- 命令：node -e "process.exit(0)"',
+    '- 通过标准：运行声明命令，退出码为 0。',
+    `- 关联任务：${taskId}`,
+    `- 对应需求：${requirementId}`,
+    '',
+  ].join('\n');
+}
+
+function tasksDocument(tasks, requirementId = 'REQ-AUTH-001') {
+  const taskIds = [...tasks.join('\n').matchAll(/\*\*(T[1-9]\d*)\*\*/gu)].map((match) => match[1]);
+  const firstTask = taskIds[0];
+  return [
+    '# 任务清单：add-login',
+    '',
+    ...tasks.flatMap((task) => [task, '']),
+    ...(firstTask === undefined ? [] : [verificationSection(requirementId, firstTask)]),
+  ].join('\n');
+}
+
+/** 从规范增量的新增/修改小节里取出任务与验证项必须覆盖的需求编号。 */
+function activeRequirements(delta) {
+  if (typeof delta !== 'string') {
+    return [];
+  }
+  let active = false;
+  const requirements = [];
+  for (const line of delta.split(/\r?\n/u)) {
+    if (/^##\s+/u.test(line)) {
+      active = /新增需求|修改需求/u.test(line);
+      continue;
+    }
+    if (!active) {
+      continue;
+    }
+    const match = /^###\s+(REQ-[A-Z][A-Z0-9]*-\d{3})\b/u.exec(line);
+    if (match?.[1] !== undefined) {
+      requirements.push(match[1]);
+    }
+  }
+  return [...new Set(requirements)];
 }
 
 /**
@@ -178,7 +245,7 @@ function createArchiveProject({
   delta,
   extraDeltas = {},
   main = {},
-  tasks = tasksDocument([taskText()]),
+  tasks = undefined,
   review = reviewText(),
   proposal,
   includeReview = true,
@@ -202,11 +269,34 @@ function createArchiveProject({
   for (const [name, text] of Object.entries(main)) {
     project.write(`acu/specs/${name}/spec.md`, text);
   }
+  const active = [
+    ...activeRequirements(delta),
+    ...Object.values(extraDeltas).flatMap((text) => activeRequirements(text)),
+  ];
+  const effectiveRequirements = active.length === 0 ? ['REQ-AUTH-001'] : [...new Set(active)];
+  const tasksText =
+    tasks === undefined
+      ? tasksDocument(
+          effectiveRequirements.map((requirement, index) =>
+            taskText({
+              id: `T${index + 1}`,
+              requirements: requirement,
+              dependencies: index === 0 ? '无' : `T${index}`,
+            }),
+          ),
+          effectiveRequirements[0],
+        )
+      : tasks;
   if (includeTasks) {
-    project.write(`acu/changes/${changeId}/tasks.md`, tasks);
+    project.write(`acu/changes/${changeId}/tasks.md`, tasksText);
   }
   if (includeReview) {
     project.write(`acu/changes/${changeId}/review.md`, review);
+    if (includeTasks && tasksText.includes('### V1 ')) {
+      // 真实产生当前执行证据；若任务或需求本身不合法，后续断言会证明归档仍在
+      // 更早的专用校验处拒绝，而不是被这份证据掩盖。
+      project.run(['verify', '--change', changeId, '--item', 'V1', '--json']);
+    }
   }
   return project;
 }
@@ -423,6 +513,17 @@ describe('acu archive：规范合并与归档', () => {
   });
 
   it('一次归档可合并多个已有能力的主规格，并在摘要中列出全部能力', () => {
+    const billingDelta = deltaText({
+      heading: '# 计费 规范增量',
+      added: [
+        requirementBlock({
+          id: 'REQ-BILL-002',
+          title: '账单导出',
+          prose: '用户必须可以导出当前账单。',
+          scenarios: ['假如用户点击导出，那么下载当期账单文件。'],
+        }),
+      ],
+    });
     const project = createArchiveProject({
       main: {
         auth: mainSpec([requirementBlock({ id: 'REQ-AUTH-001' })]),
@@ -438,22 +539,9 @@ describe('acu archive：规范合并与归档', () => {
       delta: deltaText({
         added: [requirementBlock({ id: 'REQ-AUTH-002', title: '登录失败提示', prose: '登录失败时系统必须显示错误提示。' })],
       }),
+      extraDeltas: { billing: billingDelta },
     });
     try {
-      project.write(
-        'acu/changes/add-login/specs/billing/spec.md',
-        deltaText({
-          heading: '# 计费 规范增量',
-          added: [
-            requirementBlock({
-              id: 'REQ-BILL-002',
-              title: '账单导出',
-              prose: '用户必须可以导出当前账单。',
-              scenarios: ['假如用户点击导出，那么下载当期账单文件。'],
-            }),
-          ],
-        }),
-      );
       const result = project.run(['archive', 'add-login']);
       assert.equal(result.status, 0, `归档应成功；stderr：${result.stderr}`);
       assert.ok(result.stdout.includes('auth'));
@@ -600,13 +688,13 @@ describe('acu archive：前置条件、合并失败与原子性', () => {
 
     const emptyTasks = createArchiveProject({ delta: deltaText({ added: [requirementBlock()] }), tasks: '' });
     try {
-      expectArchiveRejected(emptyTasks, 'add-login', [/没有任何任务|tasks\.md/]);
+      expectArchiveRejected(emptyTasks, 'add-login', [/需要迁移|没有任何任务|tasks\.md/]);
     } finally {
       emptyTasks.cleanup();
     }
   });
 
-  it('适用流程不含任务清单且没有 tasks.md 时可以归档成功，归档后 validate 通过', () => {
+  it('适用流程不含任务清单但存在带真实验证证据的 tasks.md 时可以归档，归档后 validate 通过', () => {
     const project = createArchiveProject({
       proposal: proposalFor('add-login', {
         size: '小',
@@ -614,7 +702,6 @@ describe('acu archive：前置条件、合并失败与原子性', () => {
         skip: '规范设计、任务清单',
         skipReason: '用户确认只改一处文案',
       }),
-      includeTasks: false,
       delta: deltaText({ added: [requirementBlock()] }),
     });
     try {
@@ -624,7 +711,7 @@ describe('acu archive：前置条件、合并失败与原子性', () => {
       assert.equal(result.status, 0, `小改动流程应能归档；stderr：${result.stderr}`);
       assert.equal(project.exists('acu/changes/add-login'), false);
       assert.equal(project.exists('acu/archive/add-login'), true);
-      assert.equal(project.exists('acu/archive/add-login/tasks.md'), false);
+      assert.equal(project.exists('acu/archive/add-login/tasks.md'), true);
       const validated = project.run(['validate']);
       assert.equal(validated.status, 0, `归档后 validate 应通过；stderr：${validated.stderr}`);
       assert.match(validated.stdout, /未发现活跃变更/);
@@ -633,18 +720,15 @@ describe('acu archive：前置条件、合并失败与原子性', () => {
     }
   });
 
-  it('没有规范增量的变更可以归档：不创建或改写主规格，只移动变更目录', () => {
+  it('没有规范增量时无法引用有效需求形成验证项，归档在验证状态处拒绝且不改写主规格', () => {
     const main = mainSpec([requirementBlock()]);
     const project = createArchiveProject({ main: { auth: main } });
     try {
+      const before = project.snapshot();
       const result = project.run(['archive', 'add-login']);
-      assert.equal(result.status, 0, `归档应成功；stderr：${result.stderr}`);
-      assert.equal(project.read('acu/specs/auth/spec.md'), main, '没有增量时不得改写主规格');
-      assert.equal(project.exists('acu/archive/add-login/proposal.md'), true);
-      assert.equal(project.exists('acu/changes/add-login'), false);
-      assert.equal(project.exists('acu/specs/auth/spec.md'), true);
-      const validated = project.run(['validate']);
-      assert.equal(validated.status, 0, `stderr：${validated.stderr}`);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /验证|任务|需求/);
+      assert.deepEqual(project.snapshot(), before, '拒绝归档不得改写主规格或移动变更目录');
     } finally {
       project.cleanup();
     }

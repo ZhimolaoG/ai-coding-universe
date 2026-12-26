@@ -20,8 +20,8 @@
 
 ## 典型输出
 
-- `acu/config.yaml`：合法 YAML，含 `version: 1`、`language`、`project.name`、`project.summary`，可选的 `checks.test` / `typecheck` / `lint` / `build` 与 `conventions` 字符串数组；没有的检查项保持未配置，不写空字符串、不编造。
-- `acu/constitution.md`：中文项目原则。
+- `acu/config.yaml`：合法 YAML，含 `version: 1`、`language`、`project.name`、`project.summary`，可选的 `checks.test` / `typecheck` / `lint` / `build` 与 `conventions` 字符串数组；只登记当前经确认的现有命令，没有的检查项省略对应键、不写空字符串、不编造。检查配置是当前配置事实，后续阶段每次从真实项目重新读取；已有并经确认的检查命令仍按原规则逐项记录。
+- `acu/constitution.md`：中文项目原则，只记录长期适用的原则与约定；不把当前没有 `package.json`、没有脚本或检查尚未配置等会随实现变化的事实写进去。
 - `acu/agents/work-items.md`：工作项约定——工作项是 `acu/changes/<change-id>/` 的变更，状态由 `acu status` 推断，怎样查看与推进。
 - `acu/agents/domain.md`：`acu/GLOSSARY.md` 与 `acu/adr/` 的读取规则。
 - `AGENTS.md` 中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`：导航到 `acu/`、`acu/agents/` 与入口技能，并规定先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口、`node_modules/.bin/acu`），只有本地入口不存在时才回退 npx；已有 `CLAUDE.md` 时也写同一区块。已有区块时原位刷新，不重复追加。
@@ -33,7 +33,7 @@
 ## 流程要点
 
 1. 先读仓库事实，归纳语言、技术栈、包管理器、已有检查入口、目录约定与 ACU 目录现状。
-2. 向用户确认事实与约定；给每个问题附基于仓库事实的推荐答案；与事实冲突时请用户裁决。
+2. 向用户确认事实与约定；给每个问题附基于仓库事实的推荐答案；与事实冲突时请用户裁决。当前是否已有包清单、脚本或检查命令只作为当前配置事实展示，不写成长期结论。
 3. 展示候选 YAML、原则摘要、`acu/agents/` 文档、ACU 受管区块与写入路径，明确询问是否写入；只有明确确认后才写。
 4. 更新模式只改用户确认的字段和章节，保留未提及的内容与全部规范、变更、归档。
 

@@ -221,7 +221,7 @@ function constitutionText() {
     '## 三、测试与验证',
     '',
     '- 行为变更必须先写会失败的测试，再写最小实现使其通过。',
-    '- 没有配置的检查如实说明，不伪造结果。',
+    '- 检查必须实际运行并记录结果；未运行的检查不得写成通过，也不得编造结果。',
     '',
     '## 四、协作与确认',
     '',
@@ -280,6 +280,7 @@ function reviewText(baselineCommit) {
     '# 审核报告：filter-bookmarks-by-tag',
     '',
     '- 结论：通过',
+    '- 轮次：1',
     '',
     '## 审核范围与基线',
     '',
@@ -299,12 +300,24 @@ function reviewText(baselineCommit) {
     '- 边界条件与错误处理：符合；无匹配标签返回空列表。',
     '- 测试质量：符合；测试只断言可观察的过滤结果并先于实现编写。',
     '',
-    '## 自动检查',
+    '## 已配置检查',
     '',
     '- `node test/filter.test.js`：通过（退出码 0）。',
     '- `npm run typecheck`：未配置。',
     '- `npm run lint`：未配置。',
     '- `npm run build`：未配置。',
+    '',
+    '## 补充验证',
+    '',
+    '- `node -e "process.exit(0)"`：通过（退出码 0）；验证项 V1；执行记录 E1。',
+    '',
+    '## 验证证据',
+    '',
+    '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+    '',
+    '## 旧阻塞关闭核对',
+    '',
+    '无（首轮审核，无上一轮阻塞项）。',
     '',
     '## 阻塞项',
     '',
@@ -431,6 +444,8 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       status = JSON.parse(project.run(['status', '--json']).stdout);
       assert.deepEqual(status.changes[0].tasks, { done: 3, total: 3 });
       assert.equal(status.changes[0].next, '/acu-review');
+      const verified = project.run(['verify', '--change', CHANGE_ID, '--item', 'V1', '--json']);
+      assert.equal(verified.status, 0, `验证项 V1 的真实执行应产生当前证据：${verified.stdout}${verified.stderr}`);
 
       // 7. /acu-review：写入结论为通过的审核报告，validate 通过，下一步应是 /acu-commit。
       project.write(`${changeDirectory}/review.md`, reviewText(baselineCommit));
@@ -481,6 +496,8 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
         .sort();
       assert.deepEqual(staged, [
         `acu/archive/${CHANGE_ID}/design.md`,
+        `acu/archive/${CHANGE_ID}/evidence/executions/E1.json`,
+        `acu/archive/${CHANGE_ID}/evidence/slots/E1`,
         `acu/archive/${CHANGE_ID}/proposal.md`,
         `acu/archive/${CHANGE_ID}/review.md`,
         `acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`,

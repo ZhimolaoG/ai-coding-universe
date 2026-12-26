@@ -31,6 +31,7 @@
 - 没有可读取的 `acu/config.yaml`：先运行 `npx ai-coding-universe init` 安装技能，再在 Agent 中运行 `/acu-init`。
 - 流程包含规范设计但还没有规范增量：建议 `/acu-spec`。
 - 流程包含任务清单但还没有 `tasks.md`：建议 `/acu-tasks`。
+- `acu status --json` 的 `stage` 为 `需要迁移` 或 `migration.required` 为 true：说明缺失的验证项、当前证据或新审核，按 `migration.gaps` 建议 `/acu-tasks` 补录验证项、`/acu-implement` 补录重验，或 `/acu-review` 先原样保留旧报告再写新审核；不自动改写旧产物，不建议直接提交。
 - 有任务未完成：建议 `/acu-implement`。
 - 任务全部完成但无审核报告或结论为阻塞：建议 `/acu-review`；阻塞时先修复阻塞项，再重新运行 `/acu-review` 复审。
 - 审核结论为通过：建议 `/acu-commit`。

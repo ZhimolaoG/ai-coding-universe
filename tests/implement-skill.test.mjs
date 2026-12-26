@@ -209,11 +209,61 @@ describe('/acu-implement 测试先行的实现技能', () => {
       'acu validate --change <change-id>',
       'npx --yes ai-coding-universe validate --change <change-id>',
       '未运行 acu validate',
+      'acu verify --change <change-id> --item <V#>',
+      '证据过期',
+      '环境变量值',
+      '--attach',
     ]) {
       assert.ok(source.includes(phrase), `正文应明确包含“${phrase}”`);
     }
     assert.match(source, /验证失败[\s\S]{0,80}不得勾选|未通过[\s\S]{0,80}不得勾选/, '验证失败时不得勾选任务');
     assert.match(source, /未配置[\s\S]{0,120}(?:不得|不能)编造|不得编造[\s\S]{0,120}未配置/, '未配置的检查不得编造结果');
+  });
+
+  it('每项任务完成后用同一只读预检核对检查登记与证据，未决、拒绝或不适用都不得绕过实际验证', () => {
+    const source = readBody(readSkill());
+    for (const phrase of [
+      '每完成一项任务',
+      '`acu verification --change <change-id> --json`',
+      'checkRegistration.gaps',
+      'checkRegistration.candidates',
+      '当前命令',
+      '候选命令',
+      '适用验证项',
+      '差异',
+      'verification.registration-gap',
+      'verification.not-run',
+      'verification.failed',
+      'verification.stale',
+      '没有关联验证项',
+      '不得把对应任务标为完成',
+      '保持 `- [ ]`',
+      '等待配置决定',
+      '不自动调用用户',
+      '不得自动确认',
+      '不自动修改 `acu/config.yaml`',
+      '用户明确确认',
+      '`acu check-decision --change <change-id> --candidate <candidate-id> --decision register --confirm`',
+      '`acu check-decision --change <change-id> --candidate <candidate-id> --decision not-applicable --confirm`',
+      '`acu verify --change <change-id> --item <V#>`',
+    ]) {
+      assert.ok(source.includes(phrase), `正文应明确包含“${phrase}”`);
+    }
+    assert.match(
+      source,
+      /每完成一项任务[\s\S]{0,240}`acu verification --change <change-id> --json`/,
+      '每项任务完成后必须调用同一只读预检',
+    );
+    assert.match(
+      source,
+      /(?:未决|拒绝)[\s\S]{0,160}(?:不得|不能)[\s\S]{0,80}(?:标为完成|勾选)/,
+      '未决或用户拒绝确认时不得勾选任务',
+    );
+    assert.match(
+      source,
+      /不适用[\s\S]{0,220}(?:不|不得|不能)[\s\S]{0,80}(?:免除|跳过)[\s\S]{0,100}(?:验证|证据)/,
+      '明确不适用不得免除实际验证义务',
+    );
   });
 
   it('遇到规范矛盾、验收场景冲突或实现与规范不一致时停止并建议回到受影响阶段', () => {

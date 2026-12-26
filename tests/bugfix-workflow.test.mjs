@@ -54,6 +54,7 @@ const REVIEW_PASS = (id = CHANGE_ID) =>
     `# 审核报告：${id}`,
     '',
     '- 结论：通过',
+    '- 轮次：1',
     '',
     '## 审核范围与基线',
     '',
@@ -67,9 +68,21 @@ const REVIEW_PASS = (id = CHANGE_ID) =>
     '',
     '未发现阻塞问题。',
     '',
-    '## 自动检查',
+    '## 已配置检查',
     '',
     '未配置任何检查。',
+    '',
+    '## 补充验证',
+    '',
+    '- `node -e "process.exit(0)"`：通过（退出码 0）；验证项 V1；执行记录 E1。',
+    '',
+    '## 验证证据',
+    '',
+    '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+    '',
+    '## 旧阻塞关闭核对',
+    '',
+    '无（首轮审核，无上一轮阻塞项）。',
     '',
     '## 阻塞项',
     '',
@@ -191,6 +204,33 @@ describe('缺陷修复工作流：status 与 validate', () => {
       assert.equal(status.stage, '审核');
       assert.equal(status.next, '/acu-review');
 
+      project.write(
+        `acu/changes/${CHANGE_ID}/verification.md`,
+        [
+          `# 变更验证项：${CHANGE_ID}`,
+          '',
+          '## 验证项',
+          '',
+          '### V1 原始登录场景回归',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：运行声明命令，退出码为 0。',
+          '- 关联任务：无',
+          '- 对应需求：无',
+          '- 验收依据：诊断记录：刷新分支读取了过期状态，代码位置 src/login.ts。',
+          '',
+        ].join('\n'),
+      );
+      const verified = project.run([
+        'verify',
+        '--change',
+        CHANGE_ID,
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
       project.write(`acu/changes/${CHANGE_ID}/review.md`, REVIEW_PASS());
       status = statusOf(project);
       assert.equal(status.stage, '提交');
@@ -277,11 +317,61 @@ describe('缺陷修复工作流：status 与 validate', () => {
 });
 
 describe('缺陷修复工作流：archive 闸门', () => {
-  it('已修复、审核通过的缺陷修复变更无需规范增量与任务清单即可归档', () => {
+  it('已修复、审核通过且带当前验证证据的缺陷修复变更可以归档', () => {
     const project = createTempProject();
     try {
       project.write('acu/config.yaml', CONFIG);
       writeBugfixChange(project, { status: '已修复', review: '通过' });
+      project.write(
+        `acu/changes/${CHANGE_ID}/specs/auth/spec.md`,
+        [
+          '# 登录 规范增量',
+          '',
+          '## 新增需求',
+          '',
+          '### REQ-LOGIN-001 登录超时恢复',
+          '',
+          '登录在令牌过期后必须成功刷新而不是超时。',
+          '',
+          '#### 验收场景',
+          '',
+          '- 假如令牌过期，那么刷新后登录成功。',
+          '',
+        ].join('\n'),
+      );
+      project.write(
+        `acu/changes/${CHANGE_ID}/tasks.md`,
+        [
+          '# 任务清单：fix-login-timeout',
+          '',
+          '## 任务',
+          '',
+          '- [x] **T1** 清理过期状态并保留回归测试',
+          '  - 对应需求：REQ-LOGIN-001',
+          '  - 依赖：无',
+          '  - 验证：运行回归测试并核对通过。',
+          '',
+          '## 验证项',
+          '',
+          '### V1 过期令牌登录回归通过',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：运行声明命令，退出码为 0。',
+          '- 关联任务：T1',
+          '- 对应需求：REQ-LOGIN-001',
+          '',
+        ].join('\n'),
+      );
+      const verified = project.run([
+        'verify',
+        '--change',
+        CHANGE_ID,
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
 
       const validation = project.run(['validate', '--change', CHANGE_ID]);
       assert.equal(validation.status, 0, validation.stderr);
@@ -291,11 +381,13 @@ describe('缺陷修复工作流：archive 闸门', () => {
       const payload = JSON.parse(archived.stdout);
       assert.equal(payload.ok, true);
       assert.equal(payload.archivedTo, `acu/archive/${CHANGE_ID}`);
-      assert.deepEqual(payload.capabilities, []);
-      assert.deepEqual(payload.mainSpecs, []);
+      assert.deepEqual(payload.capabilities, ['auth']);
+      assert.deepEqual(payload.mainSpecs, ['acu/specs/auth/spec.md']);
       assert.equal(project.exists(`acu/changes/${CHANGE_ID}`), false);
       assert.equal(project.exists(`acu/archive/${CHANGE_ID}/diagnosis.md`), true);
-      assert.equal(project.exists('acu/specs'), false);
+      assert.ok(
+        project.read(`acu/archive/${CHANGE_ID}/review.md`).includes('验证证据'),
+      );
     } finally {
       project.cleanup();
     }

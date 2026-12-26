@@ -1,8 +1,14 @@
 import { runArchive } from './commands/archive.js';
 import { runInit } from './commands/init.js';
+import { runReviewArchive } from './commands/review-archive.js';
+import { runReopen } from './commands/reopen.js';
 import { runStatus } from './commands/status.js';
 import { runUpdate } from './commands/update.js';
 import { runValidate } from './commands/validate.js';
+import { runVerification } from './commands/verification.js';
+import { runVerify } from './commands/verify.js';
+import { runObserve } from './commands/observe.js';
+import { runCheckDecision } from './commands/check-decision.js';
 import { commandNames, isKnownCommand } from './commands.js';
 import { renderHelp } from './help.js';
 import type { CliIo } from './io.js';
@@ -66,6 +72,30 @@ export async function runCli(
 
   if (command === 'status') {
     return runStatus(rest, io, runtime);
+  }
+
+  if (command === 'verification') {
+    return runVerification(rest, io, runtime);
+  }
+
+  if (command === 'verify') {
+    return runVerify(rest, io, runtime);
+  }
+
+  if (command === 'observe') {
+    return runObserve(rest, io, runtime);
+  }
+
+  if (command === 'check-decision') {
+    return runCheckDecision(rest, io, runtime);
+  }
+
+  if (command === 'review-archive') {
+    return runReviewArchive(rest, io, runtime);
+  }
+
+  if (command === 'reopen') {
+    return runReopen(rest, io, runtime);
   }
 
   if (command === 'archive') {

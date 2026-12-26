@@ -33,6 +33,7 @@ const REVIEW_PASS = [
   '# 审核报告：<change-id>',
   '',
   '- 结论：通过',
+  '- 轮次：1',
   '',
   '## 规范轴',
   '',
@@ -42,9 +43,21 @@ const REVIEW_PASS = [
   '',
   '未发现阻塞问题。',
   '',
-  '## 自动检查',
+  '## 已配置检查',
   '',
   '未配置任何检查。',
+  '',
+  '## 补充验证',
+  '',
+  '无。',
+  '',
+  '## 验证证据',
+  '',
+  '无。',
+  '',
+  '## 旧阻塞关闭核对',
+  '',
+  '无（首轮审核，无上一轮阻塞项）。',
   '',
   '## 阻塞项',
   '',
@@ -60,6 +73,7 @@ const REVIEW_BLOCKED = [
   '# 审核报告：<change-id>',
   '',
   '- 结论：阻塞',
+  '- 轮次：1',
   '',
   '## 规范轴',
   '',
@@ -69,9 +83,21 @@ const REVIEW_BLOCKED = [
   '',
   '发现一个阻塞问题。',
   '',
-  '## 自动检查',
+  '## 已配置检查',
   '',
   '未配置任何检查。',
+  '',
+  '## 补充验证',
+  '',
+  '无。',
+  '',
+  '## 验证证据',
+  '',
+  '无。',
+  '',
+  '## 旧阻塞关闭核对',
+  '',
+  '无（首轮审核，无上一轮阻塞项）。',
   '',
   '## 阻塞项',
   '',
@@ -124,7 +150,7 @@ function proposalText({
 
 /** statuses 里 true 表示已完成；生成 N 个带完整字段的任务。 */
 function tasksText(statuses) {
-  return statuses
+  const tasks = statuses
     .map((done, index) =>
       [
         `- [${done ? 'x' : ' '}] **T${index + 1}** 完成第 ${index + 1} 项工作`,
@@ -135,6 +161,20 @@ function tasksText(statuses) {
       ].join('\n'),
     )
     .join('\n');
+  return [
+    tasks,
+    '',
+    '## 验证项',
+    '',
+    '### V1 登录表单校验通过',
+    '',
+    '- 证据方式：工具执行',
+    '- 命令：node -e "process.exit(0)"',
+    '- 通过标准：命令退出码为 0。',
+    '- 关联任务：T1',
+    '- 对应需求：REQ-AUTH-001',
+    '',
+  ].join('\n');
 }
 
 function reviewText(template, id) {
@@ -623,6 +663,22 @@ describe('acu status', () => {
         tasks: [true, true, true],
         review: '通过',
       });
+      const verified = project.run([
+        'verify',
+        '--change',
+        'add-login',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
+      project.write(
+        'acu/changes/add-login/review.md',
+        reviewText(REVIEW_PASS, 'add-login').replace(
+          '## 验证证据\n\n无。',
+          '## 验证证据\n\n- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+        ),
+      );
 
       const change = statusOf(project, 'add-login');
       assert.equal(change.stage, '提交');
@@ -644,7 +700,7 @@ describe('acu status', () => {
         REVIEW_PASS.replace('## 阻塞项\n\n无', '## 阻塞项\n\n- 登录失败时没有提示。'),
       ],
       ['缺少验收依据', REVIEW_PASS.replace('已逐条核对验收场景。', '整体看起来没有问题。')],
-      ['结论没有问题但缺少结论行', REVIEW_PASS.replace('- 结论：通过\n\n', '')],
+      ['结论没有问题但缺少结论行', REVIEW_PASS.replace('- 结论：通过\n', '')],
     ];
     for (const [label, content] of cases) {
       const project = createTempProject();
@@ -672,7 +728,7 @@ describe('acu status', () => {
     }
   });
 
-  it('配置了自动检查但审核报告缺少已配置命令的证据时，status 同样不给 /acu-commit', () => {
+  it('配置了已配置检查但审核报告缺少已配置命令的证据时，status 同样不给 /acu-commit', () => {
     const project = createTempProject();
     try {
       project.write('acu/config.yaml', `${CONFIG}checks:\n  test: npm test\n`);
@@ -759,6 +815,40 @@ describe('acu status', () => {
         tasks: null,
         review: '通过',
       });
+      passed.write(
+        'acu/changes/fix-typo/verification.md',
+        [
+          '# 变更验证项：fix-typo',
+          '',
+          '## 验证项',
+          '',
+          '### V1 文案行为回归',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：运行声明命令，退出码为 0。',
+          '- 关联任务：无',
+          '- 对应需求：无',
+          '- 验收依据：提案预期结果：用户可以使用这个能力。',
+          '',
+        ].join('\n'),
+      );
+      const verified = passed.run([
+        'verify',
+        '--change',
+        'fix-typo',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
+      passed.write(
+        'acu/changes/fix-typo/review.md',
+        reviewText(REVIEW_PASS, 'fix-typo').replace(
+          '## 验证证据\n\n无。',
+          '## 验证证据\n\n- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+        ),
+      );
       const passedChange = statusOf(passed, 'fix-typo');
       assert.equal(passedChange.stage, '提交');
       assert.equal(passedChange.next, '/acu-commit');
