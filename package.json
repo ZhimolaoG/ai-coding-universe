@@ -1,6 +1,6 @@
 {
   "name": "ai-coding-universe",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "AI Coding Universe（ACU）：中文优先、跨 Agent 平台的 AI 编程工作流命令行工具。",
   "type": "module",
   "license": "MIT",
