@@ -5,6 +5,7 @@ import {
   type VerificationRecord,
 } from './evidence.js';
 import type { CheckRegistrationState } from './check-registration.js';
+import { MIGRATION_STATE_VERSION, type MigrationState } from './migration.js';
 import {
   environmentVariableNames,
   type RequiredEvidence,
@@ -145,6 +146,8 @@ export interface VerificationBlock {
 export interface VerificationState {
   readonly version: typeof VERIFICATION_STATE_VERSION;
   readonly changeId: string;
+  /** 旧活跃变更进入新验证模型前缺少的产物；新格式变更不需要迁移。 */
+  readonly migration: MigrationState;
   readonly taskCompletion: TaskCompletionStateValue;
   /** 必需验证项当前是否都有适用的、满足标准的验证证据；不能从复选框推断。 */
   readonly currentlyVerified: boolean;
@@ -168,6 +171,8 @@ export interface VerificationStateInput {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   /** 已由 ACU 计算的检查登记状态；省略时没有候选、缺口或决定。 */
   readonly checkRegistration?: CheckRegistrationState;
+  /** 由命令层读取旧格式痕迹后计算的迁移状态；省略表示没有迁移需求。 */
+  readonly migration?: MigrationState;
 }
 
 function uniqueInOrder(values: readonly string[]): string[] {
@@ -513,6 +518,11 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
   return {
     version: VERIFICATION_STATE_VERSION,
     changeId: input.changeId,
+    migration: input.migration ?? {
+      version: MIGRATION_STATE_VERSION,
+      required: false,
+      gaps: [],
+    },
     taskCompletion: {
       state: taskState,
       completed,

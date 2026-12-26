@@ -30,6 +30,7 @@
 - 依赖真实 DSH、浏览器、凭据或人员的验收必须是独立任务，并在任务下写 `- 环境：外部`；外部验证项只能关联外部任务，不能藏在普通实现任务里。需要 ACU 核对的环境变量前提写成 `- 环境前提：环境变量 <NAME> ...`，只写名称、绝不写值；ACU 只报告已满足、缺失或未知以及缺少的变量名。主观体验或业务签收的验证项写 `- 需要用户确认：是`。
 - 实现阶段用 `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm]` 记录观察证据；代理与用户观察必须如实区分，用户确认的签收需带 `--confirm`。环境缺失时保持未运行；测试桩与风险接受不能替代外部验收，只有修改已确认规范才能移除义务。
 - 任务完成与当前验证通过分开：`[x]` 只记录任务完成，不等于当前验证通过；只有声明、没有证据的验证项状态为 `未运行`。实现阶段用 `acu verify --change <change-id> --item <V#>` 真实执行命令并保存可过期的执行记录；可运行只读的 `acu verification --change <change-id> --json` 查看任务完成、当前验证通过、当前证据、历史引用与验证阻断；本阶段不写证据、执行记录或通过结论。
+- **旧活跃变更需要迁移**：`acu status --json` 的 `stage` 为 `需要迁移` 或 `acu verification` 的 `migration.required` 为 true 时，先说明缺少验证项、当前证据还是新格式审核。只对经你确认的验证项缺口补录原 `tasks.md` 的 `## 验证项`，保留原任务编号、旧正文与既有 `[x]`；不得猜测命令、自动改写规范或把旧勾选、旧文字通过、旧自动检查、旧报告升级为当前证据。当前审核是旧格式时提示先用 `acu review-archive` 原样保留旧报告，不替旧报告补轮次或改结论；缺当前证据与开放重验留给 `/acu-implement`，缺新审核留给 `/acu-review`。
 - 写完先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate --change <change-id>`。
 
 ## 流程要点

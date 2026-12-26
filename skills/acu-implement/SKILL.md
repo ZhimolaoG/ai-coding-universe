@@ -39,6 +39,7 @@ license: MIT
 - 任务清单路径下，以已确认的规范增量、`design.md` 与 `tasks.md` 为准。**小改动路径以提案中的 `预期结果` 为准**：把已确认提案的范围、预期结果与约束当作验收依据，不补写规范增量或任务清单。
 - 缺少必需的已确认输入时不要猜：缺规范或设计建议 `/acu-spec`，缺任务清单建议 `/acu-tasks`，需求未定建议 `/acu-discuss`。实现中发现的问题按第 6 步停下。
 - 开始前核对工作区状态（例如 `git status --porcelain`，只读）：已有与本次变更无关的用户改动保留原样，不覆盖、不回退、不把它们当作本次实现。
+- 开始实现前读取 `acu status --json` 与 `acu verification --change <change-id> --json` 的 `migration`：若 `migration.required` 为 true（或 `acu validate` 报 `migration.required`），先向用户说明“需要迁移”的具体 `gaps`，不自动补录、不猜命令、不自动改写旧任务、旧报告或旧结论。缺验证项时请用户回到 `/acu-tasks` 确认补录；有验证项但缺当前证据时，在本阶段按每个验证项用 `acu verify` 取得真实执行记录，或用 `acu observe` / 真实外部验收补录重验，旧 `[x]` 勾选、旧文字通过、旧自动检查与旧报告不会自动变成当前证据，也不得据此宣称当前验证通过；仅缺新审核时提示 `/acu-review` 先原样保留旧报告再重新审核。之后继续按原规则预检，直到 `migration.required` 为 false 且没有验证阻断才可宣称迁移完成。
 
 ### 2. 按依赖顺序排队，一次只做一项
 
@@ -74,6 +75,7 @@ license: MIT
 - 登记只在用户明确确认后生效；登记会改变配置并可能使旧证据过期，之后仍要重新预检并取得当前证据。明确不适用只关闭该候选的登记问题，不等于免除行为验证：不得跳过实际验证、不得把未运行的验证写成通过，仍按 `acu verify --change <change-id> --item <V#>` 真实执行并取得证据。脚本、命令、登记或适用验证项改变后旧决定失效，必须重新展示差异并取得新的明确确认。
 - 记录**实际运行**的命令与结果（通过/失败、关键输出或退出码）；若手工执行或由只读工具代跑，也写明真实命令。失败时先修复并重跑；**验证失败不得勾选**该任务，也不得开始依赖它的后续任务。无法在合理范围内修复时，保持 `- [ ]` 并报告。
 - 对声明为 `工具执行` 且带 `命令：` 的验证项，在项目根目录运行 `acu verify --change <change-id> --item <V#>`，由 ACU 真实启动命令并保存执行记录（成功与失败都如实保存；默认不保存环境变量值与完整输出，附件只经显式 `--attach` 添加）。失败或证据过期不得写成当前验证通过，也不得手写“通过”；修改相关实现、测试、依赖、构建配置或验证项后旧证据变为过期，需要重新运行。用 `acu verification --change <change-id> --json` 读取当前证据、历史引用与验证阻断，报告实际状态。
+- **旧活跃变更补录重验时**：旧 `[x]` 与旧报告只保留为历史，不自动升级为当前通过；验证项缺失先由任务阶段补录，验证项已有但未运行/失败/过期时在本阶段重新运行 `acu verify` 或 `acu observe`、补齐真实外部验收。新证据产生后仍需由 `/acu-review` 撰写新格式审核，旧报告不得被改成通过或冒充新审核。
 - **外部验收与观察证据**：先运行 `acu verification --change <change-id> --json` 读取每项 `prerequisites` / `prerequisiteStatus`。环境变量前提缺失时状态是「未运行」并给出 `verification.prerequisites-missing` 与缺少的变量名（只报告名称，不记录或输出变量值）；不得用本地测试桩、手写「通过」或风险接受补齐，保持对应任务 `- [ ]` 并报告具体缺口。补齐环境后：工具驱动的外部验收仍用 `acu verify --change <change-id> --item <V#>` 取得真实执行记录；需要实际查看界面的验证项用 `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际打开的对象、操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm]` 记录观察证据。观察者必须如实填写：代理实际观察写 `--observer agent`，用户实际观察写 `--observer user`，不得把代理观察记成用户观察。验证项声明 `需要用户确认：是` 时，代理观察后状态会给出 `verification.confirmation-required` 并保持未运行；只有用户明确确认这次观察/签收后才带 `--confirm` 记录（观察者仍按实际观察者填写），不得由代理代替用户确认。附件只经显式 `--attach` 保存；观察证据与执行记录都不能互相冒充。只有修改已确认的规范并相应修订任务清单与验证项，才能移除必须验证的义务。
 - 只有任务实现完成、相关检查通过，且完成前最后一次 `acu verification --change <change-id> --json` 没有把该任务列入任何验证阻断（包括未决检查登记、未运行、失败或过期证据）时，才在 `acu/changes/<change-id>/tasks.md` 把**对应任务**的 `- [ ]` 改为 `- [x]`；只改这一处状态，不重排、不重新编号、不改其它任务，也不提前勾选后续任务。更新后的校验若失败，先修复并重跑，期间把该任务恢复为 `- [ ]`，不让验证未通过的任务留在完成状态。
 - 更新后先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。按中文错误修正后重跑。若 CLI 无法运行，按文档规则手工核对并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。

@@ -160,10 +160,20 @@ function reviewText({
   blockers = verdict === '通过' ? '无' : '1. 验证项 V1 尚未取得当前有效证据，需要修复后复审。',
   basis = '逐条核对 REQ-AUTH-001 与验收场景：登录页接受邮箱与密码，输入正确时进入工作台；无漏实现、无偏离、无未要求行为。',
 } = {}) {
+  const numberedBlockers =
+    blockers.trim() === '无'
+      ? blockers
+      : blockers
+          .split('\n')
+          .map((line, index) =>
+            line.replace(/^\s*(?:\d+[.)]|[-*+])\s+/u, `- B${index + 1}：`),
+          )
+          .join('\n');
   return [
     '# 审核报告：add-login',
     '',
     `- 结论：${verdict}`,
+    '- 轮次：1',
     '',
     '## 审核范围与基线',
     '',
@@ -193,9 +203,13 @@ function reviewText({
     '',
     external,
     '',
+    '## 旧阻塞关闭核对',
+    '',
+    '无（首轮审核，无上一轮阻塞项）。',
+    '',
     '## 阻塞项',
     '',
-    blockers,
+    numberedBlockers,
     '',
     '## 建议项',
     '',

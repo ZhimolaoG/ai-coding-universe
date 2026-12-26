@@ -454,6 +454,18 @@ function inspectOneRound(
   }
   const effectiveRound = round ?? options.expectedRound ?? null;
 
+  // 升级前的报告没有轮次、关闭核对与稳定阻塞编号，也没有后来新增的
+  // 「补充验证」「验证证据」章节。旧格式必须继续可读、可原样归档，
+  // 但不能因缺少新章节被当成新格式报告去重写；新格式报告仍按下方的必需章节规则校验。
+  const legacyFormat =
+    round === null &&
+    scan.headings.every(
+      (candidate) =>
+        candidate.level !== 2 ||
+        !(REVIEW_CLOSURE_ALIASES as readonly string[]).includes(candidate.text.trim()),
+    ) &&
+    !scan.lines.some((line) => /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?B[1-9]\d*(?:\*\*)?(?:\s|[：:、.．)）])/u.test(line));
+
   // ── 一级标题：第一个非空行 ────────────────────────────────────────────
   let firstContentIndex = 0;
   while (firstContentIndex < lines.length && (lines[firstContentIndex] ?? '').trim() === '') {
@@ -541,6 +553,9 @@ function inspectOneRound(
     );
     const heading = matchingHeadings[0];
     if (heading === undefined) {
+      if (legacyFormat && (name === '补充验证' || name === '验证证据')) {
+        continue;
+      }
       issue(
         'review.missing-section',
         `审核报告缺少必需章节「## ${name}」；必须包含「## 规范轴」「## 质量轴」「## 已配置检查」「## 补充验证」「## 验证证据」「## 阻塞项」「## 建议项」，把项目已配置检查、本次补充验证与验证项当前证据状态分开写出。`,
@@ -1455,7 +1470,11 @@ function checkRoundRelationship(input: RoundRelationshipInput): void {
   const currentIds = new Set(
     report.blockerItems.flatMap((item) => (item.id === null ? [] : [item.id])),
   );
-  const previousItems = previous?.blockerItems ?? [];
+  // 升级前的历史报告没有稳定阻塞编号，只能作为当时的完整快照保留，
+  // 不能反写成带 B# 的新格式。新报告从不变量重新核对当前问题；
+  // 从这份旧快照之后产生的阻塞才开始纳入稳定编号与逐项关闭核对。
+  const previousItems =
+    previous !== undefined && !previous.historyFormat ? [] : (previous?.blockerItems ?? []);
   const previousIds = new Set(
     previousItems.flatMap((item) => (item.id === null ? [] : [item.id])),
   );

@@ -33,6 +33,7 @@ const REVIEW_PASS = [
   '# 审核报告：<change-id>',
   '',
   '- 结论：通过',
+  '- 轮次：1',
   '',
   '## 规范轴',
   '',
@@ -54,6 +55,10 @@ const REVIEW_PASS = [
   '',
   '无。',
   '',
+  '## 旧阻塞关闭核对',
+  '',
+  '无（首轮审核，无上一轮阻塞项）。',
+  '',
   '## 阻塞项',
   '',
   '无',
@@ -68,6 +73,7 @@ const REVIEW_BLOCKED = [
   '# 审核报告：<change-id>',
   '',
   '- 结论：阻塞',
+  '- 轮次：1',
   '',
   '## 规范轴',
   '',
@@ -88,6 +94,10 @@ const REVIEW_BLOCKED = [
   '## 验证证据',
   '',
   '无。',
+  '',
+  '## 旧阻塞关闭核对',
+  '',
+  '无（首轮审核，无上一轮阻塞项）。',
   '',
   '## 阻塞项',
   '',
@@ -140,7 +150,7 @@ function proposalText({
 
 /** statuses 里 true 表示已完成；生成 N 个带完整字段的任务。 */
 function tasksText(statuses) {
-  return statuses
+  const tasks = statuses
     .map((done, index) =>
       [
         `- [${done ? 'x' : ' '}] **T${index + 1}** 完成第 ${index + 1} 项工作`,
@@ -151,6 +161,20 @@ function tasksText(statuses) {
       ].join('\n'),
     )
     .join('\n');
+  return [
+    tasks,
+    '',
+    '## 验证项',
+    '',
+    '### V1 登录表单校验通过',
+    '',
+    '- 证据方式：工具执行',
+    '- 命令：node -e "process.exit(0)"',
+    '- 通过标准：命令退出码为 0。',
+    '- 关联任务：T1',
+    '- 对应需求：REQ-AUTH-001',
+    '',
+  ].join('\n');
 }
 
 function reviewText(template, id) {
@@ -660,7 +684,7 @@ describe('acu status', () => {
         REVIEW_PASS.replace('## 阻塞项\n\n无', '## 阻塞项\n\n- 登录失败时没有提示。'),
       ],
       ['缺少验收依据', REVIEW_PASS.replace('已逐条核对验收场景。', '整体看起来没有问题。')],
-      ['结论没有问题但缺少结论行', REVIEW_PASS.replace('- 结论：通过\n\n', '')],
+      ['结论没有问题但缺少结论行', REVIEW_PASS.replace('- 结论：通过\n', '')],
     ];
     for (const [label, content] of cases) {
       const project = createTempProject();

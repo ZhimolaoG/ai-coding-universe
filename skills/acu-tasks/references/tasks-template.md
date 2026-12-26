@@ -93,3 +93,9 @@
 ```
 
 `[x]` 只记录任务完成，不能表示当前验证通过；请用 `acu verification --change <change-id> --json` 读取任务完成、当前验证通过、验证证据与验证阻断的只读状态。更新已有清单时保留已完成任务和既有稳定编号；只按用户确认的范围修改。
+
+## 旧活跃变更补录（需要迁移时）
+
+- 先读 `acu status --json` 与 `acu verification --change <change-id> --json` 的迁移状态；`migration.required` 为 true 表示旧格式活跃变更进入下一受控阶段前需要补录，不是验证通过。
+- 对 `migration.verification-items-missing`，由用户确认后保留原任务编号、旧正文与既有 `[x]` 勾选，在 `## 验证项` 补录真实可执行的验证项；不猜测命令，不会自动把旧文字验证、旧自动检查或旧报告转成当前证据。
+- 仅为明确缺失的产物返回相应阶段：缺验证项回 `/acu-tasks`，缺当前证据回 `/acu-implement`（`acu verify`、`acu observe` 或真实外部验收），缺新审核由 `/acu-review` 先 `acu review-archive --change <change-id>` 原样保留旧报告，再写带轮次的新审核。旧格式报告不改写，旧结论不升级。

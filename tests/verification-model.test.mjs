@@ -618,6 +618,7 @@ describe('acu verification：只读验证状态', () => {
           'currentlyVerified',
           'checkRegistration',
           'evidence',
+          'migration',
           'ok',
           'taskCompletion',
           'verificationBlocks',

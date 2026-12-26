@@ -9,6 +9,8 @@ import {
   readObservationRecords,
 } from '../core/evidence.js';
 import { makeIssue, type ValidationIssue } from '../core/issues.js';
+import { assessMigration, type MigrationState } from '../core/migration.js';
+import { inspectReviewText } from '../core/review.js';
 import {
   analyzeDeltaDocuments,
   inspectDeltaSpecTree,
@@ -169,6 +171,24 @@ export interface LoadedVerificationState {
   readonly issues: readonly ValidationIssue[];
 }
 
+/** 读取当前审核是否仍是旧格式；缺失、不可读或无法解析时不算旧格式。 */
+function activeReviewIsLegacy(cwd: string, changeId: string): boolean {
+  const reviewPath = join(cwd, 'acu', 'changes', changeId, 'review.md');
+  try {
+    if (!statSync(reviewPath).isFile()) {
+      return false;
+    }
+    const text = readFileSync(reviewPath, 'utf8');
+    const inspection = inspectReviewText(text, {
+      file: `acu/changes/${changeId}/review.md`,
+      changeId,
+    });
+    return !inspection.report.historyFormat;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 只读地计算一个活跃变更的完整验证状态。`acu verification`、`acu validate`、
  * `acu archive` 与状态推断都调用这里，避免各自从 Markdown 或任务复选框重算第二份真相。
@@ -200,19 +220,40 @@ export function loadVerificationState(cwd: string, changeId: string): LoadedVeri
     packageScripts: readPackageScripts(cwd),
     decisions: decisions.decisions,
   });
+  const baseState = deriveVerificationState({
+    changeId,
+    tasks: context.tasks.map((task) => ({
+      id: task.id,
+      done: task.done,
+      requirements: task.requirements,
+    })),
+    items: context.items,
+    evidence: [...evidence.records, ...observations.records],
+    inputFingerprints,
+    checkRegistration,
+  });
+  const migration = assessMigration({
+    tasksText: context.tasksText,
+    legacyReview: activeReviewIsLegacy(cwd, changeId),
+    verificationState: baseState,
+  });
   return {
-    state: deriveVerificationState({
-      changeId,
-      tasks: context.tasks.map((task) => ({
-        id: task.id,
-        done: task.done,
-        requirements: task.requirements,
-      })),
-      items: context.items,
-      evidence: [...evidence.records, ...observations.records],
-      inputFingerprints,
-      checkRegistration,
-    }),
+    state: { ...baseState, migration },
     issues: [],
   };
+}
+
+/**
+ * 只读计算一个变更是否需要迁移及缺少的具体产物；只有出现旧格式痕迹时才计算完整验证状态。
+ * 新格式变更直接返回不需要迁移，避免把普通的“尚未运行/证据过期”误报成迁移。
+ */
+export function loadMigrationState(cwd: string, changeId: string): MigrationState {
+  const tasksText = readTaskManifest(cwd, changeId).text;
+  const legacyReview = activeReviewIsLegacy(cwd, changeId);
+  const preliminary = assessMigration({ tasksText, legacyReview });
+  if (!preliminary.required) {
+    return preliminary;
+  }
+  const loaded = loadVerificationState(cwd, changeId);
+  return loaded.state?.migration ?? preliminary;
 }

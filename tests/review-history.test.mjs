@@ -708,7 +708,7 @@ describe('审核历史：缺失要求补齐，旧记录不被覆盖', () => {
 });
 
 describe('审核历史：兼容旧格式首轮与历史快照', () => {
-  it('缺编号的旧格式报告不能直接归档为复审历史，补齐当前报告的稳定编号后可以归档', () => {
+  it('旧格式报告不再升级为当前有效审核，但可原样归档为历史并继续新一轮', () => {
     const project = createHistoryProject();
     try {
       const legacy = reviewText({
@@ -716,24 +716,34 @@ describe('审核历史：兼容旧格式首轮与历史快照', () => {
         blockers: '1. `src/login.ts:42` 未处理空邮箱。',
       });
       writeReview(project, legacy);
-      assert.equal(project.run(['validate']).status, 0, '旧格式首轮报告仍能通过结构校验');
+      const validation = project.run(['validate', '--change', CHANGE_ID, '--json']);
+      assert.equal(validation.status, 1, '旧格式报告仍须迁移核对，不能直接当作当前有效审核');
+      const codes = JSON.parse(validation.stdout).issues.map((issue) => issue.code);
+      assert.ok(codes.includes('migration.required'), validation.stdout);
+      assert.ok(!codes.includes('review.missing-blocker-id'), '旧格式报告不应被按新格式结构拒绝');
+      assert.equal(project.read(REVIEW_FILE), legacy, '迁移核对不得改写当前旧报告');
 
-      const refused = project.run(['review-archive', '--change', CHANGE_ID, '--json']);
-      assert.equal(refused.status, 1);
-      const payload = JSON.parse(refused.stdout);
-      assert.equal(payload.code, 'review-archive.blockers-unidentified');
-      assert.equal(project.read(REVIEW_FILE), legacy, '被拒绝的归档不得修改当前报告');
-
-      const numbered = legacy.replace('- 结论：阻塞', '- 结论：阻塞\n- 轮次：1').replace(
-        '## 阻塞项',
-        '## 旧阻塞关闭核对\n\n无（首轮审核，无上一轮阻塞项）。\n\n## 阻塞项',
-      ).replace('1. `src/login.ts:42`', '- B1：`src/login.ts:42`');
-      writeReview(project, numbered);
-      assert.equal(project.run(['validate']).status, 0);
       archiveRound(project);
       assert.equal(
         project.read(`acu/changes/${CHANGE_ID}/review-history/001.md`),
-        numbered,
+        legacy,
+        '旧报告必须逐字节保留，不补轮次、不改编号、不改写旧结论',
+      );
+      assert.equal(project.exists(REVIEW_FILE), false);
+
+      const next = reviewText({
+        round: 2,
+        verdict: '通过',
+        blockers: '无',
+        closure: '无（上一轮旧格式报告没有稳定编号，原报告原样保留；本轮重新按当前证据审核）。',
+      });
+      writeReview(project, next);
+      const validated = project.run(['validate', '--change', CHANGE_ID]);
+      assert.equal(validated.status, 0, `旧报告只读保留后应能继续新审核：${validated.stderr}`);
+      assert.equal(
+        project.read(`acu/changes/${CHANGE_ID}/review-history/001.md`),
+        legacy,
+        '撰写新报告不得改写旧历史',
       );
     } finally {
       project.cleanup();
