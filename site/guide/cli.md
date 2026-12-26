@@ -71,8 +71,10 @@ acu validate [--change <change-id>] [--json]
 ```
 
 - 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks（若存在，含结构化验证项及其关系）→ check-decisions / reopens（若存在，校验检查登记决定与重开记录）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
-- 迁移核对是独立闸门：存在 `tasks.md` 但没有新格式 `## 验证项`，或当前 `review.md` 仍是旧格式时，`acu validate` 报告 `migration.required`，消息逐项说明缺少的验证项、当前证据或新审核并引导补录，退出码为 1。旧格式任务、旧文字通过、旧自动检查与旧报告不会被自动改写或升级成当前证据；旧审核只是可读的格式兼容快照，不能继续作为当前通过依据。新格式变更不会因尚未运行验证或尚无审核被误报迁移，仍按前面的正常验证阻断处理；已归档变更不参与活跃校验。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks 与变更级验证项声明（`tasks.md`、`verification.md`，共用同一解析/校验入口）→ check-decisions / reopens（若存在，校验检查登记决定与重开记录）→ 统一验证状态（含任务完成证据）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记、待用户确认）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
+- 没有 `tasks.md` 的变更（缺陷修复、跳过任务清单的小改动、无规范增量流程）通过 `acu/changes/<change-id>/verification.md` 的 `## 验证项` 区声明验证项，字段与 `tasks.md` 相同，但写 `关联任务：无`、`对应需求：无`（有规范增量则引用实际需求编号），并必须逐项写可核对的 `验收依据：` 对应到规范需求编号、提案「预期结果」原文或 `diagnosis.md` 原文；空泛或无法对应的依据报 `verification.invalid-acceptance-basis`，缺少报 `verification.missing-acceptance-basis`。`tasks.md` 已有 `## 验证项` 时又以 `verification.md` 声明会被 `verification.duplicate-declaration` 拒绝；旧 `tasks.md` 没有验证项区时可以用 `verification.md` 补录，迁移缺口随之关闭。
+- 任务完成必须有可接受的成功证据：`acu validate` 对每个 `[x]` 任务检查其关联验证项是否曾取得符合声明的证据方式、结果通过、`需要用户确认：是` 时必须有用户确认观察的通过记录（`task.completed-without-verification-evidence`）。只有失败记录、未确认观察或工具执行绕过确认都不足够；但合法的“完成后输入变化导致证据过期”只让验证项当前状态变为 `stale`，仍保留任务完成事实，不报此错。
+- 迁移核对是独立闸门：存在 `tasks.md` 但没有新格式 `## 验证项` 且没有 `verification.md`，或当前 `review.md` 仍是旧格式时，`acu validate` 报告 `migration.required`，消息逐项说明缺少的验证项、当前证据或新审核并引导补录，退出码为 1。旧格式任务、旧文字通过、旧自动检查与旧报告不会被自动改写或升级成当前证据；旧审核只是可读的格式兼容快照，不能继续作为当前通过依据。新格式变更不会因尚未运行验证或尚无审核被误报迁移，仍按前面的正常验证阻断处理；已归档变更不参与活跃校验。
 - 任务校验拒绝依赖未完成却仍勾选为完成的下游任务（`task.completed-with-incomplete-dependency`），因此 `acu reopen` 的连带范围必须覆盖全部已完成下游；只改回上游任务而留下下游 `[x]` 的状态不能继续验收。
 - 存在 `acu/changes/<change-id>/review-history/` 时，同时校验审核历史关系：当前 `review.md` 声明 `- 轮次：N`，第 1…N−1 轮完整报告必须按 `001.md`、`002.md`……保存且轮次连续；上一轮每个阻塞项必须在 `## 旧阻塞关闭核对` 中逐项写「已关闭」或「未关闭」并给出具体 `证据：`；已关闭的不得仍在当前 `## 阻塞项`，未关闭的必须保留；当前阻塞编号不得重复，新问题必须使用从未使用过的更大编号，同一问题回归沿用原编号。缺项、含糊证据、非法引用、旧轮次被改写或历史缺失分别报告稳定错误码（如 `review.missing-blocker-closure`、`review.blocker-closure-evidence-missing`、`review.invalid-blocker-reference`、`review.history-missing`、`review.history-ahead`），并要求把旧报告原文补齐到对应 `review-history/NNN.md`。`validate` 只读，不修改当前或历史报告。
 - 不要求阶段完整：缺少尚未到达阶段的文件是正常的；它校验已存在文件的结构与一致性。
@@ -109,7 +111,7 @@ acu status [--change <change-id>] [--json]
 | `tasks` | 无 `tasks.md` 时为 `null`，否则为 `{ "done": 已完成数, "total": 任务总数 }` |
 | `next` | 建议显式调用的入口，例如 `/acu-spec`、`/acu-implement`、`/acu-review`、`/acu-commit` |
 | `reason` | 中文理由 |
-| `migration` | 旧活跃变更需要补录时为 `{ version: 1, required: true, gaps }`，`gaps` 逐项给出 `code`、`artifact`、`message` 与 `verificationItems`；否则为 `null`。缺口按 `verification-items` → `current-evidence` → `review` 排列，分别指向 `/acu-tasks`、`/acu-implement`、`/acu-review` |
+| `migration` | 旧活跃变更需要补录时为 `{ version: 1, required: true, gaps }`，`gaps` 逐项给出 `code`、`artifact`、`message` 与 `verificationItems`；否则为 `null`。缺口按 `verification-items` → `current-evidence` → `review` 排列，分别指向 `/acu-tasks`、`/acu-implement`、`/acu-review`；没有任务清单的流程已用 `verification.md` 补录声明的不再报缺验证项 |
 
 示例（`tasks` 的值为对象时）：
 
@@ -133,7 +135,7 @@ acu status [--change <change-id>] [--json]
 }
 ```
 
-未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；提案缺失或流程缺失 → `/acu-discuss`；旧活跃变更缺少新验证模型产物 → `需要迁移`（缺验证项 / 当前证据 / 新审核分别导向 `/acu-tasks` / `/acu-implement` / `/acu-review`）；流程含缺陷修复且 `diagnosis.md` 缺失、无效或状态不是 `已修复` → `/acu-bugfix`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过 → `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。缺陷修复流程有 `diagnosis.md` 但状态为 `进行中`、`已定位` 或 `受阻` 时，阶段为 `缺陷修复`、下一步为 `/acu-bugfix`；`已修复` 且审核通过后下一步为 `/acu-commit`。
+未配置 `acu/config.yaml` 时 `configured` 为 `false`，变更的 `stage` 为 `初始化`、`next` 为 `/acu-init`。指定了无效或不存在的 `--change` 时，`--json` 输出 `{ "version": 1, "ok": false, "code": "…", "message": "…" }`，退出码为 1。阶段推断的优先级为：未配置 → `/acu-init`；提案缺失或流程缺失 → `/acu-discuss`；旧活跃变更缺少新验证模型产物 → `需要迁移`（缺验证项 / 当前证据 / 新审核分别导向 `/acu-tasks` / `/acu-implement` / `/acu-review`）；流程含缺陷修复且 `diagnosis.md` 缺失、无效或状态不是 `已修复` → `/acu-bugfix`；流程含规范设计但无增量 → `/acu-spec`；流程含任务清单但无任务 → `/acu-tasks`；有未完成任务 → `/acu-implement`；无审核报告、结论为阻塞或报告未通过校验 → `/acu-review`；审核报告有效且结论为通过时，还必须消费与 `acu verification --json` **同一份**只读验证状态（含验证项、当前证据、检查登记、审核 verdict/round/历史引用与迁移状态）确认 `currentlyVerified` 为 true 且没有验证阻断，才给出 `/acu-commit`；存在任何验证阻断（包括审核后源码或证据变化导致证据过期、审核引用不再成立）时只建议 `/acu-review`，不得给 `/acu-commit`。小改动流程在提案后建议 `/acu-implement`，实现完成后由用户运行 `/acu-review`。缺陷修复流程有 `diagnosis.md` 但状态为 `进行中`、`已定位` 或 `受阻` 时，阶段为 `缺陷修复`、下一步为 `/acu-bugfix`；`已修复` 且审核通过后下一步为 `/acu-commit`，同样受验证阻断约束。
 
 ## `acu verification`
 
@@ -143,7 +145,7 @@ acu verification --change <change-id> [--json]
 
 只读输出指定活跃变更的验证状态，不执行命令、不写证据、不修改配置或审核结论，也不创建或改写任何文件。`--change` 必填。存在验证阻断或 `migration.required` 为 true 时仍输出完整状态并以 `1` 退出；都成立时为 `0`。需要迁移时人类可读输出包含「迁移状态：需要迁移」与逐项缺口说明。
 
-`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`、`migration`：
+`--json` 成功输出的顶层字段是 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`checkRegistration`、`verificationBlocks`、`migration`、`review`：
 
 | 字段 | 含义 |
 |---|---|
@@ -152,13 +154,14 @@ acu verification --change <change-id> [--json]
 | `changeId` | 被读取的活跃变更 ID |
 | `taskCompletion` | `state` 为 `not-declared` / `incomplete` / `complete`，并给出 `completed`、`total` 与每项任务的 `{ id, completed, verificationItems }`；只记录任务交付事实 |
 | `currentlyVerified` | 必需验证项当前是否都有适用且满足标准的验证证据；不能从任务复选框推断 |
-| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, command, tasks, requirements, environment, environmentPrerequisites, observationMethod, requiresUserConfirmation, prerequisites, prerequisiteStatus, status, currentEvidence, evidenceHistory }`：`status` 为 `not-run` / `passed` / `failed` / `stale`，`currentEvidence` 是当前证据记录编号（执行记录 `E#` 或观察记录 `O#`）或 `null`，`evidenceHistory` 是该验证项全部记录编号（含过期的历史）；`prerequisites` 逐条给出 `{ text, envVariables, status, missing }`，`status` 为 `satisfied` / `missing` / `unknown`，`missing` 只列缺失的环境变量名；`prerequisiteStatus` 汇总为 `none` / `satisfied` / `missing` / `unknown` |
+| `verificationItems` | 按声明顺序列出 `{ id, title, requiredEvidence, passCriteria, command, tasks, requirements, environment, environmentPrerequisites, observationMethod, requiresUserConfirmation, prerequisites, prerequisiteStatus, status, currentEvidence, evidenceHistory, hasAcceptedSuccess }`：`status` 为 `not-run` / `passed` / `failed` / `stale`，`currentEvidence` 是当前证据记录编号（执行记录 `E#` 或观察记录 `O#`）或 `null`，`evidenceHistory` 是该验证项全部记录编号（含过期的历史）；`hasAcceptedSuccess` 表示是否曾取得可接受的成功证据（不看当前是否过期），任务完成校验使用；`prerequisites` 逐条给出 `{ text, envVariables, status, missing }`，`status` 为 `satisfied` / `missing` / `unknown`，`missing` 只列缺失的环境变量名；`prerequisiteStatus` 汇总为 `none` / `satisfied` / `missing` / `unknown` |
 | `evidence` | 按时间顺序列出全部证据记录摘要。执行记录为 `{ id, kind: "execution-record", verificationItem, command, workingDirectory, exitCode, signal, outcome, startedAt, endedAt, inputFingerprint, inputFingerprintVersion, attachments, failureReason, applicable, current }`；观察证据为 `{ id, kind: "observation-evidence", verificationItem, observer, operation, outcome, observedAt, recordedAt, userConfirmed, confirmedAt, inputFingerprint, inputFingerprintVersion, attachments, applicable, current }`。`applicable` 表示输入指纹仍与当前工作状态一致且外部环境前提未缺失，`current` 表示它是当前证据 |
 | `checkRegistration` | `{ candidates, gaps, decisions }`：只针对接受工具执行且有相关脚本的已声明验证项列出检查登记候选，并报告仍未关闭的缺口与保留的用户决定（详见下节） |
 | `verificationBlocks` | 每项为 `{ code, verificationItem, tasks, requirements, message }` 的验证阻断原因；它不同于审核报告中的阻塞项。登记缺口另带 `registrationCandidate`，其 `verificationItem` 为 `null`，只用 `tasks` 与 `requirements` 关联适用验证项 |
-| `migration` | `{ version: 1, required, gaps }`。旧活跃变更的任务清单没有 `## 验证项`，或当前审核仍是旧格式时 `required` 为 true；`gaps` 逐项给出 `{ code, artifact, message, verificationItems }`，`code` 为 `migration.verification-items-missing`、`migration.current-evidence-missing` 或 `migration.new-review-missing`。新格式变更与没有旧格式痕迹的变更 `required` 为 false 且 `gaps` 为空；普通未运行、失败或过期仍只形成原有验证阻断 |
+| `migration` | `{ version: 1, required, gaps }`。旧活跃变更的任务清单没有 `## 验证项` 且没有变更级 `verification.md` 声明，或当前审核仍是旧格式时 `required` 为 true；`gaps` 逐项给出 `{ code, artifact, message, verificationItems }`，`code` 为 `migration.verification-items-missing`、`migration.current-evidence-missing` 或 `migration.new-review-missing`。新格式变更、没有任务清单但已用 `verification.md` 声明的变更，以及没有旧格式痕迹的变更 `required` 为 false 且 `gaps` 为空；普通未运行、失败或过期仍只形成原有验证阻断 |
+| `review` | `{ exists, valid, verdict, round, legacyFormat, history }`：当前审核报告的结论、轮次、格式兼容标记、是否通过结构与证据校验，以及 `history`（`{ round, file }` 历史轮次引用）。由 ACU 在与验证状态一起计算一次；工作台直接消费，不自行解析 `review.md` |
 
-`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败结果）、`verification.stale`（有旧记录但输入指纹已变化）、`verification.prerequisites-missing`（声明的环境变量缺失，消息列出变量名）、`verification.confirmation-required`（需要用户确认的观察尚无用户确认）、`verification.registration-gap`（仍有未决检查登记缺口）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。`currentlyVerified` 只表示必需验证项当前是否有适用且满足标准的验证证据，不包含检查登记是否已决；只要 `verificationBlocks` 非空（包括仅有未决登记缺口、外部前提缺失或待用户确认），任务就不能标为完成，命令也以 `1` 退出。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。
+`requiredEvidence` 的值是 `execution-record` 或 `observation-evidence`。`verificationBlocks[].code` 为 `verification.not-run`（尚未取得当前证据）、`verification.failed`（当前证据是失败结果）、`verification.stale`（有旧记录但输入指纹已变化）、`verification.prerequisites-missing`（声明的环境变量缺失，消息列出变量名）、`verification.confirmation-required`（需要用户确认的验收尚无用户确认的观察；工具执行记录不能绕过确认要求）、`verification.registration-gap`（仍有未决检查登记缺口）或 `verification.missing`（没有声明任何验证项）。任务 `[x]` 不能推断当前验证通过；证据过期只改变当前状态并保留历史记录，不自动取消任务勾选。验证项声明可以来自 `tasks.md` 的 `## 验证项` 区，也可以来自没有任务清单时的 `verification.md`；两者同一校验模型，`acu validate` 拒绝同一变更两处同时声明。`currentlyVerified` 只表示必需验证项当前是否有适用且满足标准的验证证据，不包含检查登记是否已决；只要 `verificationBlocks` 非空（包括仅有未决登记缺口、外部前提缺失或待用户确认），任务就不能标为完成，命令也以 `1` 退出。读取成功时 `ok` 为 `true`，即使存在验证阻断也仍输出完整状态。`acu status` 与审核/归档使用同一份状态；验证阻断时不得给 `/acu-commit`。
 
 **外部环境前提**：`环境前提：` 中形如 `环境变量 <NAME>`（多个名称用顿号分隔）的声明由 ACU 检查当前进程环境中是否存在该变量（空值视为缺失），只报告变量名与已满足 / 缺失 / 未知，**绝不记录或输出变量值**。没有声明环境变量的文字前提在真实验收发生前是 `unknown`，由实际执行或观察见证；`acu verify` / `acu observe` 遇到缺失的环境变量会在执行前拒绝（`verification.prerequisites-missing`），不写记录。外部验收依赖真实 DSH、浏览器、凭据或人员时必须是独立任务：任务行下写 `环境：外部`，该任务只能关联环境为外部的验证项，反之亦然；违反会被 `acu validate` 以 `verification.external-task-required` / `verification.external-task-mismatch` 拒绝。
 
@@ -180,7 +183,7 @@ acu verify --change <change-id> --item <V#> [--attach <path>]... [--json]
 
 真实启动指定验证项声明的 `- 命令：`（在项目根目录经系统 shell 运行）。成功命令以 `0` 退出，失败命令以 `1` 退出；**成功与失败都会写入一份执行记录**，记录保存验证项、实际命令、工作目录、退出码、信号、结果、起止时间、输入指纹、输入指纹版本、附件与失败原因码，不保存环境变量值与完整输出。只有显式 `--attach <path>`（可重复）指向的普通文件才会被读入并复制到 `acu/changes/<change-id>/evidence/attachments/E<N>/`；记录只保存附件文件名、副本相对路径、字节数与内容 SHA-256。
 
-记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，独占创建，已有记录不删除也不改写。输入指纹覆盖除 `acu/` 记账外的相关项目文件（实现、测试、依赖、构建配置等）、该验证项定义、适用命令与项目已登记检查命令；相关输入变化后旧记录成为历史，`acu verification` 会把状态标为 `stale`。修改任务勾选、审核报告或新旧执行记录不会使指纹变化。
+记录写在 `acu/changes/<change-id>/evidence/executions/E<N>.json`，独占创建，已有记录不删除也不改写。证据编号与附件目录在命令开始前用独占 `mkdir` 原子预留；两个并发 `acu verify` 会取得不同编号，附件只落在该编号的独立目录。附件名按大小写不敏感方式重新查重（包括已落盘文件），使用独占创建，冲突时改用唯一名称；写入失败只清理本次调用实际创建的文件，绝不删除历史记录、历史附件或本次未创建的文件。输入指纹在命令开始前采集并绑定被执行的输入：命令运行中改写的实现文件不会被当作被验证状态，运行后输入变化会让 `acu verification` 把状态标为 `stale` 并阻断。输入指纹覆盖除**仓库根** `acu/` 记账目录外的相关项目文件（实现、测试、依赖、构建配置等；包内嵌套的 `acu` 目录仍是普通实现输入）、该验证项定义、适用命令与项目已登记检查命令；修改任务勾选、审核报告或新旧执行记录不会使指纹变化。`acu observe` 与 `acu verify` 共用附件读取、记录构造、两类证据预检与失败清理流程。
 
 `--json` 时成功和失败命令都输出 `{ version, ok, changeId, verificationItem, outcome, exitCode, evidence }`：`outcome` 为 `passed` 或 `failed`，`ok` 只在命令退出码为 `0` 且确实落盘时为 `true`，`evidence` 是完整执行记录。未知验证项、只接受观察证据的验证项、缺少命令或不可读附件不会启动命令，输出 `{ version: 1, ok: false, code, message }` 并以 `1` 退出。非 JSON 模式继承子进程的标准输出与标准错误，只把结果摘要写到标准输出。
 
@@ -194,7 +197,7 @@ acu observe --change <change-id> --item <V#> --observer <agent|user> --operation
 
 记录一次真实观察：`--observer` 必填且只能是 `agent`（代理实际观察）或 `user`（用户实际观察），`--operation` 写实际打开的对象、操作与可见结果，`--result` 如实写 `passed` 或 `failed`，`--at` 可指定观察时间（省略时为当前时间）。只有声明接受「观察证据」的验证项才能记录；只接受工具执行的验证项会被 `verification.item-not-observable` 拒绝。观察记录写在 `acu/changes/<change-id>/evidence/observations/O<N>.json`，含验证项、观察者、实际操作、结果、`observedAt`、`recordedAt`、`userConfirmed`、`confirmedAt`、输入指纹与附件；显式 `--attach <path>`（可重复）的普通文件才复制到 `evidence/attachments/O<N>/`，记录只保留文件名、副本相对路径、字节数与 SHA-256。已有记录独占保留，不删除、不改写。
 
-- `--confirm` 记录调用者已经从用户取得对这次观察或签收的明确确认（不询问用户、不推断同意）；验证项声明 `需要用户确认：是` 时，只有 `userConfirmed` 为 `true` 的当前观察记录才算当前通过。仅由代理观察且没有用户确认的记录保留为历史，状态仍是 `not-run` 并给出 `verification.confirmation-required`；观察者字段不得把代理观察记成用户观察。
+- `--confirm` 记录调用者已经从用户取得对这次观察或签收的明确确认（不询问用户、不推断同意）；验证项声明 `需要用户确认：是` 时，只有 `userConfirmed` 为 `true` 的当前观察记录才算当前通过，确认要求独立于证据方式：`acu verify` 的执行记录即使退出码为 0 也不能让这样的验证项通过，只能作为历史/补充记录，状态仍给出 `verification.confirmation-required`；`acu validate` 也会拒绝“需要用户确认：是”却不接受观察证据的组合（`verification.confirmation-requires-observation`）。仅由代理观察且没有用户确认的记录保留为历史，状态仍是 `not-run`；观察者字段不得把代理观察记成用户观察。`acu observe` 与 `acu verify` 共用附件读取、两类证据记录预检、独占编号预留与失败清理流程。
 - 环境为外部且声明了缺失的环境变量时，`acu observe` 以 `verification.prerequisites-missing` 拒绝且不写记录。补齐环境后真实观察，当前状态才由 `not-run` 变为 `passed`；相关输入或验证项定义变化后旧观察记录保留为历史、状态变为 `stale`。
 - `--json` 成功和失败结果都输出 `{ version, ok, changeId, verificationItem, outcome, evidence }`，`evidence` 是完整观察记录；`ok` 只在结果为 `passed` 且确实落盘时为 `true`。用法/引用错误不写任何文件并给出稳定错误码（例如 `verification.item-not-found`、`observation.invalid-time`、`evidence.attachment-unreadable`）。
 

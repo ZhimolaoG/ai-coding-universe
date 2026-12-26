@@ -12,7 +12,7 @@ import {
   type CheckKey,
   type ConfiguredCheck,
 } from './checks.js';
-import type { VerificationItem } from './verification.js';
+import { verificationItemScopeFields, type VerificationItem } from './verification.js';
 import { makeIssue, type ValidationIssue } from './issues.js';
 
 /** 检查登记候选的范围指纹版本；决定只对其确认时的确切范围继续有效。 */
@@ -140,22 +140,6 @@ function invokedNpmScripts(command: string): Set<string> {
   return scripts;
 }
 
-function verificationItemScope(item: VerificationItem): Record<string, unknown> {
-  return {
-    id: item.id,
-    title: item.title,
-    requiredEvidence: [...item.requiredEvidence],
-    passCriteria: item.passCriteria,
-    command: item.command,
-    tasks: [...item.tasks],
-    requirements: [...item.requirements],
-    environment: item.environment,
-    environmentPrerequisites: [...item.environmentPrerequisites],
-    observationMethod: item.observationMethod,
-    ...(item.requiresUserConfirmation ? { requiresUserConfirmation: true } : {}),
-  };
-}
-
 function discoveryCandidates(input: CheckRegistrationEvaluationInput): CandidateDefinition[] {
   const scripts = Object.entries(input.packageScripts)
     .map(([name, command]) => ({ name, command: command.trim() }))
@@ -201,7 +185,7 @@ function scopeFingerprint(candidate: CandidateDefinition, command: string | null
     scriptCommand: candidate.scriptCommand,
     candidateCommand: candidate.candidateCommand,
     command,
-    applicableVerificationItems: candidate.applicableItems.map(verificationItemScope),
+    applicableVerificationItems: candidate.applicableItems.map(verificationItemScopeFields),
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }

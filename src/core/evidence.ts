@@ -12,7 +12,7 @@ import { basename, join } from 'node:path';
 import type { ConfiguredCheck } from './checks.js';
 import { readConfiguredChecks } from './config.js';
 import { makeIssue, type ValidationIssue } from './issues.js';
-import type { VerificationItem } from './verification.js';
+import { verificationItemScopeFields, type VerificationItem } from './verification.js';
 
 /** 单份执行记录的结构版本；与只读验证状态的 version 相互独立。 */
 export const EVIDENCE_RECORD_VERSION = 1 as const;
@@ -293,27 +293,6 @@ export function readExecutionRecords(cwd: string, changeId: string): EvidenceRea
   return { records, issues };
 }
 
-/** 下一份执行记录编号；只查看既有文件名，不创建任何东西。 */
-export function nextEvidenceId(cwd: string, changeId: string): string {
-  let maximum = 0;
-  try {
-    for (const entry of readdirSync(executionsDirectory(cwd, changeId), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isFile()) {
-        continue;
-      }
-      const number = Number.parseInt(/^E([1-9]\d*)\.json$/u.exec(entry.name)?.[1] ?? '', 10);
-      if (Number.isFinite(number) && number > maximum) {
-        maximum = number;
-      }
-    }
-  } catch {
-    // 目录尚不存在或不可读：从 E1 开始；写入时会再次报告真实错误。
-  }
-  return `E${maximum + 1}`;
-}
-
 /**
  * 写入一份新的执行记录。使用独占创建：已有记录永远不会被覆盖或改写。
  * 返回记录文件的绝对路径。
@@ -346,37 +325,6 @@ export function attachmentFileName(originalPath: string): string {
 export interface PendingAttachment {
   readonly name: string;
   readonly content: Buffer;
-}
-
-/**
- * 把显式传入的附件复制到证据目录。只有调用者通过 `--attach` 传入的文件才会被保存；
- * 返回记录所需的附件元数据。写入失败由调用者清理本次新建的附件目录。
- */
-export function storeEvidenceAttachments(
-  cwd: string,
-  changeId: string,
-  evidenceId: string,
-  attachments: readonly PendingAttachment[],
-): EvidenceAttachment[] {
-  const stored: EvidenceAttachment[] = [];
-  const usedNames = new Set<string>();
-  const attachmentDirectory = join(evidenceRootDirectory(cwd, changeId), 'attachments', evidenceId);
-  for (const [index, attachment] of attachments.entries()) {
-    let storedName = attachment.name;
-    if (usedNames.has(storedName)) {
-      storedName = `${index + 1}-${storedName}`;
-    }
-    usedNames.add(storedName);
-    mkdirSync(attachmentDirectory, { recursive: true });
-    writeFileSync(join(attachmentDirectory, storedName), attachment.content);
-    stored.push({
-      name: attachment.name,
-      storedAs: `evidence/attachments/${evidenceId}/${storedName}`,
-      bytes: attachment.content.length,
-      sha256: createHash('sha256').update(attachment.content).digest('hex'),
-    });
-  }
-  return stored;
 }
 
 /** 校验从磁盘读回的观察记录；无效记录作为可定位问题返回，绝不当作证据。 */
@@ -517,27 +465,6 @@ export function readObservationRecords(cwd: string, changeId: string): Observati
   return { records, issues };
 }
 
-/** 下一份观察记录编号；只查看既有文件名，不创建任何东西。 */
-export function nextObservationId(cwd: string, changeId: string): string {
-  let maximum = 0;
-  try {
-    for (const entry of readdirSync(observationsDirectory(cwd, changeId), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isFile()) {
-        continue;
-      }
-      const number = Number.parseInt(/^O([1-9]\d*)\.json$/u.exec(entry.name)?.[1] ?? '', 10);
-      if (Number.isFinite(number) && number > maximum) {
-        maximum = number;
-      }
-    }
-  } catch {
-    // 目录尚不存在或不可读：从 O1 开始；写入时会再次报告真实错误。
-  }
-  return `O${maximum + 1}`;
-}
-
 /**
  * 写入一份新的观察记录。使用独占创建：已有记录永远不会被覆盖或改写。
  * 返回记录文件的绝对路径。
@@ -565,7 +492,9 @@ export interface WorkspaceInputs {
   readonly configuredChecks: readonly ConfiguredCheck[];
 }
 
-const ALWAYS_EXCLUDED_DIRECTORIES = new Set(['.git', '.hg', '.svn', 'node_modules', 'acu']);
+const ALWAYS_EXCLUDED_DIRECTORIES = new Set(['.git', '.hg', '.svn', 'node_modules']);
+/** 只有仓库根的 acu/ 是 ACU 自己的记账目录；包内嵌套的 acu 目录是普通实现输入。 */
+const ROOT_EXCLUDED_DIRECTORIES = new Set(['acu']);
 const FALLBACK_EXCLUDED_DIRECTORIES = new Set([
   '.next',
   '.nuxt',
@@ -593,6 +522,9 @@ function isRelevantProjectPath(path: string): boolean {
     return false;
   }
   if (segments.some((segment) => ALWAYS_EXCLUDED_DIRECTORIES.has(segment))) {
+    return false;
+  }
+  if (ROOT_EXCLUDED_DIRECTORIES.has(segments[0] ?? '')) {
     return false;
   }
   return true;
@@ -629,7 +561,8 @@ function listProjectFiles(cwd: string): string[] {
       if (entry.isDirectory()) {
         if (
           ALWAYS_EXCLUDED_DIRECTORIES.has(entry.name) ||
-          FALLBACK_EXCLUDED_DIRECTORIES.has(entry.name)
+          FALLBACK_EXCLUDED_DIRECTORIES.has(entry.name) ||
+          (prefix.length === 0 && ROOT_EXCLUDED_DIRECTORIES.has(entry.name))
         ) {
           continue;
         }
@@ -694,20 +627,7 @@ export function collectWorkspaceInputs(cwd: string): WorkspaceInputs {
 export function computeInputFingerprint(item: VerificationItem, inputs: WorkspaceInputs): string {
   const payload = {
     inputFingerprintVersion: INPUT_FINGERPRINT_VERSION,
-    verificationItem: {
-      id: item.id,
-      title: item.title,
-      requiredEvidence: [...item.requiredEvidence],
-      passCriteria: item.passCriteria,
-      tasks: [...item.tasks],
-      requirements: [...item.requirements],
-      environment: item.environment,
-      environmentPrerequisites: [...item.environmentPrerequisites],
-      observationMethod: item.observationMethod,
-      // 只对需要用户确认的验证项加入该字段，保持既有不需要确认的验证项指纹不变。
-      ...(item.requiresUserConfirmation ? { requiresUserConfirmation: true } : {}),
-      command: item.command,
-    },
+    verificationItem: verificationItemScopeFields(item),
     command: item.command,
     configuredChecks: inputs.configuredChecks.map((check) => ({
       key: check.key,

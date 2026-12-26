@@ -87,6 +87,11 @@ export interface VerificationItemState {
   readonly currentEvidence: string | null;
   /** 该验证项全部证据记录的编号（含当前与历史），按时间顺序排列。 */
   readonly evidenceHistory: readonly string[];
+  /**
+   * 是否曾经取得过可接受的通过证据（不看当前输入是否仍适用）。
+   * 任务完成校验使用：从未成功过不足以支撑已完成任务；过期仍保留完成历史。
+   */
+  readonly hasAcceptedSuccess: boolean;
 }
 
 /** 一份执行记录的只读摘要；记录内容来自不可变的执行记录文件。 */
@@ -132,6 +137,25 @@ export interface ObservationEvidenceState {
 
 export type VerificationEvidenceState = ExecutionEvidenceState | ObservationEvidenceState;
 
+/** 只读状态里的审核历史引用：轮次与保留当时完整原文的文件。 */
+export interface ReviewHistoryReferenceState {
+  readonly round: number;
+  readonly file: string;
+}
+
+/**
+ * 当前审核结论、轮次与历史引用的统一摘要。由 ACU 与验证状态一起计算一次，
+ * 工作台直接消费这里的事实，不再自行解析 review.md。
+ */
+export interface ReviewSummaryState {
+  readonly exists: boolean;
+  readonly valid: boolean;
+  readonly verdict: '通过' | '阻塞' | null;
+  readonly round: number | null;
+  readonly legacyFormat: boolean;
+  readonly history: readonly ReviewHistoryReferenceState[];
+}
+
 /** 一个尚未关闭的验证阻断；它不是审核报告里的阻塞项。 */
 export interface VerificationBlock {
   readonly code: VerificationBlockCode;
@@ -157,6 +181,8 @@ export interface VerificationState {
   readonly verificationBlocks: readonly VerificationBlock[];
   /** 只对已声明工具执行验证发现的脚本候选、未决登记缺口与用户决定。 */
   readonly checkRegistration: CheckRegistrationState;
+  /** 当前审核的结论、轮次、历史轮次引用与整体合法性。 */
+  readonly review: ReviewSummaryState;
 }
 
 export interface VerificationStateInput {
@@ -173,6 +199,8 @@ export interface VerificationStateInput {
   readonly checkRegistration?: CheckRegistrationState;
   /** 由命令层读取旧格式痕迹后计算的迁移状态；省略表示没有迁移需求。 */
   readonly migration?: MigrationState;
+  /** 由命令层读取 review.md 与历史轮次后计算的审核摘要。 */
+  readonly review?: ReviewSummaryState;
 }
 
 function uniqueInOrder(values: readonly string[]): string[] {
@@ -210,6 +238,32 @@ function sortEvidence(records: readonly VerificationRecord[]): VerificationRecor
 
 function evidenceMethod(record: VerificationRecord): RequiredEvidence {
   return record.kind === 'execution-record' ? 'execution-record' : 'observation-evidence';
+}
+
+/**
+ * 用户确认要求独立于证据方式：声明 `需要用户确认：是` 的验证项，
+ * 工具执行记录或未经用户确认的观察记录都不能作为可接受证据。
+ * 只有带用户明确确认的观察证据成立（通过或失败都按它判定）。
+ */
+export function evidenceSatisfiesItem(
+  item: Pick<VerificationItem, 'requiredEvidence' | 'requiresUserConfirmation'>,
+  record: VerificationRecord,
+): boolean {
+  if (!item.requiredEvidence.includes(evidenceMethod(record))) {
+    return false;
+  }
+  if (!item.requiresUserConfirmation) {
+    return true;
+  }
+  return record.kind === 'observation-evidence' && record.userConfirmed;
+}
+
+/** 是否取得过（不要求当前仍适用）可接受的通过证据；供任务完成校验使用。 */
+export function evidenceSatisfiesItemSuccess(
+  item: Pick<VerificationItem, 'requiredEvidence' | 'requiresUserConfirmation'>,
+  record: VerificationRecord,
+): boolean {
+  return record.outcome === 'passed' && evidenceSatisfiesItem(item, record);
 }
 
 /**
@@ -298,16 +352,14 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
               record.inputFingerprintVersion === INPUT_FINGERPRINT_VERSION &&
               record.inputFingerprint === currentFingerprint,
           );
-    const accepted = fingerprintApplicable.filter((record) =>
+    const methodApplicable = fingerprintApplicable.filter((record) =>
       item.requiredEvidence.includes(evidenceMethod(record)),
     );
+    const accepted = methodApplicable.filter((record) => evidenceSatisfiesItem(item, record));
     const latest = accepted[accepted.length - 1] ?? null;
+    const latestMethod = methodApplicable[methodApplicable.length - 1] ?? null;
     const pendingConfirmation =
-      latest !== null &&
-      latest.kind === 'observation-evidence' &&
-      latest.outcome === 'passed' &&
-      item.requiresUserConfirmation &&
-      !latest.userConfirmed;
+      item.requiresUserConfirmation && latest === null && latestMethod !== null;
 
     const prerequisites = evaluateEnvironmentPrerequisites(item, environment, latest !== null);
     const missingVariableNames = prerequisites.flatMap((entry) => entry.missing);
@@ -337,7 +389,7 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
         .filter((entry) => entry.status === 'unknown')
         .map((entry) => entry.text),
       missingVariableNames,
-      latestEvidenceId: latest?.id ?? null,
+      latestEvidenceId: (latest ?? latestMethod)?.id ?? null,
       state: {
         id: item.id,
         title: item.title,
@@ -355,6 +407,9 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
         status,
         currentEvidence: current?.id ?? null,
         evidenceHistory: itemRecords.map((record) => record.id),
+        hasAcceptedSuccess: itemRecords.some((record) =>
+          evidenceSatisfiesItemSuccess(item, record),
+        ),
       },
     };
   });
@@ -509,7 +564,7 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
             tasks: input.tasks.map((task) => task.id),
             requirements: uniqueInOrder(input.tasks.flatMap((task) => task.requirements)),
             message:
-              '任务清单没有声明任何验证项；不能从任务复选框推断当前验证通过，也没有可证明当前验证通过的证据。',
+              '变更没有声明任何验证项（任务清单的「## 验证项」区或没有任务清单时的 verification.md）；不能从任务复选框推断当前验证通过，也没有可证明当前验证通过的证据。',
           },
         ]
       : [];
@@ -541,5 +596,13 @@ export function deriveVerificationState(input: VerificationStateInput): Verifica
     evidence,
     verificationBlocks: blocks,
     checkRegistration,
+    review: input.review ?? {
+      exists: false,
+      valid: false,
+      verdict: null,
+      round: null,
+      legacyFormat: false,
+      history: [],
+    },
   };
 }

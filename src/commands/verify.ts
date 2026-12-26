@@ -1,21 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import {
-  attachmentFileName,
   collectWorkspaceInputs,
   computeInputFingerprint,
-  EVIDENCE_RECORD_VERSION,
-  evidenceRootDirectory,
   INPUT_FINGERPRINT_VERSION,
-  nextEvidenceId,
-  readExecutionRecords,
-  storeEvidenceAttachments,
-  writeExecutionRecord,
-  type EvidenceAttachment,
-  type ExecutionRecord,
-  type PendingAttachment,
 } from '../core/evidence.js';
+import {
+  commitExecutionEvidence,
+  readAllEvidenceIssues,
+  readPendingAttachments,
+  releaseEvidenceSlot,
+  reserveEvidenceSlot,
+  type EvidenceSlot,
+} from '../core/evidence-store.js';
 import type { ValidationIssue } from '../core/issues.js';
 import { isValidChangeId } from '../core/proposal.js';
 import {
@@ -123,7 +119,7 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
   if (item === undefined) {
     return reject(
       'verification.item-not-found',
-      `验证项 ${itemId} 不存在于变更 ${changeId} 的任务清单中；请先声明验证项再执行。`,
+      `验证项 ${itemId} 不存在于变更 ${changeId} 的验证项声明中；请先在 tasks.md 的「## 验证项」区（没有任务清单时在 verification.md）声明后再执行。`,
     );
   }
   if (!item.requiredEvidence.includes('execution-record')) {
@@ -139,7 +135,7 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
   if (item.command === null || item.command.length === 0) {
     return reject(
       'verification.missing-command',
-      `验证项 ${item.id} 没有声明可运行的命令；请在任务清单的验证项中写「- 命令：<命令>」。`,
+      `验证项 ${item.id} 没有声明可运行的命令；请在验证项声明中写「- 命令：<命令>」。`,
     );
   }
   const missingPrerequisites = evaluateEnvironmentPrerequisites(item)
@@ -151,33 +147,38 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
     );
   }
 
-  const attachments: PendingAttachment[] = [];
-  for (const attachPath of parsed.value.values.get('attach') ?? []) {
-    const absolutePath = resolve(cwd, attachPath);
-    try {
-      if (!existsSync(absolutePath) || !statSync(absolutePath).isFile()) {
-        throw new Error('not a file');
-      }
-      attachments.push({
-        name: attachmentFileName(absolutePath),
-        content: readFileSync(absolutePath),
-      });
-    } catch {
-      return reject(
-        'evidence.attachment-unreadable',
-        `无法读取附件「${attachPath}」：--attach 只能指向已存在的普通文件；本次未执行命令。`,
-      );
-    }
+  const loadedAttachments = readPendingAttachments(
+    cwd,
+    parsed.value.values.get('attach') ?? [],
+  );
+  if (!loadedAttachments.ok) {
+    return reject(
+      'evidence.attachment-unreadable',
+      `无法读取附件「${loadedAttachments.path}」：--attach 只能指向已存在的普通文件；本次未执行命令。`,
+    );
   }
+  const attachments = loadedAttachments.attachments;
 
-  const existingEvidence = readExecutionRecords(cwd, changeId);
-  if (existingEvidence.issues.length > 0) {
-    return rejectIssues(existingEvidence.issues);
+  // verify 与 observe 共用同一预检：两类证据目录里的非法记录都必须先报告。
+  const existingIssues = readAllEvidenceIssues(cwd, changeId);
+  if (existingIssues.length > 0) {
+    return rejectIssues(existingIssues);
   }
-  const evidenceId = nextEvidenceId(cwd, changeId);
+  let slot: EvidenceSlot;
+  try {
+    slot = reserveEvidenceSlot(cwd, changeId, 'E');
+  } catch {
+    return reject(
+      'evidence.write-failed',
+      `无法为验证项 ${item.id} 预留执行证据编号；本次未执行命令，也没有写入任何证据。`,
+    );
+  }
 
   // 真实启动子进程。JSON 模式下丢弃子进程输出，保证 stdout 只有一个 JSON 文档；
   // 非 JSON 模式继承终端输出。两种模式都不把完整输出或环境变量值写入记录。
+  // 输入指纹必须在命令开始前采集：证据绑定被执行的输入，而不是运行后被改写的状态。
+  const inputsBefore = collectWorkspaceInputs(cwd);
+  const fingerprintBefore = computeInputFingerprint(item, inputsBefore);
   const startedAt = new Date().toISOString();
   const child = spawnSync(item.command, {
     cwd,
@@ -195,20 +196,8 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
   const outcome: 'passed' | 'failed' =
     exitCode === 0 && failureCode === null ? 'passed' : 'failed';
 
-  // 在真实执行完成后读取当前工作输入：记录适用于运行结束后的工作状态。
-  const inputs = collectWorkspaceInputs(cwd);
-  const recordAttachments: EvidenceAttachment[] = [];
-  const attachmentDirectory = join(evidenceRootDirectory(cwd, changeId), 'attachments', evidenceId);
-  let recordWritten = false;
   try {
-    recordAttachments.push(
-      ...storeEvidenceAttachments(cwd, changeId, evidenceId, attachments),
-    );
-
-    const record: ExecutionRecord = {
-      version: EVIDENCE_RECORD_VERSION,
-      id: evidenceId,
-      kind: 'execution-record',
+    const record = commitExecutionEvidence(cwd, changeId, slot, {
       verificationItem: item.id,
       command: item.command,
       workingDirectory: cwd,
@@ -217,13 +206,11 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
       outcome,
       startedAt,
       endedAt,
-      inputFingerprint: computeInputFingerprint(item, inputs),
+      inputFingerprint: fingerprintBefore,
       inputFingerprintVersion: INPUT_FINGERPRINT_VERSION,
-      attachments: recordAttachments,
       failureReason: failureCode,
-    };
-    writeExecutionRecord(cwd, changeId, record);
-    recordWritten = true;
+      attachments,
+    });
 
     if (json) {
       io.out(
@@ -261,13 +248,7 @@ export function runVerify(argv: readonly string[], io: CliIo, runtime: CliRuntim
     }
     return outcome === 'passed' ? 0 : 1;
   } catch {
-    if (!recordWritten) {
-      try {
-        rmSync(attachmentDirectory, { recursive: true, force: true });
-      } catch {
-        // 清理失败不影响错误报告；执行记录尚未写入。
-      }
-    }
+    releaseEvidenceSlot(slot);
     return reject(
       'evidence.write-failed',
       `无法保存验证项 ${item.id} 的执行记录；本次真实命令已运行（退出码 ${

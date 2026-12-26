@@ -208,6 +208,7 @@ function createReviewProject({
   changeId = 'add-login',
   requirementId = 'REQ-AUTH-001',
   review,
+  verify = review !== undefined,
   checks = DEFAULT_CHECKS,
 } = {}) {
   const project = createTempProject();
@@ -215,7 +216,7 @@ function createReviewProject({
   project.write(`acu/changes/${changeId}/proposal.md`, proposalFor(changeId));
   project.write(`acu/changes/${changeId}/specs/auth/spec.md`, deltaText(requirementId));
   project.write(`acu/changes/${changeId}/tasks.md`, tasksText(requirementId));
-  if (review !== undefined) {
+  if (verify) {
     const verified = project.run([
       'verify',
       '--change',
@@ -753,7 +754,7 @@ describe('acu validate：审核报告', () => {
   });
 
   it('review.md 不存在时 validate 仍通过，且不会创建 review.md', () => {
-    const project = createReviewProject();
+    const project = createReviewProject({ verify: true });
     try {
       const result = project.run(['validate']);
       assert.equal(result.status, 0, `尚无 review.md 的早期变更应通过；stderr：${result.stderr}`);

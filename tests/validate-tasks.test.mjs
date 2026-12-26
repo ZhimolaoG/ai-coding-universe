@@ -201,6 +201,15 @@ describe('acu validate：任务清单', () => {
     });
     const project = createTaskProject({ tasks: legalTasks });
     try {
+      const verified = project.run([
+        'verify',
+        '--change',
+        'add-login',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
       const before = project.snapshot();
       const result = project.run(['validate']);
       assert.equal(result.status, 0, `合法任务清单应通过；stderr：${result.stderr}`);
@@ -602,6 +611,15 @@ describe('acu validate：任务清单', () => {
 
       const legal = createTaskProject({ tasks: taskText({ status: 'x' }) });
       try {
+        const verified = legal.run([
+          'verify',
+          '--change',
+          'add-login',
+          '--item',
+          'V1',
+          '--json',
+        ]);
+        assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
         const passed = legal.run(['validate', '--json']);
         assert.equal(passed.status, 0, passed.stderr);
         assert.equal(passed.stderr, '');

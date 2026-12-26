@@ -24,7 +24,7 @@ license: MIT
 
 1. `acu/config.yaml` 与 `acu/constitution.md`：项目约定、原则与已配置的检查命令。
 2. `acu/changes/` 下的活跃变更与各自的 `proposal.md`：重点看变更 ID、规模、适用流程、跳过阶段、范围、预期结果与约束。若有多个活跃变更，按适用条件先请用户确认目标。
-3. 选定变更的全部规范增量 `acu/changes/<change-id>/specs/<capability>/spec.md`、`design.md` 与 `tasks.md`：逐条读需求编号、验收场景、设计边界、测试接缝、任务编号、对应需求、依赖与验证标准。流程包含任务清单却缺少 `tasks.md` 时，停下并建议先运行 `/acu-tasks`。
+3. 选定变更的全部规范增量 `acu/changes/<change-id>/specs/<capability>/spec.md`、`design.md`、`tasks.md` 与 `verification.md`：逐条读需求编号、验收场景、设计边界、测试接缝、任务编号、对应需求、依赖与验证标准；没有任务清单的流程读 `verification.md` 的变更级验证项与验收依据。流程包含任务清单却缺少 `tasks.md` 时，停下并建议先运行 `/acu-tasks`。
 4. 相关主规格 `acu/specs/<capability>/spec.md`、其它活跃变更的增量（只读）、`acu/GLOSSARY.md` 与 `acu/adr/` 中相关的术语和架构决定。
 5. 相关源代码、测试、包清单与构建配置（只读，用于确认现有行为与测试设施）。用户确认过的规范、设计与任务清单是依据，不靠猜测补需求。
 
@@ -47,7 +47,7 @@ license: MIT
 - 先核对 `- [x]` 的任务是否真实完成且仍有通过证据；发现不实或验证失败时先报告，不擅自取消勾选或继续其后续任务。只有用户再次显式调用本阶段，且最新审核明确质疑了某个已勾选任务时，才按第 3 步用 `acu reopen` 重开该任务及其已完成下游任务。
 - 只选当前依赖全部完成且未完成的任务作为下一项；不要按文件或模块横向推进，不要抢做后面的任务。任务顺序或依赖有误、需要拆分或调整时，不擅自改写任务清单；建议回到 `/acu-tasks`。
 - 本阶段不重排、不重新编号既有任务，也不新增未被确认的任务。实现所需范围若超出现有任务或提案，先停下请用户裁决。
-- 小改动路径没有 `tasks.md` 时，以已确认提案中的预期结果与范围逐项实现和验证，不补造任务清单、规范增量或设计；仍逐项记录检查结果，并在摘要中说明实际完成与剩余的内容。
+- 小改动路径（以及缺陷修复、其它没有任务清单的流程）以已确认提案中的预期结果、范围或 `diagnosis.md` 逐项实现和验证，不补造任务清单、规范增量或设计；仍逐项记录检查结果，并在摘要中说明实际完成与剩余的内容。这类变更必须在 `acu/changes/<change-id>/verification.md` 用 `## 验证项` 声明验证项（模板见本技能目录的 `references/verification-template.md`）：每项写 `关联任务：无`、`对应需求：无`（有规范增量则引用实际需求编号）与可核对的 `验收依据：`（提案预期结果原文、诊断记录原文或需求编号）。声明缺失时 `acu verification` 会给出 `verification.missing`，不能进入审核或提交；不要为了通过校验伪造任务清单。
 
 ### 3. 依据最新审核重开不实任务（仅在用户再次显式调用本阶段后）
 
@@ -78,6 +78,7 @@ license: MIT
 - **旧活跃变更补录重验时**：旧 `[x]` 与旧报告只保留为历史，不自动升级为当前通过；验证项缺失先由任务阶段补录，验证项已有但未运行/失败/过期时在本阶段重新运行 `acu verify` 或 `acu observe`、补齐真实外部验收。新证据产生后仍需由 `/acu-review` 撰写新格式审核，旧报告不得被改成通过或冒充新审核。
 - **外部验收与观察证据**：先运行 `acu verification --change <change-id> --json` 读取每项 `prerequisites` / `prerequisiteStatus`。环境变量前提缺失时状态是「未运行」并给出 `verification.prerequisites-missing` 与缺少的变量名（只报告名称，不记录或输出变量值）；不得用本地测试桩、手写「通过」或风险接受补齐，保持对应任务 `- [ ]` 并报告具体缺口。补齐环境后：工具驱动的外部验收仍用 `acu verify --change <change-id> --item <V#>` 取得真实执行记录；需要实际查看界面的验证项用 `acu observe --change <change-id> --item <V#> --observer <agent|user> --operation "<实际打开的对象、操作与可见结果>" --result <passed|failed> [--at <ISO 8601>] [--attach <path>]... [--confirm]` 记录观察证据。观察者必须如实填写：代理实际观察写 `--observer agent`，用户实际观察写 `--observer user`，不得把代理观察记成用户观察。验证项声明 `需要用户确认：是` 时，代理观察后状态会给出 `verification.confirmation-required` 并保持未运行；只有用户明确确认这次观察/签收后才带 `--confirm` 记录（观察者仍按实际观察者填写），不得由代理代替用户确认。附件只经显式 `--attach` 保存；观察证据与执行记录都不能互相冒充。只有修改已确认的规范并相应修订任务清单与验证项，才能移除必须验证的义务。
 - 只有任务实现完成、相关检查通过，且完成前最后一次 `acu verification --change <change-id> --json` 没有把该任务列入任何验证阻断（包括未决检查登记、未运行、失败或过期证据）时，才在 `acu/changes/<change-id>/tasks.md` 把**对应任务**的 `- [ ]` 改为 `- [x]`；只改这一处状态，不重排、不重新编号、不改其它任务，也不提前勾选后续任务。更新后的校验若失败，先修复并重跑，期间把该任务恢复为 `- [ ]`，不让验证未通过的任务留在完成状态。
+- **没有任务清单的流程**：没有 `[ ]` 复选框可勾，不得凭空创建任务清单。改为逐项核对 `verification.md` 的验证项都取得当前适用的成功证据（`acu verify` / `acu observe` / 真实外部验收），最后运行 `acu verification --change <change-id> --json`，确认 `currentlyVerified` 为 true 且 `verificationBlocks` 为空后才交给审核；仅声明、失败记录、未确认的观察或旧文字通过都不算当前通过。需要用户确认的验证项只能由用户明确确认的观察证据通过，工具执行记录不能绕过。
 - 更新后先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口，ai-coding-universe 自身是 `node ./dist/cli.js`；或 `node_modules/.bin/acu`），运行 `acu validate --change <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe validate --change <change-id>`。不要只检查 `acu` 是否在 PATH 中。按中文错误修正后重跑。若 CLI 无法运行，按文档规则手工核对并明确告诉用户“未运行 acu validate”，不得声称已通过自动校验。
 - 在阶段摘要中保留每项任务的实际检查命令与结果；测试先行的失败证据见 `references/tdd-principles.md` 的要求。
 
@@ -96,7 +97,7 @@ license: MIT
 
 - TDD 原则与红绿循环检查表：`references/tdd-principles.md`（写第一个测试前、确认失败原因与保留回归测试时读取）。
 - 测试质量、接缝选择、豁免说明与最小测试环境指南：`references/testing-guide.md`（选择接缝、判断是否豁免、缺少测试设施或记录检查证据时读取）。
-- 本阶段产物：实现代码与测试；更新完成状态的 `acu/changes/<change-id>/tasks.md`。不改规范增量、`design.md`、`proposal.md`、主规格或其它变更；不创建 `review.md`。
+- 本阶段产物：实现代码与测试；更新完成状态的 `acu/changes/<change-id>/tasks.md`（存在任务清单时），以及没有任务清单时的 `acu/changes/<change-id>/verification.md` 验证项声明与真实证据。不改规范增量、`design.md`、`proposal.md`、主规格或其它变更；不创建 `review.md`。
 - 外部校验入口：按上面的本地 CLI 优先规则运行 `acu validate --change <change-id>`；只有本地入口不存在时才用 `npx --yes ai-coding-universe validate --change <change-id>`，仍不可用则手工核对并如实说明。
 
 ## 阶段闸门摘要

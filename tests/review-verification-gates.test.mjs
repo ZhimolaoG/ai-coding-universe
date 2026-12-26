@@ -253,7 +253,9 @@ describe('审核与提交闸门：验证项与真实证据', () => {
   });
 
   it('没有执行记录的手写“通过”被拒绝；如实记录未运行并给出阻塞结论可以通过校验', () => {
-    const project = createGateProject();
+    const project = createGateProject({
+      tasks: tasksDocument({ status: ' ', items: [verificationItem()] }),
+    });
     try {
       writeReview(
         project,
@@ -305,6 +307,7 @@ describe('审核与提交闸门：验证项与真实证据', () => {
   it('失败的执行记录阻止通过；如实记录失败并给出阻塞结论可以保留失败证据', () => {
     const project = createGateProject({
       tasks: tasksDocument({
+        status: ' ',
         items: [verificationItem({ command: FAILURE_COMMAND })],
       }),
     });
@@ -511,7 +514,7 @@ describe('审核与提交闸门：验证项与真实证据', () => {
   it('人工观察或外部说明不能冒充自动验证，也不能满足只接受观察证据的验证项', () => {
     const project = createGateProject({
       tasks: tasksDocument({
-        extraTasks: externalTaskBlock({ status: 'x' }),
+        extraTasks: externalTaskBlock({ status: ' ' }),
         items: [
           verificationItem(),
           verificationItem({

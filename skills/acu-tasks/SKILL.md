@@ -59,6 +59,7 @@ license: MIT
 
 - 新建任务一律使用未完成复选框，例如 `- [ ] **T1** 描述`；只有实现并验证过的任务才使用已完成复选框，例如 `- [x] **T2** 描述`。每项任务下方用缩进子项写 `对应需求：`、`依赖：`、`验证：`，格式见 `references/tasks-template.md`。
 - 验证项写在同一个 `tasks.md` 的 `## 验证项` 区，使用 `### V<N> <标题>` 与结构化字段；更新已有清单时保留既有验证项编号与声明，只在用户确认的范围内修订。证据、执行记录、环境值或审核结论不在本阶段写入。
+- **没有任务清单的变更不强行创建 tasks.md**：缺陷修复、跳过任务清单的小改动、无规范增量流程在 `acu/changes/<change-id>/verification.md` 的 `## 验证项` 区声明变更级验证项，模板与字段见 `references/verification-template.md`。这类验证项写 `关联任务：无`、`对应需求：无`（有规范增量则引用实际需求编号），并必须逐项写可核对的 `验收依据：`（诊断记录原文、提案预期结果原文或需求编号）。`acu validate` 会拒绝空泛依据；声明本身不等于通过，仍需实现阶段用 `acu verify` / `acu observe` 取得当前证据。不要把验证项同时写进 `tasks.md` 与 `verification.md`，否则会报 `verification.duplicate-declaration`。
 - **本阶段只写入选定变更的 `tasks.md`**，不改其它文件。具体地：不修改业务代码、源代码、测试、依赖或配置；不改 `proposal.md`、规范增量、`design.md`、主规格或其它活跃变更；不创建 `review.md`。
 - 若 `tasks.md` 已存在，先读后改：保留未涉及的正文、任务编号与真实完成状态；只按用户确认的范围补充或修订任务，不重排、不重置已完成项。对既成任务的增删或改验证标准先说明影响并取得用户确认。
 - 对 `migration.gaps` 含 `migration.verification-items-missing` 的旧活跃变更，补录只追加或修订用户已确认的「## 验证项」及必要的验证步骤；保留旧任务编号、旧 `[x]`、旧文字验证标准与原报告，不将它们升级为当前工具证据，不猜命令，也不自动把旧结论改成通过。写入后重新运行 `acu verification --change <change-id> --json`：验证项已补录但尚无当前证据时，应报告正常的未运行/过期/登记缺口阻断，而不是宣称迁移已经完成或当前验证通过。
@@ -75,7 +76,7 @@ license: MIT
 
 - 任务清单模板（含 `- [ ]`、`- [x]`、三个任务字段、结构化验证项与示例）：`references/tasks-template.md`。
 - 垂直切片、稳定编号、依赖、覆盖、验证标准、验证项声明与更新自检指南：`references/task-breakdown-guidance.md`。
-- 本阶段唯一产物：`acu/changes/<change-id>/tasks.md`。
+- 本阶段产物：`acu/changes/<change-id>/tasks.md`；对没有任务清单、由本阶段补录验证项的流程，也可以只写 `acu/changes/<change-id>/verification.md`。不写证据、执行记录、`review.md`，不改配置或实现。
 
 ## 阶段闸门摘要
 

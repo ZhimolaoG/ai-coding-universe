@@ -350,8 +350,17 @@ describe('旧活跃变更迁移：公开状态与闸门', () => {
       assert.ok(beforeVerify.verificationBlocks.some((block) => block.code === 'verification.not-run'));
 
       const validatedTasks = project.run(['validate', '--change', CHANGE_ID, '--json']);
-      assert.equal(validatedTasks.status, 0, `补录后任务与新格式校验应成立：${validatedTasks.stdout}${validatedTasks.stderr}`);
-      assert.deepEqual(JSON.parse(validatedTasks.stdout), { version: 1, ok: true, issues: [] });
+      assert.equal(
+        validatedTasks.status,
+        1,
+        `补录验证项不会让旧勾选凭空取得成功证据：${validatedTasks.stdout}${validatedTasks.stderr}`,
+      );
+      assert.ok(
+        JSON.parse(validatedTasks.stdout).issues.some(
+          (issue) => issue.code === 'task.completed-without-verification-evidence',
+        ),
+        validatedTasks.stdout,
+      );
 
       const verified = project.run(['verify', '--change', CHANGE_ID, '--item', 'V1', '--json']);
       assert.equal(verified.status, 0, `实现阶段应能真实执行并保存新证据：${verified.stdout}${verified.stderr}`);
@@ -404,7 +413,14 @@ describe('旧活跃变更迁移：公开状态与闸门', () => {
       assert.equal(status.stage, '审核');
       assert.equal(status.next, '/acu-review');
       assert.equal(status.migration, null);
-      assert.equal(project.run(['validate', '--change', CHANGE_ID]).status, 0);
+      const validated = project.run(['validate', '--change', CHANGE_ID, '--json']);
+      assert.equal(validated.status, 1, '旧勾选尚未取得成功证据时不能宣告任务完成');
+      assert.ok(
+        JSON.parse(validated.stdout).issues.some(
+          (issue) => issue.code === 'task.completed-without-verification-evidence',
+        ),
+        validated.stdout,
+      );
     } finally {
       project.cleanup();
     }

@@ -663,6 +663,22 @@ describe('acu status', () => {
         tasks: [true, true, true],
         review: '通过',
       });
+      const verified = project.run([
+        'verify',
+        '--change',
+        'add-login',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
+      project.write(
+        'acu/changes/add-login/review.md',
+        reviewText(REVIEW_PASS, 'add-login').replace(
+          '## 验证证据\n\n无。',
+          '## 验证证据\n\n- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+        ),
+      );
 
       const change = statusOf(project, 'add-login');
       assert.equal(change.stage, '提交');
@@ -799,6 +815,40 @@ describe('acu status', () => {
         tasks: null,
         review: '通过',
       });
+      passed.write(
+        'acu/changes/fix-typo/verification.md',
+        [
+          '# 变更验证项：fix-typo',
+          '',
+          '## 验证项',
+          '',
+          '### V1 文案行为回归',
+          '',
+          '- 证据方式：工具执行',
+          '- 命令：node -e "process.exit(0)"',
+          '- 通过标准：运行声明命令，退出码为 0。',
+          '- 关联任务：无',
+          '- 对应需求：无',
+          '- 验收依据：提案预期结果：用户可以使用这个能力。',
+          '',
+        ].join('\n'),
+      );
+      const verified = passed.run([
+        'verify',
+        '--change',
+        'fix-typo',
+        '--item',
+        'V1',
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
+      passed.write(
+        'acu/changes/fix-typo/review.md',
+        reviewText(REVIEW_PASS, 'fix-typo').replace(
+          '## 验证证据\n\n无。',
+          '## 验证证据\n\n- V1：当前通过；证据：E1（执行记录，退出码 0）。',
+        ),
+      );
       const passedChange = statusOf(passed, 'fix-typo');
       assert.equal(passedChange.stage, '提交');
       assert.equal(passedChange.next, '/acu-commit');

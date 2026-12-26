@@ -620,6 +620,7 @@ describe('acu verification：只读验证状态', () => {
           'evidence',
           'migration',
           'ok',
+          'review',
           'taskCompletion',
           'verificationBlocks',
           'verificationItems',
@@ -646,6 +647,7 @@ describe('acu verification：只读验证状态', () => {
         'environment',
         'environmentPrerequisites',
         'evidenceHistory',
+        'hasAcceptedSuccess',
         'id',
         'observationMethod',
         'passCriteria',
@@ -676,6 +678,7 @@ describe('acu verification：只读验证状态', () => {
         status: 'not-run',
         currentEvidence: null,
         evidenceHistory: [],
+        hasAcceptedSuccess: false,
       });
       assert.deepEqual(state.verificationItems[1], {
         id: 'V2',
@@ -707,6 +710,7 @@ describe('acu verification：只读验证状态', () => {
         status: 'not-run',
         currentEvidence: null,
         evidenceHistory: [],
+        hasAcceptedSuccess: false,
       });
       for (const item of state.verificationItems) {
         assert.deepEqual(Object.keys(item).sort(), expectedKeys, '初始状态不得伪装已有证据或历史');

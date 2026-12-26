@@ -37,6 +37,11 @@ export interface MigrationAssessmentInput {
   readonly legacyReview: boolean;
   /** 由 ACU 统一计算的验证状态；无法计算时可省略，证据缺口按尚未成立处理。 */
   readonly verificationState?: Pick<VerificationState, 'verificationItems' | 'currentlyVerified'>;
+  /**
+   * 变更是否已有验证项声明（任务清单的「## 验证项」区或变更级 verification.md）。
+   * 省略时只按任务清单判断；没有任务清单的流程可用 verification.md 补录。
+   */
+  readonly hasVerificationDeclaration?: boolean;
 }
 
 /** 任务清单是否已经声明新格式的验证项区；空区仍算已声明，由正常校验报告缺少条目。 */
@@ -52,21 +57,22 @@ export function hasVerificationItemsSection(tasksText: string): boolean {
  * 新格式变更即使尚未运行验证，也走原有验证规则，不会被误报为需要迁移。
  */
 export function assessMigration(input: MigrationAssessmentInput): MigrationState {
-  const legacyTasks = input.tasksText !== null && !hasVerificationItemsSection(input.tasksText);
+  const hasSection = input.tasksText !== null && hasVerificationItemsSection(input.tasksText);
+  const hasDeclaration = input.hasVerificationDeclaration ?? hasSection;
+  const legacyTasks = input.tasksText !== null && !hasDeclaration;
   const legacyReview = input.legacyReview;
   if (!legacyTasks && !legacyReview) {
     return { version: MIGRATION_STATE_VERSION, required: false, gaps: [] };
   }
 
-  const hasSection = input.tasksText !== null && hasVerificationItemsSection(input.tasksText);
   const gaps: MigrationGap[] = [];
-  if (legacyTasks || (legacyReview && !hasSection)) {
+  if (legacyTasks || (legacyReview && !hasDeclaration)) {
     gaps.push({
       code: 'migration.verification-items-missing',
       artifact: 'verification-items',
       verificationItems: [],
       message:
-        '缺少新格式验证项：任务清单没有「## 验证项」区。请由用户确认后回到 /acu-tasks，在保留原任务编号与旧完成事实的前提下补录验证项、证据方式、通过标准、关联任务与对应需求；不得猜测命令或自动改写旧勾选。',
+        '缺少新格式验证项：任务清单没有「## 验证项」区，变更目录也没有变更级 verification.md。请由用户确认后回到 /acu-tasks，在保留原任务编号与旧完成事实的前提下补录验证项、证据方式、通过标准、关联任务与对应需求；没有任务清单的流程可新增 verification.md 并在其中声明验证项与验收依据。不得猜测命令或自动改写旧勾选。',
     });
   }
 
