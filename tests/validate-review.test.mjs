@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -239,7 +238,7 @@ function createReviewProject({
 
 /** 通过 esbuild 加载一个 TypeScript 核心模块，验证供 T09/T10 复用的解析接缝。 */
 async function importCoreModule(relativePath) {
-  const directory = mkdtempSync(join(tmpdir(), 'acu-core-module-'));
+  const directory = mkdtempSync(join(REPOSITORY_ROOT, '.tmp-core-module-'));
   const outfile = join(directory, 'module.mjs');
   try {
     const result = runEsbuild(

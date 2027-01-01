@@ -56,11 +56,12 @@ try {
     ['skills', process.execPath, [npmCli, 'run', 'check:skills']],
     ['typecheck', process.execPath, [npmCli, 'run', 'typecheck']],
     ['lint', process.execPath, [npmCli, 'run', 'lint']],
-    ['tests', process.execPath, ['tests/run.mjs']],
-    // 二者都复用刚构建的 dist / 当前源码，不触发额外的构建或清理。
-    ['coverage', process.execPath, [npmCli, 'run', 'coverage:check']],
     ['mutation', process.execPath, [npmCli, 'run', 'test:mutation']],
   ]);
+  // 打包安装验收会在准备 tarball 时触发 prepack，重新构建并清理根目录 dist；
+  // 测试与覆盖率都包含该验收，必须顺序运行，避免并发清理导致其他测试短暂找不到 dist。
+  await run('tests', process.execPath, ['tests/run.mjs']);
+  await run('coverage', process.execPath, [npmCli, 'run', 'coverage:check']);
   // 文档构建在本仓库的受限环境中会驱逐部分 VitePress 依赖，放在测试后单独执行。
   await run('docs', process.execPath, [npmCli, 'run', 'docs:build']);
   await parallel([

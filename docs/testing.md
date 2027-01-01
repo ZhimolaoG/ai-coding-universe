@@ -26,7 +26,7 @@ npm run test:coverage
 npm run test:mutation
 ```
 
-Stryker 会派生检查器与测试进程。在受限的 Windows 沙箱中若出现 `spawn EPERM`，应在允许子进程的环境中运行；这不改变测试逻辑或门槛。测试夹具把临时 bundling 输出放在仓库工作区的 `.tmp-core-module-*` 并自动清理，避免依赖受限系统临时目录。
+Stryker 会派生检查器与测试进程。在受限的 Windows 沙箱中若出现 `spawn EPERM`，应在允许子进程的环境中运行；这不改变测试逻辑或门槛。需要 esbuild 子进程写临时 bundle 的测试夹具把输出放在仓库工作区的 `.tmp-core-module-*` 并自动清理，避免子进程写入受限或权限不一的系统临时目录。
 
 ## 变更要求
 
