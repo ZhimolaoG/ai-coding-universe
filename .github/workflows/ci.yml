@@ -44,6 +44,8 @@ jobs:
         run: npm test
       - name: 覆盖率门禁（默认 100%）
         run: npm run test:coverage
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - name: 变异测试（Spec 核心模块）
         run: npm run test:mutation
       - name: 构建 CLI
