@@ -8,7 +8,7 @@
 
 - `acu/config.yaml`（是否存在且可读）与 `acu/constitution.md`；
 - `acu/changes/<change-id>/proposal.md`（标题、规模、适用流程、跳过阶段）；
-- `acu/changes/<change-id>/specs/<capability>/spec.md`（是否有规范增量）；
+- `acu/changes/<change-id>/spec.md`（是否有行为契约）；
 - `acu/changes/<change-id>/tasks.md`（任务未完成与已完成数）；
 - `acu/changes/<change-id>/diagnosis.md`（缺陷修复流程的状态：进行中、已定位、已修复或受阻）；
 - `acu/changes/<change-id>/review.md`（审核结论：通过、阻塞或缺失）。
@@ -21,27 +21,24 @@
 | --- | --- | --- | --- |
 | 未初始化 | 没有可读取的 `acu/config.yaml` | 先 `npx ai-coding-universe init`，再 `/acu-init` | 先安装 ACU 技能，再生成项目配置与原则 |
 | 已初始化、待讨论 | 有配置，但没有活跃变更，或变更缺少 `proposal.md` | `/acu-discuss`（新需求）；`/acu-bugfix`（异常日志或现象） | 讨论需求并创建提案；有缺陷症状时可直接走缺陷修复路径 |
-| 缺陷修复 | 适用流程含 `缺陷修复`，`diagnosis.md` 缺失、无效或状态为进行中 / 已定位 / 受阻 | `/acu-bugfix` | 建立并收紧反馈回路、证实根因、完成最小修复与回归保护 |
-| 规范设计 | 适用流程包含规范设计，但没有规范增量 | `/acu-spec` | 需要写出带需求编号与验收场景的规范增量及设计 |
-| 任务清单 | 适用流程包含任务清单，但没有 `tasks.md`（或还没有任务） | `/acu-tasks` | 需要把规范增量与设计拆成可验证的任务 |
+| 缺陷修复 | 适用流程含 `缺陷修复`，`diagnosis.md` 缺失、无效或状态为进行中 / 已定位 / 受阻 | `/acu-bugfix` | 建立并收紧反馈回路、证实根因、完成最小修复与回归保护；同时产出本次独立 Spec 与任务 |
+| 规范设计 | 尚未有本次独立 `spec.md` | `/acu-spec` | 写出本次需求编号、外部可观察行为与验收场景 |
+| 任务清单 | 已有 `spec.md`，但没有 `tasks.md`（或还没有任务） | `/acu-tasks` | 把本次行为契约与可选设计拆成带覆盖率门槛、变异测试要求与验证标准的任务 |
 | 需要迁移 | 旧活跃变更没有新格式 `## 验证项` 或仍在使用旧格式 `review.md`；`migration.required` 为 true | 缺验证项 → `/acu-tasks`；缺当前证据 → `/acu-implement`；仅缺新审核 → `/acu-review` | 按 `migration.gaps` 补录验证项、用 `acu verify`/`acu observe`/真实外部验收取得新证据、先原样保留旧报告再写新审核；旧勾选、旧文字通过、旧自动检查与旧报告不会升级为当前证据 |
-| 实现 | `tasks.md` 中还有未完成任务；或小改动流程提案后 | `/acu-implement` | 按任务清单（或提案范围）实现并勾选完成项 |
+| 实现 | `tasks.md` 中还有未完成任务 | `/acu-implement`；需要逐任务测试-修复闭环或轮次上限时可用 `/acu-implement-with-test` | 按任务清单实现并取得覆盖率、变异测试与验证证据，再勾选完成项；后者一次只做一个任务，测试通过才推进，失败就修复重测，`--max-rounds <N>` 按任务独立限制测试轮次 |
 | 审核 | 任务全部完成但没有 `review.md`，或结论为阻塞 | `/acu-review` | 尚未审核或需要复审并更新审核报告；阻塞时先修复阻塞项 |
-| 提交 | `review.md` 的结论为通过 | `/acu-commit` | 归档变更、合并主规格，并在用户确认后创建本地提交 |
+| 提交 | `review.md` 的结论为通过且当前验证无阻断 | `/acu-commit` | 原样归档整个独立变更目录，不合并 Spec，并在用户确认后创建本地提交 |
 | 推送（可选） | 已有本地提交，用户另行提出推送 | `/acu-push` | 由用户显式发起的独立推送阶段；不创建 PR/MR、不自动合并、不删除分支 |
 | 可选验证原型 | 提案适用流程含原型，且存在需要实际验证的界面或状态问题 | `/acu-prototype` | 先以最便宜的原型验证问题，再回到规范或实现 |
 
-### 小改动流程
-
-- 适用流程不包含规范设计与任务清单（例如 `需求讨论 → 实现 → 审核 → 提交`）时，提案写完后建议 `/acu-implement`。
-- 实现完成后由用户显式运行 `/acu-review` 审核；审核通过后建议 `/acu-commit`。
-- 小改动流程即使没有 `tasks.md`，也不能跳过审核；`review.md` 缺失或结论阻塞时建议 `/acu-review`。
+- 每次变更都独立立项，必须有自己的 `spec.md` 与 `tasks.md`；规模只用于说明范围，不构成跳过阶段或省略产物的依据。
+- `/acu-implement-with-test` 是用户可显式选择的实现入口，不改变 `acu status` 的阶段推断；`--max-rounds` 省略时没有固定上限，轮次耗尽时当前任务保持未完成，不得开始后续任务。
 
 ### 缺陷修复流程
 
 - 适用流程含 `缺陷修复`（通常为 `缺陷修复 → 审核 → 提交`）时，以 `acu status` 与 `diagnosis.md` 的状态为准。
-- `diagnosis.md` 缺失、无效、状态为 `进行中`、`已定位` 或 `受阻` 时，建议 `/acu-bugfix`；`已修复` 后尚无有效审核报告时建议 `/acu-review`；审核通过后建议 `/acu-commit`。
-- 缺陷修复路径不经过常规需求讨论、规范设计或任务清单；如果发现其实是新功能或需要大型重构，建议 `/acu-discuss`。
+- `diagnosis.md` 缺失、无效、状态为 `进行中`、`已定位` 或 `受阻` 时，建议 `/acu-bugfix`；`已修复` 后仍须核对本次独立 `spec.md` 与 `tasks.md` 是否齐全，再按审核状态走 `/acu-review` 与 `/acu-commit`。
+- 缺陷修复也必须有本次 Spec 与任务；如果发现其实是新功能、需要新行为或大型重构，建议 `/acu-discuss` 并新建相应变更。
 
 ### 多个活跃变更
 

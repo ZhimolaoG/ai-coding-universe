@@ -82,7 +82,7 @@ async function promptForPlatforms(io: CliIo): Promise<PlatformId[] | null> {
 }
 
 function ensureDataSkeleton(cwd: string): void {
-  for (const directory of ['specs', 'changes', 'archive']) {
+  for (const directory of ['changes', 'archive']) {
     const absolute = join(cwd, 'acu', directory);
     mkdirSync(absolute, { recursive: true });
     if (readdirSync(absolute).length === 0) {
@@ -212,7 +212,7 @@ export async function runInit(
     io.out('\n已按用户级安装技能，不写入当前目录的 ACU 数据目录或入口指引。\n');
     io.out('\n下一步：进入要使用 ACU 的项目根目录，在 Agent 中运行 /acu-init，确认技术栈、检查命令与项目约定，生成 acu/config.yaml 与 acu/constitution.md。\n');
   } else {
-    io.out('\n已创建 ACU 数据目录骨架：acu/specs、acu/changes、acu/archive（空目录以 .gitkeep 保留）。\n');
+    io.out('\n已创建 ACU 数据目录骨架：acu/changes、acu/archive（空目录以 .gitkeep 保留）。\n');
     io.out(`已写入受管入口指引：${guides.map((guide) => guide.name).join('、')}。\n`);
     io.out('\n下一步：在 Agent 中运行 /acu-init，确认技术栈、检查命令与项目约定，生成 acu/config.yaml 与 acu/constitution.md。\n');
   }

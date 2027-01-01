@@ -123,7 +123,7 @@ describe('干净环境 tarball 验收：npm pack → 离线安装 → init → v
     }
   });
 
-  it('npm pack 的 tarball 只包含十一个技能的 SKILL.md 与 references、CLI 产物、README 与 LICENSE', () => {
+  it('npm pack 的 tarball 只包含十二个技能的 SKILL.md 与 references、CLI 产物、README 与 LICENSE', () => {
     assert.equal(packEntry.name, 'ai-coding-universe');
     assert.equal(packEntry.version, manifest.version);
     assert.equal(packEntry.filename, `ai-coding-universe-${manifest.version}.tgz`);
@@ -245,9 +245,10 @@ describe('干净环境 tarball 验收：npm pack → 离线安装 → init → v
 
     const agents = readFileSync(join(consumer, 'AGENTS.md'), 'utf8');
     assert.match(agents, /<!-- acu-workflow:start -->[\s\S]*\/acu-init[\s\S]*<!-- acu-workflow:end -->/);
-    for (const directory of ['acu/specs', 'acu/changes', 'acu/archive']) {
+    for (const directory of ['acu/changes', 'acu/archive']) {
       assert.ok(existsSync(join(consumer, directory)), `init 应创建 ${directory} 目录`);
     }
+    assert.equal(existsSync(join(consumer, 'acu', 'specs')), false, '新流程不再创建主规格目录');
     for (const excluded of ['acu/config.yaml', 'acu/constitution.md']) {
       assert.equal(existsSync(join(consumer, excluded)), false, `${excluded} 应由 /acu-init 生成，而不是由 init 自动写入`);
     }

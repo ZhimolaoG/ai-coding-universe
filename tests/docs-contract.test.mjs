@@ -16,6 +16,7 @@ const SKILLS = [
   'acu-prototype',
   'acu-tasks',
   'acu-implement',
+  'acu-implement-with-test',
   'acu-bugfix',
   'acu-review',
   'acu-commit',
@@ -52,7 +53,7 @@ const ACKNOWLEDGEMENTS = readChinese('site/guide/acknowledgements.md');
 const SCOPE = readChinese('site/guide/scope.md');
 
 describe('文档契约：README', () => {
-  it('用中文说明 ACU 简介、核心概念、三档流程、缺陷修复路径与十一个入口技能', () => {
+  it('用中文说明 ACU 简介、核心概念、三档流程、缺陷修复路径与十二个入口技能', () => {
     assert.match(README, /[\u4e00-\u9fff]/u);
     for (const phrase of ['简介', '核心概念', '小改动', '中等变更', '大功能']) {
       assert.ok(README.includes(phrase), `README 应包含「${phrase}」`);
@@ -261,7 +262,6 @@ describe('文档契约：VitePress 文档站', () => {
       'acu/agents/domain.md',
       '<!-- acu-workflow:start -->',
       'CLAUDE.md',
-      'acu/specs/',
       'acu/GLOSSARY.md',
     ]) {
       assert.ok(quickStart.includes(phrase), `快速开始应说明「${phrase}」`);
@@ -364,13 +364,13 @@ describe('文档契约：命令参考与安装指南', () => {
       const text = readChinese(`site/reference/skills/${skill}.md`);
       assert.ok(text.includes(`/${skill}`), `${skill} 参考页应说明调用入口 /${skill}`);
       assert.match(text, /仅由用户显式调用|仅用户显式调用/, `${skill} 参考页应说明仅由用户显式调用`);
-      for (const heading of ['## 用途', '## 典型输入', '## 典型输出', '## 前置条件', '## 下一步']) {
+      for (const heading of ['## 用途', '## 前置条件', '## 下一步']) {
         assert.ok(text.includes(heading), `${skill} 参考页缺少「${heading}」`);
       }
     });
   }
 
-  it('命令总览列出全部十一个入口技能', () => {
+  it('命令总览列出全部十二个入口技能', () => {
     const index = readChinese('site/reference/skills/index.md');
     for (const skill of SKILLS) {
       assert.ok(index.includes(`/${skill}`), `命令总览应包含 /${skill}`);
@@ -453,11 +453,9 @@ describe('文档契约：命令参考与安装指南', () => {
 });
 
 describe('文档契约：工作流、产物与示例', () => {
-  it('工作流总览覆盖三档流程、阶段闸门、提交与推送边界', () => {
+  it('工作流总览覆盖独立变更流程、阶段闸门、提交与推送边界', () => {
     for (const phrase of [
-      '小改动',
-      '中等变更',
-      '大功能',
+      '每次变更独立',
       '/acu-prototype',
       '阶段闸门',
       '跳过',
@@ -465,7 +463,9 @@ describe('文档契约：工作流、产物与示例', () => {
       '/acu-push',
       '不创建 PR/MR',
       '主规格',
-      '规范增量',
+      '行为契约',
+      '覆盖率门槛',
+      '变异测试',
     ]) {
       assert.ok(WORKFLOW.includes(phrase), `工作流总览应包含「${phrase}」`);
     }
@@ -482,7 +482,8 @@ describe('文档契约：工作流、产物与示例', () => {
       '回归保护',
       '受阻',
       '已修复',
-      '不经过常规需求讨论、规范设计或任务清单',
+      '同样新建 `proposal.md`、`spec.md` 与 `tasks.md`',
+      '先红后改',
     ]) {
       assert.ok(WORKFLOW.includes(phrase), `工作流总览应包含缺陷修复说明「${phrase}」`);
     }
@@ -507,16 +508,13 @@ describe('文档契约：工作流、产物与示例', () => {
     assert.ok(QUICK_START.includes('/acu-bugfix'), '快速开始应说明缺陷修复入口');
   });
 
-  it('产物格式页覆盖 proposal、规范增量、design、tasks、review、config 与主规格', () => {
+  it('产物格式页覆盖 proposal、行为契约、design、tasks、review、config 与主规格', () => {
     for (const phrase of [
       'proposal.md',
       'design.md',
       'tasks.md',
       'review.md',
       'config.yaml',
-      '## 新增需求',
-      '## 修改需求',
-      '## 删除需求',
       '#### 验收场景',
       '- [ ] **T1**',
       '- [x] **T1**',
@@ -544,8 +542,8 @@ describe('文档契约：工作流、产物与示例', () => {
       'design.md',
       'tasks.md',
       'review.md',
-      '修改需求',
-      '新增需求',
+      '覆盖率门槛',
+      '变异测试',
       '归档',
       '主规格',
       '/acu-discuss',
@@ -560,13 +558,11 @@ describe('文档契约：工作流、产物与示例', () => {
       assert.ok(EXAMPLE.includes(phrase), `示例走查应包含「${phrase}」`);
     }
     for (const snippet of [
-      '@/examples/filter-bookmarks-by-tag/before/acu/specs/bookmarks/spec.md',
       '@/examples/filter-bookmarks-by-tag/change/proposal.md',
-      '@/examples/filter-bookmarks-by-tag/change/specs/bookmarks/spec.md',
+      '@/examples/filter-bookmarks-by-tag/change/spec.md',
       '@/examples/filter-bookmarks-by-tag/change/design.md',
       '@/examples/filter-bookmarks-by-tag/change/tasks.md',
       '@/examples/filter-bookmarks-by-tag/change/review.md',
-      '@/examples/filter-bookmarks-by-tag/after/acu/specs/bookmarks/spec.md',
     ]) {
       assert.ok(EXAMPLE.includes(snippet), `示例走查应通过代码片段引用 ${snippet}`);
     }
@@ -592,7 +588,7 @@ describe('文档契约：工作流、产物与示例', () => {
     }
   });
 
-  it('示例产物能被当前 CLI 校验、推断状态并归档，归档后主规格与示例一致', () => {
+  it('示例产物能被当前 CLI 校验、推断状态并原样归档，不创建主规格', () => {
     const project = createTempProject();
     try {
       cpSync(join(EXAMPLE_DIRECTORY, 'before'), project.root, { recursive: true });
@@ -632,31 +628,22 @@ describe('文档契约：工作流、产物与示例', () => {
       const result = JSON.parse(archive.stdout);
       assert.deepEqual(Object.keys(result).sort(), [
         'archivedTo',
-        'capabilities',
         'changeId',
-        'mainSpecs',
         'ok',
         'version',
       ]);
       assert.equal(result.archivedTo, `acu/archive/${CHANGE_ID}`);
-      assert.deepEqual(result.capabilities, ['bookmarks']);
-      assert.deepEqual(result.mainSpecs, ['acu/specs/bookmarks/spec.md']);
-
-      assert.equal(
-        project.read('acu/specs/bookmarks/spec.md').replace(/\r\n/g, '\n'),
-        readFileSync(
-          join(EXAMPLE_DIRECTORY, 'after', 'acu', 'specs', 'bookmarks', 'spec.md'),
-          'utf8',
-        ).replace(/\r\n/g, '\n'),
-      );
+      assert.equal(project.exists('acu/specs'), false, '归档不得创建主规格目录');
       assert.equal(project.exists(`acu/changes/${CHANGE_ID}`), false);
       assert.equal(
-        project.read(`acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`).replace(/\r\n/g, '\n'),
+        project.read(`acu/archive/${CHANGE_ID}/spec.md`).replace(/\r\n/g, '\n'),
         readFileSync(
-          join(EXAMPLE_DIRECTORY, 'change', 'specs', 'bookmarks', 'spec.md'),
+          join(EXAMPLE_DIRECTORY, 'change', 'spec.md'),
           'utf8',
         ).replace(/\r\n/g, '\n'),
       );
+      const afterArchive = project.run(['validate']);
+      assert.equal(afterArchive.status, 0, afterArchive.stderr);
     } finally {
       project.cleanup();
     }

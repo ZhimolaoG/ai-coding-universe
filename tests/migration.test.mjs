@@ -51,9 +51,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -187,7 +186,7 @@ function createLegacyProject({ tasks = LEGACY_TASKS, review = LEGACY_REVIEW } = 
   const project = createTempProject();
   project.write('acu/config.yaml', CONFIG);
   project.write(`acu/changes/${CHANGE_ID}/proposal.md`, PROPOSAL);
-  project.write(`acu/changes/${CHANGE_ID}/specs/auth/spec.md`, DELTA);
+  project.write(`acu/changes/${CHANGE_ID}/spec.md`, DELTA);
   if (tasks !== null) {
     project.write(`acu/changes/${CHANGE_ID}/tasks.md`, tasks);
   }

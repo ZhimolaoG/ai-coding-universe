@@ -19,6 +19,7 @@ const buildArgs = [
   '--format=esm',
   '--target=node20',
   '--charset=utf8',
+  '--sourcemap=inline',
   '--legal-comments=eof',
   '--log-level=warning',
   // yaml 以 CommonJS 形式内联后会调用 require('process')；给 ESM 产物提供真实的 require。

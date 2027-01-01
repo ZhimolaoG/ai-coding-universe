@@ -51,9 +51,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -125,7 +124,7 @@ function createEvidenceProject({
   const project = createTempProject();
   project.write('acu/config.yaml', config);
   project.write('acu/changes/add-login/proposal.md', PROPOSAL);
-  project.write('acu/changes/add-login/specs/auth/spec.md', delta);
+  project.write('acu/changes/add-login/spec.md', delta);
   if (tasks !== null) {
     project.write('acu/changes/add-login/tasks.md', tasks);
   }

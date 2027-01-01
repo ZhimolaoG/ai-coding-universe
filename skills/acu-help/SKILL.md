@@ -26,10 +26,10 @@ license: MIT
    - `acu/config.yaml` 是否存在且可读，`acu/constitution.md` 了解项目约定（若存在）；
    - `acu/changes/<change-id>/proposal.md`：标题、规模、适用流程、跳过阶段；
    - `acu/changes/<change-id>/diagnosis.md`：缺陷修复流程的状态（进行中 / 已定位 / 已修复 / 受阻）与证据是否完整；
-   - `acu/changes/<change-id>/specs/`：是否存在规范增量；
+   - `acu/changes/<change-id>/spec.md`：是否存在独立行为契约；
    - `acu/changes/<change-id>/tasks.md`：任务总数与已完成数（没有则写“无任务清单”）；
    - `acu/changes/<change-id>/review.md`：审核结论（通过 / 阻塞 / 缺失）；
-   - `acu/specs/`、`acu/archive/` 与 `design.md` 可作为只读背景，用于确认已有主规格或已归档变更。
+   - `acu/archive/`、可选的 `design.md` 与遗留 `acu/specs/` 只作只读历史背景；当前判断只依据活跃变更自己的产物。
 3. 路由对照表、判断依据与命令速查：`references/routing.md`。
 
 ## 步骤
@@ -52,14 +52,14 @@ license: MIT
 按 `references/routing.md` 的对照表核对并解释理由，至少覆盖这些规则：
 
 - 没有可读取的 `acu/config.yaml`（未初始化）：建议先运行 `npx ai-coding-universe init` 安装技能，再在 Agent 中运行 `/acu-init` 初始化项目配置与原则。
-- 流程包含规范设计但还没有规范增量：建议 `/acu-spec`，理由是规范、需求编号与验收场景尚未写出。
-- 流程包含任务清单但还没有 `tasks.md`：建议 `/acu-tasks`，理由是把规范与设计拆成带编号和验证标准的任务。
+- 还没有独立 `spec.md`：建议 `/acu-spec`，理由是每次变更都必须有本次行为契约、需求编号与验收场景。
+- 已有 `spec.md` 但还没有 `tasks.md` 或没有任务：建议 `/acu-tasks`，理由是把本次 Spec 与可选设计拆成带编号、覆盖率和变异测试要求的任务。
 - `acu status --json` 的 `stage` 为 `需要迁移`（或 `migration.required` 为 true）：说明“需要迁移”和缺失产物，按 `migration.gaps` 建议先回 `/acu-tasks` 补录缺失验证项、到 `/acu-implement` 补录重验当前证据、或到 `/acu-review` 先原样保留旧报告再写新审核；不要建议直接实现、审核通过或提交，也不自动改写旧产物。
-- 有任务未完成：建议 `/acu-implement`，理由是仍需按任务清单实现并勾选完成项。
+- 有任务未完成：建议 `/acu-implement`，理由是仍需按任务清单实现并勾选完成项；当用户希望逐任务执行“测试不通过就修复重测”的闭环或限制轮次时，也说明可显式调用 `/acu-implement-with-test [--max-rounds <N>]`，由用户选择，不代替用户调用。`acu status` 仍只建议 `/acu-implement`。
 - 任务全部完成、没有审核报告或结论为阻塞：建议 `/acu-review`；阻塞时说明应先修复阻塞项，再由用户重新运行 `/acu-review` 复审。
 - 审核结论为通过：建议 `/acu-commit`，理由是审核已通过、可以归档并在确认后创建本地提交。
-- 小改动流程：提案后建议 `/acu-implement`；实现完成后由用户运行 `/acu-review` 审核，之后按审核结论走 `/acu-commit`。
-- 缺陷修复流程：`diagnosis.md` 缺失、无效或状态不是 `已修复` 时建议 `/acu-bugfix`；`已修复` 后按审核结论走 `/acu-review` 与 `/acu-commit`。
+- 每次变更都经过独立的 Spec 与任务；没有“小改动”跳过路径。
+- 缺陷修复流程：`diagnosis.md` 缺失、无效或状态不是 `已修复` 时建议 `/acu-bugfix`；`已修复` 但仍缺本次 `spec.md` 或 `tasks.md` 时先补齐，之后按审核结论走 `/acu-review` 与 `/acu-commit`。
 - 提交之后：`/acu-push` 是用户可选的独立下一步，只有用户显式调用时才会推送；本技能不执行推送。
 - 需要先验证方案时，可按提案的适用流程建议可选的 `/acu-prototype`。
 

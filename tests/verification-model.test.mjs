@@ -50,9 +50,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -127,7 +126,7 @@ function createVerificationProject({ tasks = tasksDocument(), delta = DELTA, mai
   const project = createTempProject();
   project.write('acu/config.yaml', VALID_CONFIG);
   project.write('acu/changes/add-login/proposal.md', PROPOSAL);
-  project.write('acu/changes/add-login/specs/auth/spec.md', delta);
+  project.write('acu/changes/add-login/spec.md', delta);
   for (const [capability, text] of Object.entries(main)) {
     project.write(`acu/specs/${capability}/spec.md`, text);
   }
@@ -219,7 +218,7 @@ describe('acu validate：结构化验证项', () => {
     }
   });
 
-  it('引用不存在、已删除或格式错误的需求时被拒绝，并定位到对应需求行', () => {
+  it('引用不存在或格式错误的需求时被拒绝，并定位到对应需求行', () => {
     const referenceCases = [
       {
         value: 'REQ-AUTH-999',
@@ -259,61 +258,6 @@ describe('acu validate：结构化验证项', () => {
       }
     }
 
-    const mainSpec = [
-      '# 登录',
-      '',
-      '### REQ-AUTH-001 登录入口',
-      '',
-      '登录页必须接受邮箱与密码。',
-      '',
-      '#### 验收场景',
-      '',
-      '- 假如用户输入正确的邮箱与密码，那么进入工作台。',
-      '',
-    ].join('\n');
-    const removalDelta = [
-      '# 登录 规范增量',
-      '',
-      '## 新增需求',
-      '',
-      '### REQ-AUTH-002 登录失败提示',
-      '',
-      '登录失败时应该显示明确提示。',
-      '',
-      '#### 验收场景',
-      '',
-      '- 假如用户输入错误的密码，那么显示登录失败提示。',
-      '',
-      '## 删除需求',
-      '',
-      '### REQ-AUTH-001 登录入口',
-      '',
-    ].join('\n');
-    const tasks = tasksDocument({
-      tasks: taskBlock({ requirements: 'REQ-AUTH-002' }),
-      items: [verificationItem({ requirements: 'REQ-AUTH-001' })],
-    });
-    const project = createVerificationProject({
-      tasks,
-      delta: removalDelta,
-      main: { auth: mainSpec },
-    });
-    try {
-      const result = project.run(['validate', '--change', 'add-login', '--json']);
-      assert.equal(result.status, 1, `已删除需求不得被验证项引用；stdout：${result.stdout}`);
-      assert.equal(result.stderr, '');
-      const issue = JSON.parse(result.stdout).issues.find(
-        (candidate) => candidate.code === 'verification.removed-requirement-reference',
-      );
-      assert.ok(issue, `应报告 verification.removed-requirement-reference：${result.stdout}`);
-      assert.equal(issue.file, 'acu/changes/add-login/tasks.md');
-      assert.equal(issue.line, lineOf(tasks, '- 对应需求：', 2));
-      assert.match(issue.message, /V1/);
-      assert.match(issue.message, /REQ-AUTH-001/);
-      assert.match(issue.message, /删除/);
-    } finally {
-      project.cleanup();
-    }
   });
 
   it('缺少必需字段、证据方式不合法或条件字段缺失时被拒绝，并可定位到条目或字段', () => {

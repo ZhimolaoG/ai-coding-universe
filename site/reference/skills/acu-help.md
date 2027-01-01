@@ -15,8 +15,8 @@
 ## 典型输入
 
 - 仓库状态：先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），优先运行只读的 `acu status`（可加 `--json`），或 `acu status --change <change-id>`；只有本地入口不存在时才回退 `npx --yes ai-coding-universe status`。
-- 当 CLI 也不可用时，直接只读检查 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/<change-id>/proposal.md`、`diagnosis.md`、`specs/`、`tasks.md` 与 `review.md`，并如实告诉用户“未运行 acu status”。
-- `acu/GLOSSARY.md`、`acu/adr/`、`acu/specs/`、`acu/archive/` 可作为只读背景。
+- 当 CLI 也不可用时，直接只读检查 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/<change-id>/proposal.md`、`spec.md`、`diagnosis.md`、`tasks.md` 与 `review.md`，并如实告诉用户“未运行 acu status”。
+- `acu/GLOSSARY.md`、`acu/adr/`、`acu/archive/` 可作只读背景；遗留 `acu/specs/` 不是当前需求来源。
 
 ## 典型输出
 
@@ -29,14 +29,14 @@
 按同一规则（`acu status` 或手工读取文件）给出路由建议：
 
 - 没有可读取的 `acu/config.yaml`：先运行 `npx ai-coding-universe init` 安装技能，再在 Agent 中运行 `/acu-init`。
-- 流程包含规范设计但还没有规范增量：建议 `/acu-spec`。
-- 流程包含任务清单但还没有 `tasks.md`：建议 `/acu-tasks`。
+- 还没有本次独立的 `spec.md`：建议 `/acu-spec`。
+- 已有本次 `spec.md` 但还没有 `tasks.md` 或任务为空：建议 `/acu-tasks`。
 - `acu status --json` 的 `stage` 为 `需要迁移` 或 `migration.required` 为 true：说明缺失的验证项、当前证据或新审核，按 `migration.gaps` 建议 `/acu-tasks` 补录验证项、`/acu-implement` 补录重验，或 `/acu-review` 先原样保留旧报告再写新审核；不自动改写旧产物，不建议直接提交。
-- 有任务未完成：建议 `/acu-implement`。
+- 有任务未完成：建议 `/acu-implement`；用户需要逐任务的测试-修复闭环或 `--max-rounds <N>` 轮次上限时，也可由用户显式选择 `/acu-implement-with-test`。
 - 任务全部完成但无审核报告或结论为阻塞：建议 `/acu-review`；阻塞时先修复阻塞项，再重新运行 `/acu-review` 复审。
 - 审核结论为通过：建议 `/acu-commit`。
-- 小改动流程：提案后建议 `/acu-implement`；实现完成后由用户运行 `/acu-review`，之后按审核结论走 `/acu-commit`。
-- 缺陷修复流程：`diagnosis.md` 缺失、无效、状态为 `进行中` / `已定位` / `受阻` 时建议 `/acu-bugfix`；`已修复` 后按审核结论走 `/acu-review` 与 `/acu-commit`。
+- 每次变更都必须有独立 Spec 与任务，没有“小改动”跳过路径。
+- 缺陷修复流程：`diagnosis.md` 缺失、无效、状态为 `进行中` / `已定位` / `受阻` 时建议 `/acu-bugfix`；`已修复` 后仍须补齐本次 `spec.md` 与 `tasks.md`，再按审核结论走 `/acu-review` 与 `/acu-commit`。
 - 提交之后：`/acu-push` 是用户可选的独立下一步，只有用户显式调用时才会推送；本技能不执行推送。
 - 需要先验证方案时，可按提案的适用流程建议可选的 `/acu-prototype`。
 - 未初始化时：先 `npx ai-coding-universe init` 安装，再 `/acu-init` 初始化。

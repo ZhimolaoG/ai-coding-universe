@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
 import { inspectDiagnosisText, type DiagnosisStatus } from '../core/diagnosis.js';
@@ -18,6 +18,7 @@ import {
 import { parseTasks } from '../core/tasks.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
+import { hasSpecFile } from '../spec-tree.js';
 import { usageError } from '../usage.js';
 import { parseJsonChangeArgs } from './options.js';
 import { readReviewHistory } from './review-history.js';
@@ -107,26 +108,6 @@ function readProposal(changeDirectory: string): ProposalInfo {
     size: documentedSize(parsed.fields['规模']),
     flow: (parsed.fields['适用流程'] ?? '').trim(),
   };
-}
-
-/** acu/changes/<id>/specs/<capability>/spec.md 中存在可读增量文件即视为有规范增量。 */
-function hasSpecDelta(changeDirectory: string): boolean {
-  const specsDirectory = join(changeDirectory, 'specs');
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(specsDirectory, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
-    if (readRegularText(join(specsDirectory, entry.name, 'spec.md')) !== null) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function readTaskProgress(changeDirectory: string): StatusTaskProgress | null {
@@ -266,7 +247,7 @@ function inspectChange(
     configured,
     hasProposal: proposal.hasProposal,
     flow: proposal.flow,
-    hasSpecDelta: hasSpecDelta(changeDirectory),
+    hasSpec: hasSpecFile(cwd, changeId),
     tasks,
     reviewExists: review.exists,
     reviewVerdict: review.verdict,

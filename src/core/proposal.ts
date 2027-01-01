@@ -45,8 +45,8 @@ export const PROPOSAL_STAGES = [
 ] as const;
 
 export const OPTIONAL_PROPOSAL_STAGES: readonly string[] = ['原型'];
-export const NON_SKIPPABLE_PROPOSAL_STAGES: readonly string[] = ['需求讨论'];
-/** 缺陷修复独立路径的阶段名；该路径不需要先经过需求讨论、规范设计或任务清单。 */
+export const NON_SKIPPABLE_PROPOSAL_STAGES: readonly string[] = ['需求讨论', '规范设计', '任务清单'];
+/** 缺陷修复路径的阶段名；该路径仍必须产出独立 Spec 与任务，只额外保留诊断记录。 */
 export const BUGFIX_FLOW_STAGE = '缺陷修复';
 
 /** 适用流程是否选择了症状驱动的缺陷修复路径。 */
@@ -257,7 +257,7 @@ export function validateProposalText(
         } else if (!(PROPOSAL_STAGES as readonly string[]).includes(stage)) {
           add(
             'proposal.invalid-skip-stage',
-            `跳过阶段中的「${stage}」不是可识别的阶段；可跳过阶段：原型、规范设计、任务清单、实现、审核、提交。`,
+            `跳过阶段中的「${stage}」不是可识别的阶段；可跳过阶段：原型、实现、审核、提交。规范设计与任务清单是每个变更的必经阶段。`,
             fieldLine('跳过阶段'),
           );
         }

@@ -5,7 +5,7 @@ export default defineConfig({
   base: process.env.DOCS_BASE ?? '/ai-coding-universe/',
   lang: 'zh-CN',
   title: 'AI Coding Universe',
-  description: '中文优先、跨 Agent 平台的 AI 编程工作流：十一个入口技能、轻量 CLI 与完整示例。',
+  description: '中文优先、跨 Agent 平台的 AI 编程工作流：十二个入口技能、轻量 CLI 与完整示例。',
   srcExclude: ['examples/**'],
   themeConfig: {
     nav: [
@@ -33,7 +33,7 @@ export default defineConfig({
         ],
       },
       {
-        text: '命令参考（十一个入口技能）',
+        text: '命令参考（十二个入口技能）',
         items: [
           { text: '总览', link: '/reference/skills/' },
           { text: '/acu-init 初始化', link: '/reference/skills/acu-init' },
@@ -42,6 +42,7 @@ export default defineConfig({
           { text: '/acu-prototype 验证原型', link: '/reference/skills/acu-prototype' },
           { text: '/acu-tasks 任务清单', link: '/reference/skills/acu-tasks' },
           { text: '/acu-implement 实现', link: '/reference/skills/acu-implement' },
+          { text: '/acu-implement-with-test 逐任务测试闭环实现', link: '/reference/skills/acu-implement-with-test' },
           { text: '/acu-bugfix 缺陷定位与修复', link: '/reference/skills/acu-bugfix' },
           { text: '/acu-review 审核', link: '/reference/skills/acu-review' },
           { text: '/acu-commit 归档与提交', link: '/reference/skills/acu-commit' },

@@ -271,7 +271,7 @@ describe('发布配置：npm 包清单与发布说明', () => {
   });
 });
 
-describe('发布配置：十一个入口技能契约覆盖', () => {
+describe('发布配置：十二个入口技能契约覆盖', () => {
   const contracts = {
     'acu-init': 'init-install.test.mjs',
     'acu-discuss': 'skills-contract.test.mjs',
@@ -279,6 +279,7 @@ describe('发布配置：十一个入口技能契约覆盖', () => {
     'acu-prototype': 'prototype-skill.test.mjs',
     'acu-tasks': 'tasks-skill.test.mjs',
     'acu-implement': 'implement-skill.test.mjs',
+    'acu-implement-with-test': 'implement-with-test-skill.test.mjs',
     'acu-bugfix': 'bugfix-skill.test.mjs',
     'acu-review': 'review-skill.test.mjs',
     'acu-commit': 'commit-skill.test.mjs',
@@ -286,7 +287,7 @@ describe('发布配置：十一个入口技能契约覆盖', () => {
     'acu-help': 'help-skill.test.mjs',
   };
 
-  it('每个入口技能都有契约测试，README 与文档站命令总览都列出全部十一个入口', () => {
+  it('每个入口技能都有契约测试，README 与文档站命令总览都列出全部十二个入口', () => {
     const readme = read('README.md');
     const commandIndex = read('site/reference/skills/index.md');
     for (const [skill, testFile] of Object.entries(contracts)) {

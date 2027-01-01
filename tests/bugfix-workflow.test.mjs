@@ -62,7 +62,7 @@ const REVIEW_PASS = (id = CHANGE_ID) =>
     '',
     '## 规范轴',
     '',
-    '已按提案预期结果与诊断记录核对，原始症状已经通过。',
+    '已按 REQ-LOGIN-001 的「令牌过期后刷新并登录成功」验收场景、提案预期结果与诊断记录核对，原始症状已经通过。',
     '',
     '## 质量轴',
     '',
@@ -170,6 +170,49 @@ function writeBugfixChange(project, { id = CHANGE_ID, status = null, review = nu
   }
 }
 
+function writeBugfixSpec(project, id = CHANGE_ID) {
+  project.write(
+    `acu/changes/${id}/spec.md`,
+    [
+      '# 登录超时恢复 行为契约',
+      '',
+      '### REQ-LOGIN-001 登录超时恢复',
+      '',
+      '登录在令牌过期后必须成功刷新而不是超时。',
+      '',
+      '#### 验收场景',
+      '',
+      '- 假如令牌过期，那么刷新后登录成功。',
+      '',
+    ].join('\n'),
+  );
+}
+
+function writeBugfixTasks(project, id = CHANGE_ID, done = false) {
+  project.write(
+    `acu/changes/${id}/tasks.md`,
+    [
+      `# 任务清单：${id}`,
+      '',
+      `- [${done ? 'x' : ' '}] **T1** 清理过期状态并保留回归测试`,
+      '  - 对应需求：REQ-LOGIN-001',
+      '  - 依赖：无',
+      '  - 验证：运行回归测试并核对通过。',
+      '',
+      '## 验证项',
+      '',
+      '### V1 过期令牌登录回归通过',
+      '',
+      '- 证据方式：工具执行',
+      '- 命令：node -e "process.exit(0)"',
+      '- 通过标准：运行声明命令，退出码为 0。',
+      '- 关联任务：T1',
+      '- 对应需求：REQ-LOGIN-001',
+      '',
+    ].join('\n'),
+  );
+}
+
 function statusOf(project, id = CHANGE_ID) {
   const result = project.run(['status', '--json', '--change', id]);
   assert.equal(result.status, 0, `status 应成功；stderr：${result.stderr}`);
@@ -201,27 +244,17 @@ describe('缺陷修复工作流：status 与 validate', () => {
 
       project.write(`acu/changes/${CHANGE_ID}/diagnosis.md`, diagnosisText(CHANGE_ID, '已修复'));
       status = statusOf(project);
-      assert.equal(status.stage, '审核');
-      assert.equal(status.next, '/acu-review');
-
-      project.write(
-        `acu/changes/${CHANGE_ID}/verification.md`,
-        [
-          `# 变更验证项：${CHANGE_ID}`,
-          '',
-          '## 验证项',
-          '',
-          '### V1 原始登录场景回归',
-          '',
-          '- 证据方式：工具执行',
-          '- 命令：node -e "process.exit(0)"',
-          '- 通过标准：运行声明命令，退出码为 0。',
-          '- 关联任务：无',
-          '- 对应需求：无',
-          '- 验收依据：诊断记录：刷新分支读取了过期状态，代码位置 src/login.ts。',
-          '',
-        ].join('\n'),
-      );
+      assert.equal(status.stage, '规范设计');
+      assert.equal(status.next, '/acu-spec');
+      writeBugfixSpec(project);
+      status = statusOf(project);
+      assert.equal(status.stage, '任务清单');
+      assert.equal(status.next, '/acu-tasks');
+      writeBugfixTasks(project, CHANGE_ID, false);
+      status = statusOf(project);
+      assert.equal(status.stage, '实现');
+      assert.equal(status.next, '/acu-implement');
+      writeBugfixTasks(project, CHANGE_ID, true);
       const verified = project.run([
         'verify',
         '--change',
@@ -245,6 +278,8 @@ describe('缺陷修复工作流：status 与 validate', () => {
     try {
       project.write('acu/config.yaml', CONFIG);
       writeBugfixChange(project, { status: '已定位' });
+      writeBugfixSpec(project);
+      writeBugfixTasks(project);
       const result = project.run(['validate', '--change', CHANGE_ID]);
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /校验通过/);
@@ -323,11 +358,10 @@ describe('缺陷修复工作流：archive 闸门', () => {
       project.write('acu/config.yaml', CONFIG);
       writeBugfixChange(project, { status: '已修复', review: '通过' });
       project.write(
-        `acu/changes/${CHANGE_ID}/specs/auth/spec.md`,
+        `acu/changes/${CHANGE_ID}/spec.md`,
         [
-          '# 登录 规范增量',
+          '# 登录 行为契约',
           '',
-          '## 新增需求',
           '',
           '### REQ-LOGIN-001 登录超时恢复',
           '',
@@ -381,8 +415,7 @@ describe('缺陷修复工作流：archive 闸门', () => {
       const payload = JSON.parse(archived.stdout);
       assert.equal(payload.ok, true);
       assert.equal(payload.archivedTo, `acu/archive/${CHANGE_ID}`);
-      assert.deepEqual(payload.capabilities, ['auth']);
-      assert.deepEqual(payload.mainSpecs, ['acu/specs/auth/spec.md']);
+      assert.deepEqual(Object.keys(payload).sort(), ['archivedTo', 'changeId', 'ok', 'version']);
       assert.equal(project.exists(`acu/changes/${CHANGE_ID}`), false);
       assert.equal(project.exists(`acu/archive/${CHANGE_ID}/diagnosis.md`), true);
       assert.ok(

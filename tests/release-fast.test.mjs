@@ -40,7 +40,16 @@ describe('快速发布工具', () => {
     const manifest = JSON.parse(readFileSync(join(REPOSITORY_ROOT, 'package.json'), 'utf8'));
     assert.equal(manifest.scripts?.['ci:parallel'], 'node scripts/ci-parallel.mjs');
     const source = readFileSync(join(REPOSITORY_ROOT, 'scripts', 'ci-parallel.mjs'), 'utf8');
-    for (const script of ['check:skills', 'typecheck', 'lint', 'docs:build', 'check:docs-links', 'check:pack']) {
+    for (const script of [
+      'check:skills',
+      'typecheck',
+      'lint',
+      'coverage:check',
+      'test:mutation',
+      'docs:build',
+      'check:docs-links',
+      'check:pack',
+    ]) {
       assert.ok(source.includes(`'${script}'`), `快速预检应包含 ${script}`);
     }
     assert.ok(source.includes("['tests', process.execPath, ['tests/run.mjs']]"), '测试应复用已构建的 dist，避免再次运行 pretest 构建');

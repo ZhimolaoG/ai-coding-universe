@@ -22,6 +22,7 @@ export const ENTRY_SKILLS = [
   'acu-prototype',
   'acu-tasks',
   'acu-implement',
+  'acu-implement-with-test',
   'acu-bugfix',
   'acu-review',
   'acu-commit',

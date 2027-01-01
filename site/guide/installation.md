@@ -38,7 +38,7 @@ npx ai-coding-universe init --agent all --yes
 
 `init` 的安装顺序与副作用：
 
-1. 把十一个 `acu-*` 技能目录写入所选平台的标准技能目录；多个平台共享同一目录时只写一次。
+1. 把十二个 `acu-*` 技能目录写入所选平台的标准技能目录；多个平台共享同一目录时只写一次。
 2. 已存在的 ACU 同名技能目录会被刷新；如果同名位置不是 ACU 管理的技能（例如 `SKILL.md` 的 `name` 不以 `acu-` 开头或是普通文件），安装会在写入任何文件前拒绝并提示冲突。
 3. 项目级安装会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架（空目录用 `.gitkeep` 保留）。
 4. 项目级安装会写入 `AGENTS.md` 的受管入口指引区块；选择 `claude-code` 或已存在 `CLAUDE.md` 时也写入 `CLAUDE.md`。
@@ -61,7 +61,7 @@ acu update --agent claude-code
 acu update --global
 ```
 
-`acu update` 只刷新当前作用域中已存在的 ACU 技能与受管入口指引，保留 `acu/config.yaml`、`acu/constitution.md`、`acu/specs/`、`acu/changes/`、`acu/archive/` 的内容，且可重复运行。带 `--agent` 时只处理指定平台。若没有找到任何已安装的 ACU 技能，它提示后以退出码 1 结束。
+`acu update` 只刷新当前作用域中已存在的 ACU 技能与受管入口指引，保留 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/`、`acu/archive/` 的内容；遗留 `acu/specs/` 只读不动。命令可重复运行。带 `--agent` 时只处理指定平台。若没有找到任何已安装的 ACU 技能，它提示后以退出码 1 结束。
 
 ## 七个平台的目录映射
 
@@ -102,7 +102,7 @@ npx skills add <owner>/<repo>
 
 ## 替代方式二：手动复制
 
-任意一个技能目录都可以单独复制；把仓库的 `skills/acu-*`（全部十一个技能）复制到目标平台的技能目录即可。复制后的目录结构必须是 `<技能目录>/acu-init/SKILL.md` 这样，`references/` 目录也要一起复制。
+任意一个技能目录都可以单独复制；把仓库的 `skills/acu-*`（全部十二个技能）复制到目标平台的技能目录即可。复制后的目录结构必须是 `<技能目录>/acu-init/SKILL.md` 这样，`references/` 目录也要一起复制。
 
 macOS / Linux：
 

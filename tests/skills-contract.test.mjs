@@ -169,7 +169,7 @@ describe('包内 acu-* 技能契约', () => {
       'acu/agents/work-items.md',
       '工作项约定',
       'acu/changes/<change-id>/',
-      'acu/specs/<capability>/spec.md',
+      '独立行为契约',
       'acu/archive/<change-id>/',
       'proposal.md',
       'tasks.md',
@@ -440,6 +440,7 @@ describe('包内 acu-* 技能契约', () => {
       'acu-prototype',
       'acu-tasks',
       'acu-implement',
+      'acu-implement-with-test',
       'acu-bugfix',
       'acu-review',
     ]) {
@@ -478,7 +479,7 @@ describe('包内 acu-* 技能契约', () => {
       'acu/changes/',
       '多个活跃变更',
       '不写代码',
-      '不写规范',
+      '不写行为契约',
       '阶段闸门摘要',
       '等待用户确认',
       '不要自动调用',
@@ -529,7 +530,7 @@ describe('包内 acu-* 技能契约', () => {
     }
   });
 
-  it('acu-spec 覆盖必读上下文、未决问题、按能力的规范增量、独立设计与阶段闸门', () => {
+  it('acu-spec 覆盖必读上下文、未决问题、本次唯一独立行为契约、可选设计与阶段闸门', () => {
     const source = readFileSync(join(SKILLS_DIRECTORY, 'acu-spec', 'SKILL.md'), 'utf8');
     const requiredPhrases = [
       '/acu-spec',
@@ -541,7 +542,7 @@ describe('包内 acu-* 技能契约', () => {
       'acu/specs/',
       'acu/changes/',
       '多个活跃变更',
-      '规范增量',
+      '行为契约',
       'design.md',
       'REQ-<AREA>-<NNN>',
       '必须',
@@ -551,12 +552,9 @@ describe('包内 acu-* 技能契约', () => {
       '假如',
       '当',
       '那么',
-      '新增需求',
-      '修改需求',
-      '删除需求',
+      '不写', 
       '外部可观察行为',
       '不写实现方式',
-      '按能力',
       '未决问题',
       '等待用户回答',
       '不得猜测',
@@ -575,41 +573,37 @@ describe('包内 acu-* 技能契约', () => {
       '/acu-tasks',
       '/acu-prototype',
       '/acu-discuss',
-      'references/spec-delta-template.md',
+      'references/spec-template.md',
       'references/design-template.md',
     ];
     for (const phrase of requiredPhrases) {
       assert.ok(source.includes(phrase), `acu-spec 技能应明确包含“${phrase}”`);
     }
 
-    for (const reference of ['references/spec-delta-template.md', 'references/design-template.md']) {
+    for (const reference of ['references/spec-template.md', 'references/design-template.md']) {
       const referencePath = join(SKILLS_DIRECTORY, 'acu-spec', reference);
       assert.ok(existsSync(referencePath), `acu-spec 应包含 ${reference}`);
       assert.ok(readFileSync(referencePath, 'utf8').trim().length > 0, `${reference} 不能为空`);
     }
 
     const deltaTemplate = readFileSync(
-      join(SKILLS_DIRECTORY, 'acu-spec', 'references', 'spec-delta-template.md'),
+      join(SKILLS_DIRECTORY, 'acu-spec', 'references', 'spec-template.md'),
       'utf8',
     );
     for (const phrase of [
-      '# <能力中文名> 规范增量',
-      '## 新增需求',
-      '## 修改需求',
-      '## 删除需求',
+      '# <本次变更标题> 行为契约',
       '### REQ-<AREA>-001',
       '#### 验收场景',
       'REQ-<AREA>-<NNN>',
       '假如',
       '那么',
       '必须',
-      '完整',
-      '同一编号',
-      'kebab-case',
-      'acu/specs/<capability>/spec.md',
+      '本文件内唯一',
+      '不创建主规格',
+      'acu/changes/<change-id>/spec.md',
       'acu validate',
     ]) {
-      assert.ok(deltaTemplate.includes(phrase), `规范增量模板应包含“${phrase}”`);
+      assert.ok(deltaTemplate.includes(phrase), `行为契约模板应包含“${phrase}”`);
     }
 
     const designTemplate = readFileSync(
@@ -619,7 +613,7 @@ describe('包内 acu-* 技能契约', () => {
     for (const phrase of [
       '# 设计：',
       'design.md',
-      '规范增量',
+      '行为契约',
       '## 模块边界',
       '## 接口',
       '## 数据流',

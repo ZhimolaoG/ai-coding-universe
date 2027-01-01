@@ -58,11 +58,53 @@ function lineOf(text, needle) {
   return index + 1;
 }
 
-/** 写一份合法的配置与提案，返回临时项目。 */
+/** 为新流程写入本次变更独立且合法的行为契约与任务清单。 */
+function writeValidSpecAndTasks(project, changeId) {
+  project.write(
+    `acu/changes/${changeId}/spec.md`,
+    [
+      '# 登录入口 行为契约',
+      '',
+      '### REQ-AUTH-001 登录入口',
+      '',
+      '登录页必须接受邮箱与密码。',
+      '',
+      '#### 验收场景',
+      '',
+      '- 假如用户输入正确的邮箱与密码，那么进入工作台。',
+      '',
+    ].join('\n'),
+  );
+  project.write(
+    `acu/changes/${changeId}/tasks.md`,
+    [
+      `# 任务清单：${changeId}`,
+      '',
+      '- [ ] **T1** 实现登录入口',
+      '  - 对应需求：REQ-AUTH-001',
+      '  - 依赖：无',
+      '  - 验证：运行 npm test。',
+      '',
+      '## 验证项',
+      '',
+      '### V1 登录入口验证',
+      '',
+      '- 证据方式：工具执行',
+      '- 命令：node -e "process.exit(0)"',
+      '- 通过标准：命令退出码为 0。',
+      '- 关联任务：T1',
+      '- 对应需求：REQ-AUTH-001',
+      '',
+    ].join('\n'),
+  );
+}
+
+/** 写一份合法的配置、提案、Spec 与任务，返回临时项目。 */
 function createProposalProject(changeId = 'add-login', proposal = VALID_PROPOSAL) {
   const project = createTempProject();
   project.write('acu/config.yaml', VALID_CONFIG);
   project.write(`acu/changes/${changeId}/proposal.md`, proposal);
+  writeValidSpecAndTasks(project, changeId);
   return project;
 }
 
@@ -83,7 +125,7 @@ describe('acu validate：变更提案', () => {
     project.cleanup();
   });
 
-  it('合法提案通过校验：不要求已有规范、设计或任务，且不修改任何文件', () => {
+  it('合法提案连同本次 Spec 与任务通过校验：不要求设计或审核，且不修改任何文件', () => {
     const before = project.snapshot();
 
     const result = project.run(['validate']);
@@ -251,15 +293,15 @@ describe('acu validate：变更提案', () => {
   });
 
   it('跳过阶段必须写明原因：无原因或原因为空时失败并指出阶段与行号；写清原因后通过', () => {
-    const skipped = VALID_PROPOSAL.replace('- 跳过阶段：无', '- 跳过阶段：规范设计、任务清单');
+    const skipped = VALID_PROPOSAL.replace('- 跳过阶段：无', '- 跳过阶段：实现、提交');
     const withNoReason = createProposalProject('add-login', skipped);
     try {
       const result = withNoReason.run(['validate']);
       assert.equal(result.status, 1, '跳过阶段但原因为“无”应失败');
       assert.equal(result.stdout, '');
       assert.match(result.stderr, /\[proposal\.missing-skip-reason\]/);
-      assert.match(result.stderr, /规范设计/);
-      assert.match(result.stderr, /任务清单/);
+      assert.match(result.stderr, /实现/);
+      assert.match(result.stderr, /提交/);
       assert.match(result.stderr, /明确同意/);
       assert.match(
         result.stderr,
@@ -282,7 +324,7 @@ describe('acu validate：变更提案', () => {
 
     const explained = skipped.replace(
       '- 跳过原因：无',
-      '- 跳过原因：规范设计——只调整既有文案，无需新的可观察行为；任务清单——改动一次即可完成并经用户同意。',
+      '- 跳过原因：实现——由用户确认本次只补齐流程产物；提交——由用户稍后自行完成。',
     );
     const withReason = createProposalProject('add-login', explained);
     try {
@@ -310,6 +352,8 @@ describe('acu validate：变更提案', () => {
     for (const [stage, pattern] of [
       ['测试', /不是可识别的阶段/],
       ['需求讨论', /必经阶段/],
+      ['规范设计', /必经阶段/],
+      ['任务清单', /必经阶段/],
     ]) {
       const temp = createProposalProject(
         'add-login',
@@ -329,7 +373,7 @@ describe('acu validate：变更提案', () => {
   });
 
   it('也接受把原因写在跳过阶段后的括号里；只有“用户同意”不算原因', () => {
-    const inline = VALID_PROPOSAL.replace('- 跳过阶段：无', '- 跳过阶段：规范设计（原因：只改既有文案）').replace(
+    const inline = VALID_PROPOSAL.replace('- 跳过阶段：无', '- 跳过阶段：实现（原因：由用户确认本次只补齐流程产物）').replace(
       /^- 跳过原因：.*\n/mu,
       '',
     );
@@ -342,7 +386,7 @@ describe('acu validate：变更提案', () => {
       withInline.cleanup();
     }
 
-    const consentOnly = VALID_PROPOSAL.replace('- 跳过阶段：无', '- 跳过阶段：规范设计（用户同意）').replace(
+    const consentOnly = VALID_PROPOSAL.replace('- 跳过阶段：无', '- 跳过阶段：实现（用户同意）').replace(
       /^- 跳过原因：.*\n/mu,
       '',
     );
@@ -500,10 +544,12 @@ describe('acu validate：变更提案', () => {
     try {
       project.write('acu/config.yaml', VALID_CONFIG);
       project.write('acu/changes/good-change/proposal.md', proposalFor('good-change'));
+      writeValidSpecAndTasks(project, 'good-change');
       project.write(
         'acu/changes/bad-change/proposal.md',
         proposalFor('bad-change').replace('- 规模：中', '- 规模：巨大'),
       );
+      writeValidSpecAndTasks(project, 'bad-change');
       const before = project.snapshot();
 
       const all = project.run(['validate']);
@@ -585,7 +631,7 @@ describe('acu validate：变更提案', () => {
   it('validate --json：非法提案输出唯一合法 JSON，问题带 changeId、文件、行号、错误码与中文说明', () => {
     const text = proposalFor('add-login')
       .replace('- 规模：中', '- 规模：巨大')
-      .replace('- 跳过阶段：无', '- 跳过阶段：规范设计');
+      .replace('- 跳过阶段：无', '- 跳过阶段：实现');
     const project = createProposalProject('add-login', text);
     try {
       const result = project.run(['validate', '--json']);
@@ -619,7 +665,7 @@ describe('acu validate：变更提案', () => {
   it('validate --json 同时汇总配置与多个提案的问题；配置问题不带 changeId', () => {
     const project = createProposalProject(
       'add-login',
-      proposalFor('add-login').replace('- 跳过阶段：无', '- 跳过阶段：规范设计'),
+      proposalFor('add-login').replace('- 跳过阶段：无', '- 跳过阶段：实现'),
     );
     try {
       project.write('acu/config.yaml', VALID_CONFIG.replace('version: 1', 'version: 2'));

@@ -24,12 +24,10 @@ import {
 } from '../core/migration.js';
 import { inspectReviewText } from '../core/review.js';
 import {
-  analyzeDeltaDocuments,
-  inspectDeltaSpecTree,
-  inspectMainSpecTree,
-  requirementIdsByChange,
-  validateMainSpecDocuments,
-} from '../core/spec-files.js';
+  parseSpecText,
+  specRelativeFile,
+  validateSpecText,
+} from '../core/spec.js';
 import { parseTasks, validateTasksText, type TaskItem } from '../core/tasks.js';
 import { parseVerificationItems, type VerificationItem } from '../core/verification.js';
 import {
@@ -37,7 +35,7 @@ import {
   type ReviewSummaryState,
   type VerificationState,
 } from '../core/verification-state.js';
-import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
+import { readSpecFile } from '../spec-tree.js';
 import { readReviewHistory } from './review-history.js';
 
 /** 列出 acu/changes/ 下的直接子目录名（活跃变更 ID），按名称排序。 */
@@ -59,25 +57,22 @@ interface RequirementIds {
   readonly issues: readonly ValidationIssue[];
 }
 
-/** 用与 validate 相同的规范摘要取得该变更的任务/验证项必须引用的需求编号。 */
+/** 用与 validate 相同的契约规则取得该变更任务与验证项必须引用的需求编号。 */
 function readRequirementIds(cwd: string, changeId: string): RequirementIds {
-  const mainTree = inspectMainSpecTree(snapshotSpecDirectory(join(cwd, 'acu', 'specs')));
-  const mainValidation = validateMainSpecDocuments(mainTree.documents);
-  const deltaTree = inspectDeltaSpecTree(
-    changeId,
-    snapshotSpecDirectory(join(cwd, 'acu', 'changes', changeId, 'specs')),
-  );
-  const analysis = analyzeDeltaDocuments(deltaTree.documents, {
-    mainSpecs: mainValidation.summaries,
-    archivedIds: readArchivedRequirementIds(cwd),
-    reportIssuesFor: [changeId],
-    reportDuplicatesFor: [changeId],
-  });
-  const ids = requirementIdsByChange(analysis.documents).get(changeId);
+  const file = specRelativeFile(changeId);
+  const spec = readSpecFile(cwd, changeId, { allowMissing: true });
+  const issues: ValidationIssue[] = [...spec.issues];
+  const active =
+    spec.text === null
+      ? []
+      : [...new Set(parseSpecText(spec.text).requirements.map((block) => block.id))];
+  if (spec.text !== null) {
+    issues.push(...validateSpecText(spec.text, { file, changeId }));
+  }
   return {
-    active: ids?.active ?? [],
-    removed: ids?.removed ?? [],
-    issues: [...mainTree.issues, ...mainValidation.issues, ...deltaTree.issues, ...analysis.issues],
+    active,
+    removed: [],
+    issues,
   };
 }
 

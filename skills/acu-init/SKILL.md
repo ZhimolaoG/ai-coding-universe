@@ -21,7 +21,7 @@ license: MIT
 每次运行都从磁盘读取当前状态，不依赖之前的聊天记录：
 
 1. 工具链事实（只读存在的文件）：`package.json` 及 `scripts`、锁文件（`package-lock.json`、`pnpm-lock.yaml`、`yarn.lock`、`bun.lock`、`bun.lockb`）、`pyproject.toml`、`requirements*.txt`、`Cargo.toml`、`go.mod`、`composer.json`、`*.csproj`、`*.sln`、`pom.xml`、`build.gradle*`、`Makefile`、`.editorconfig`、lint/格式化/测试配置、CI 配置。
-2. 现有 ACU 产物：`acu/config.yaml`、`acu/constitution.md`、`acu/agents/`、`acu/GLOSSARY.md`、`acu/adr/`，以及 `acu/specs/`、`acu/changes/`、`acu/archive/` 的目录结构与已有文件清单（这些文件本阶段不修改）。
+2. 现有 ACU 产物：`acu/config.yaml`、`acu/constitution.md`、`acu/agents/`、`acu/GLOSSARY.md`、`acu/adr/`，以及 `acu/changes/`、`acu/archive/` 的目录结构与已有文件清单（这些文件本阶段不修改）。遗留 `acu/specs/` 只读，不再创建或作为事实源。
 3. 说明文档：`AGENTS.md`、`CLAUDE.md`、`README*`，以及用户提到的其它文档。
 4. Git 事实：只运行只读查询（例如 `git rev-parse --is-inside-work-tree`、`git status --short`），不要自动 `git init`、切换分支或提交。
 
@@ -51,7 +51,7 @@ license: MIT
 - 按 `references/config-template.md` 生成完整的候选 `acu/config.yaml`，按 `references/constitution-template.md` 整理 `acu/constitution.md` 的候选内容或改动点；候选原则不包含会随实现过期的当前仓库负事实。
 - 按 `references/work-items-template.md` 生成候选 `acu/agents/work-items.md`，按 `references/domain-template.md` 生成候选 `acu/agents/domain.md`。
 - 按 `references/entry-block-template.md` 生成 ACU 受管区块，并把代码块里的 `{{ENTRY_SKILLS}}` 替换为当前已安装的 ACU 入口技能清单（`/acu-…`，每个名字加反引号、用顿号分隔）；说明写入方式：`AGENTS.md` 总写；已有 `CLAUDE.md` 时也写 `CLAUDE.md`；两个都不存在时创建 `AGENTS.md`。已有同一对 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->` 标记时只替换标记之间的内容；标记缺失一半、重复或顺序颠倒时停下请用户手工修复。
-- 列出要确保存在的目录骨架：`acu/specs/`、`acu/changes/`、`acu/archive/`（空目录用 `.gitkeep` 保留）。
+- 列出要确保存在的目录骨架：`acu/changes/`、`acu/archive/`（空目录用 `.gitkeep` 保留）。
 - 在对话中展示全部候选文件内容或差异、将写入的路径，明确询问是否写入。
 - 只有用户明确确认后才写文件。更新模式只改用户确认的字段和章节；未提及的配置、原则、约定层以及所有规范、变更、归档内容保持原样。
 - 不写 `docs/agents/`，不写 `## Agent skills` 区块，不生成 `triage-labels.md` 或任何 triage 标签表（ACU 没有 triage 阶段）。
@@ -62,8 +62,8 @@ license: MIT
 - 写入 `acu/constitution.md`，使用中文写出经用户确认的项目原则。
 - 写入 `acu/agents/work-items.md` 与 `acu/agents/domain.md`；它们是写给后续 Agent 阅读的仓库约定，不参与 `acu validate`。
 - 按 `references/entry-block-template.md` 把 ACU 受管区块写入 `AGENTS.md`；已有 `CLAUDE.md` 时也写入 `CLAUDE.md`。只动标记之间的内容，标记外的已有正文逐字节保持。
-- 确保 `acu/specs/`、`acu/changes/`、`acu/archive/` 存在；目录为空时写入 `.gitkeep`。
-- 只创建或更新上述文件（必要时创建 `acu/`、`acu/agents/`、`acu/specs/`、`acu/changes/`、`acu/archive/` 目录）。不创建 `acu/GLOSSARY.md`、`acu/adr/`；不生成示例应用、业务源码、依赖、构建脚本或任何业务脚手架，不改业务代码和锁文件。
+- 确保 `acu/changes/`、`acu/archive/` 存在；目录为空时写入 `.gitkeep`。不要创建 `acu/specs/`；已有的只读保留，不迁移合并。
+- 只创建或更新上述文件（必要时创建 `acu/`、`acu/agents/`、`acu/changes/`、`acu/archive/` 目录）。不创建 `acu/GLOSSARY.md`、`acu/adr/`；不生成示例应用、业务源码、依赖、构建脚本或任何业务脚手架，不改业务代码和锁文件。
 - 校验：先解析本地 CLI，再按 `references/entry-block-template.md` 中的规则运行 `validate`（查看根 `package.json` 的 `bin` 中 `acu` 入口与 `node_modules/.bin/acu`）；只有本地入口不存在时才用 `npx --yes ai-coding-universe validate` 回退。若 CLI 仍不可用，按上面的规则手工检查全部在场所写内容，并明确告诉用户“未运行 acu validate”。出现错误时修正并重跑，直到通过或明确报告剩余问题。
 - 检查配置是会变化的当前配置事实：后续阶段每次从真实项目重新读取，未配置的检查只作为当时的配置事实如实标注，不描述成项目永久状态，也不得伪造结果。已有并经确认的检查命令仍记录在 `acu/config.yaml` 中。
 
@@ -74,7 +74,7 @@ license: MIT
 - `acu/agents/work-items.md`：ACU 工作项（变更）在哪里、状态怎么读、怎么查看与推进；模板见 `references/work-items-template.md`。
 - `acu/agents/domain.md`：ACU 领域文档（`acu/GLOSSARY.md`、`acu/adr/`）的读取规则；模板见 `references/domain-template.md`。
 - `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`：把后续 Agent 导航到 `acu/` 与 `acu/agents/`；模板见 `references/entry-block-template.md`。
-- `acu/specs/`、`acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）。
+- `acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）。
 
 ## 阶段闸门摘要
 

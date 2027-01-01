@@ -23,7 +23,7 @@ npx ai-coding-universe init --agent dsh --yes
 - 把 `dsh` 换成你要使用的平台标识，或使用 `--agent all` 安装全部内置平台；`--agent` 可以重复指定，也可以用逗号分隔多个标识。
 - 默认安装到项目级目录并复制文件。`--global` 安装到用户级目录，`--copy` 是默认行为，`--link` 才尝试符号链接（失败时自动回退为复制），`--yes` 跳过“是否继续”的确认。
 - 非交互环境（例如脚本或 CI）必须显式传入 `--agent`，否则命令以用法错误退出，不会挂起等待输入。
-- `init` 还会创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，并把 ACU 入口指引写入 `AGENTS.md` 的受管区块（选择 `claude-code` 或已有 `CLAUDE.md` 时也会写入 `CLAUDE.md`）。它不会初始化 Git，也不会生成业务代码或业务配置。
+- `init` 还会创建 `acu/changes`、`acu/archive` 目录骨架（不创建 `acu/specs/`），并把 ACU 入口指引写入 `AGENTS.md` 的受管区块（选择 `claude-code` 或已有 `CLAUDE.md` 时也会写入 `CLAUDE.md`）。它不会初始化 Git，也不会生成业务代码或业务配置。
 
 完整的平台目录映射与手动复制方式见[跨平台安装指南](./installation.md)。
 
@@ -41,7 +41,7 @@ npx ai-coding-universe init --agent dsh --yes
 - `acu/constitution.md`：项目级开发与协作原则。
 - `acu/agents/work-items.md` 与 `acu/agents/domain.md`：写给后续 Agent 的仓库约定——工作项是 `acu/changes/<change-id>/` 的变更，状态由 `acu status` 推断；领域文档是 `acu/GLOSSARY.md` 与 `acu/adr/`。
 - `AGENTS.md` 中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`（已有 `CLAUDE.md` 时也写入）：导航到 `acu/` 与上面的约定文档。
-- `acu/specs/`、`acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）。
+- `acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）；不创建遗留的 `acu/specs/`。
 
 `acu/GLOSSARY.md` 与 `acu/adr/` 按需产生，不会在初始化阶段创建。写入前它会展示候选内容并等你确认；不存在可用的测试命令时不会编造，也不会把这种当前状态写成长期原则。初始化只记录长期适用的原则与约定：当前是否存在包清单、脚本或检查配置，只是会随实现变化的当前配置事实；`acu/config.yaml` 只登记当前经确认的现有命令，后续阶段每次从真实项目重新读取，已有并经确认的检查命令仍按原规则记录。`/acu-init` 也会补齐项目级安装本来会创建的目录骨架与受管区块，所以只装了技能的仓库也可以从这一步开始。
 
@@ -53,7 +53,7 @@ npx ai-coding-universe init --agent dsh --yes
 /acu-discuss
 ```
 
-`/acu-discuss` 会读取仓库现状与已有规格，然后按设计树逐轮提出当前可回答的全部问题，每题带推荐答案。你回答完一轮后再进入下一轮。问题收敛后，它会建议规模（小改动 / 中等变更 / 大功能）与适用流程，并在写入 `acu/changes/<change-id>/proposal.md` 前请你确认变更 ID、规模、流程、跳过阶段与原因、基线提交以及需求共识。
+`/acu-discuss` 会读取仓库现状与当前代码，然后按设计树逐轮提出当前可回答的全部问题，每题带推荐答案。问题收敛后，它会建议规模（仅用于说明影响面与设计深度）并请你确认。**每次变更都独立立项**，并在写入 `acu/changes/<change-id>/proposal.md` 前确认变更 ID、范围、基线提交与需求共识。
 
 结束时它会展示阶段闸门摘要并停下，不会自动调用下一个技能。
 
@@ -63,26 +63,30 @@ npx ai-coding-universe init --agent dsh --yes
 /acu-bugfix
 ```
 
-它不要求根因已知，也不需要先经过 `/acu-discuss`、`/acu-spec` 或 `/acu-tasks`。`/acu-bugfix` 会建立或接续缺陷修复变更，先建立能判定用户具体症状的反馈回路，再复现、最小化、证实根因、实施最小修复并保留回归保护；证据记录在 `acu/changes/<change-id>/diagnosis.md`。它停在阶段闸门，修复后仍需你显式调用 `/acu-review` 与 `/acu-commit`。
+它不要求根因已知，也不需要先经过 `/acu-discuss`，但**同样必须新建本次独立的 `spec.md` 与 `tasks.md`**。`/acu-bugfix` 会建立或接续缺陷修复变更，先建立能判定用户具体症状的反馈回路，再复现、最小化、证实根因、实施最小修复并保留回归保护；过程与证据记录在 `acu/changes/<change-id>/diagnosis.md`。它停在阶段闸门，修复后仍需你显式调用 `/acu-review` 与 `/acu-commit`。
 
 ## 4. 按流程继续，由你显式调用每一步
 
 | 你确认的规模 | 典型流程 |
 |---|---|
-| 小改动 | 需求讨论 → 实现 → 审核 → 提交 |
+| 小改动 | 需求讨论 → 规范设计（独立 Spec）→ 任务清单 → 实现 → 审核 → 提交 |
 | 中等变更 | 需求讨论 → 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
 | 大功能 | 需求讨论 → 原型（可选）→ 规范设计 → 任务清单 → 实现 → 审核 → 提交 |
-| 缺陷修复 | 直接 `/acu-bugfix` → 审核 → 提交（不经过常规需求讨论、规范设计、任务清单） |
+| 缺陷修复 | `/acu-bugfix`（产出独立 Spec 与任务、诊断记录）→ 审核 → 提交 |
 
 例如中等变更：
 
 ```text
-/acu-spec       → 规范增量与 design.md
-/acu-tasks      → tasks.md
-/acu-implement  → 测试先行的实现，更新任务复选框
+/acu-spec       → 本次独立 spec.md 与可选 design.md
+/acu-tasks      → tasks.md（需求引用、覆盖率门槛、变异测试要求）
+/acu-implement  → 测试先行的实现，取得覆盖率与变异测试证据，更新任务复选框
+# 或按任务逐个执行测试-修复闭环（可选轮次上限）：
+/acu-implement-with-test --max-rounds 3
 /acu-review     → review.md（规范轴、质量轴、已配置检查、补充验证、验证证据与外部/观察验收）
-/acu-commit     → 归档、合并主规格、确认后创建本地提交
+/acu-commit     → 原样归档整个变更目录，不合并 Spec；确认后创建本地提交
 ```
+
+`/acu-implement-with-test` 与 `/acu-implement` 二选一即可：它一次只实现一个任务，测试不通过先诊断修复再重测，测试通过才进入下一项；`--max-rounds <N>` 按任务独立限制测试轮次，省略时持续修复直至通过，轮次耗尽则停下且不勾选当前任务。
 
 提交后若需要推送，再由你显式运行 `/acu-push`。它只执行普通推送，不创建 PR/MR，不自动合并，不删除分支。
 
@@ -100,7 +104,7 @@ acu observe --change <change-id> --item <V#> --observer <agent|user> --operation
 ```
 
 - `acu status` 列出活跃变更、标题、规模、任务进度、阶段与下一步建议，不写任何文件。
-- `acu validate --change <change-id>` 校验配置、提案、已存在的诊断记录、规范增量、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
+- `acu validate --change <change-id>` 校验配置、提案、已存在的诊断记录、行为契约、任务清单与审核报告；`--json` 输出中的问题带稳定的 `code`、`file`、`message`，可得时还有 `line` 与 `changeId`。
 - `acu status --json` 的顶层字段为 `version`、`ok`、`configured`、`changes`，每个变更包含 `id`、`title`、`size`、`stage`、`tasks`、`next`、`reason`。
 - `acu verification --change <change-id> --json` 只读输出 `version`、`ok`、`changeId`、`taskCompletion`、`currentlyVerified`、`verificationItems`、`evidence`、`verificationBlocks`；它区分任务完成与当前验证通过，给出每个验证项的 `status`（`not-run` / `passed` / `failed` / `stale`）、当前证据与历史引用，存在验证阻断时以 `1` 退出。
 - `acu verify --change <change-id> --item <V#>` 真实运行验证项声明的 `命令：`，成功与失败都保存为 `acu/changes/<change-id>/evidence/executions/E<N>.json`；相关输入变化后旧记录保留为历史、证据过期。默认不保存环境变量值与完整输出，只有显式 `--attach <path>` 的文件才复制为附件。
@@ -112,7 +116,7 @@ acu observe --change <change-id> --item <V#> --observer <agent|user> --operation
 acu archive <change-id>
 ```
 
-它只在审核结论为“通过”、当前验证通过且没有验证阻断（缺失、未运行、失败、过期或未决检查登记）、任务全部完成（流程包含任务清单时）且合并校验通过时执行，把规范增量合并进 `acu/specs/` 并将变更目录移动到 `acu/archive/<change-id>/`；审核后证据、配置或输入变化会停止归档。
+它只在审核结论为“通过”、当前验证通过且没有验证阻断、独立 `spec.md` 与 `tasks.md` 合法、任务全部完成且校验通过时执行：将整个变更目录**原样移动**到 `acu/archive/<change-id>/`，不创建或修改主规格，也不合并 Spec；审核后证据、配置或输入变化会停止归档。
 
 ## 接下来
 

@@ -57,6 +57,9 @@ try {
     ['typecheck', process.execPath, [npmCli, 'run', 'typecheck']],
     ['lint', process.execPath, [npmCli, 'run', 'lint']],
     ['tests', process.execPath, ['tests/run.mjs']],
+    // 二者都复用刚构建的 dist / 当前源码，不触发额外的构建或清理。
+    ['coverage', process.execPath, [npmCli, 'run', 'coverage:check']],
+    ['mutation', process.execPath, [npmCli, 'run', 'test:mutation']],
   ]);
   // 文档构建在本仓库的受限环境中会驱逐部分 VitePress 依赖，放在测试后单独执行。
   await run('docs', process.execPath, [npmCli, 'run', 'docs:build']);

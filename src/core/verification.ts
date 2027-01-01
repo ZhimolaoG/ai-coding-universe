@@ -377,7 +377,7 @@ function issueFor(
 }
 
 const ACCEPTANCE_BASIS_PREFIX_PATTERN =
-  /^\s*(?:提案预期结果|诊断记录|规范增量需求|规范增量|验收依据)\s*[:：|｜]?\s*/u;
+  /^\s*(?:提案预期结果|诊断记录|行为契约需求|行为契约|Spec|spec|验收依据)\s*[:：|｜]?\s*/u;
 
 /** 只用于比较验收依据引文与提案/诊断原文：忽略空白、标点与常见 Markdown 装饰。 */
 function compactAcceptanceText(text: string): string {
@@ -739,7 +739,7 @@ export function validateVerificationItemsText(
           issueFor(
             context,
             'verification.unknown-requirement',
-            `验证项 ${item.id} 的本变更存在规范增量需求（${[...activeRequirements].join('、')}），不能写「对应需求：无」；请引用实际的新增或修改需求编号。`,
+            `验证项 ${item.id} 的本变更存在行为契约需求（${[...activeRequirements].join('、')}），不能写「对应需求：无」；请引用本次 spec.md 中的实际需求编号。`,
             requirementField.line,
           ),
         );
@@ -769,7 +769,7 @@ export function validateVerificationItemsText(
             issueFor(
               context,
               'verification.unknown-requirement',
-              `验证项 ${item.id} 的对应需求 ${requirement} 不存在于本变更规范增量的新增或修改需求中；请先补全规范增量或修正引用。`,
+              `验证项 ${item.id} 的对应需求 ${requirement} 不存在于本变更的 spec.md 中；请先补全本次行为契约或修正引用。`,
               requirementField.line,
             ),
           );
@@ -784,7 +784,7 @@ export function validateVerificationItemsText(
           issueFor(
             context,
             'verification.missing-acceptance-basis',
-            `验证项 ${item.id} 位于不创建任务清单的变更级声明中，必须写「- 验收依据：<提案预期结果条目原文、诊断记录原文或新增/修改需求编号>」；不能只说“已实现”或留空。`,
+            `验证项 ${item.id} 位于兼容旧变更的变更级声明中，必须写「- 验收依据：<提案预期结果条目原文、诊断记录原文或本次需求编号>」；不能只说“已实现”或留空。`,
             item.line,
           ),
         );
@@ -793,7 +793,7 @@ export function validateVerificationItemsText(
           issueFor(
             context,
             'verification.invalid-acceptance-basis',
-            `验证项 ${item.id} 的验收依据「${basisField.value}」无法对应到本变更的规范增量需求、提案「预期结果」条目或诊断记录原文；请写出可核对的具体依据。`,
+            `验证项 ${item.id} 的验收依据「${basisField.value}」无法对应到本变更行为契约的需求、提案「预期结果」条目或诊断记录原文；请写出可核对的具体依据。`,
             basisField.line,
           ),
         );

@@ -65,7 +65,7 @@ describe('/acu-commit 归档与提交技能', () => {
     }
   });
 
-  it('从磁盘读取配置、原则、提案、规范增量、设计、任务与审核报告，多个活跃变更先让用户选择', () => {
+  it('从磁盘读取配置、原则、提案、行为契约、设计、任务与审核报告，多个活跃变更先让用户选择', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       '/acu-commit',
@@ -75,7 +75,7 @@ describe('/acu-commit 归档与提交技能', () => {
       'acu/constitution.md',
       'proposal.md',
       'design.md',
-      '规范增量',
+      '行为契约',
       'tasks.md',
       'review.md',
       'acu/specs/',
@@ -89,7 +89,7 @@ describe('/acu-commit 归档与提交技能', () => {
     );
   });
 
-  it('前置闸门：review.md 结论为通过、任务全部完成（流程含任务清单时必须有 tasks.md）、最终检查通过且是 Git 仓库', () => {
+  it('前置闸门：review.md 通过、每次变更都要求 tasks.md 且全部完成、最终检查通过且是 Git 仓库', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       '前置',
@@ -102,7 +102,6 @@ describe('/acu-commit 归档与提交技能', () => {
       '全部完成',
       '[x]',
       '未完成',
-      '适用流程',
       '任务清单',
       '最终检查',
       'Git 仓库',
@@ -119,8 +118,8 @@ describe('/acu-commit 归档与提交技能', () => {
     assert.match(source, /不得伪造|绝不伪造|不伪造/, '不得伪造完成状态');
     assert.match(
       source,
-      /(?:适用流程|流程)[\s\S]{0,120}任务清单[\s\S]{0,160}tasks\.md/,
-      '流程包含任务清单时必须要求 tasks.md 存在',
+      /每次变更都要求[\s\S]{0,140}tasks\.md/,
+      '每次变更都必须要求 tasks.md 存在',
     );
     assert.match(source, /(?:tasks\.md|任务清单)[\s\S]{0,160}(?:全部|每个|所有)[^\n]{0,30}(?:完成|\[x\])/, '任务必须全部完成');
   });
