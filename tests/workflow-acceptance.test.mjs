@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   closeSync,
-  cpSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -25,6 +24,7 @@ const ENTRY_SKILLS = [
   'acu-prototype',
   'acu-tasks',
   'acu-implement',
+  'acu-implement-with-test',
   'acu-bugfix',
   'acu-review',
   'acu-commit',
@@ -374,10 +374,6 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       for (const heading of ['项目原则', '代码与设计', '测试与验证', '协作与确认', '安全与隐私', '变更管理']) {
         assert.ok(constitutionTemplate.includes(heading), `constitution 模板应包含「${heading}」`);
       }
-      // 项目已经有 bookmarks 能力的主规格（来自已确认的基线）；本次变更将修改其中的需求。
-      cpSync(join(EXAMPLE_DIRECTORY, 'before', 'acu', 'specs'), project.path('acu/specs'), {
-        recursive: true,
-      });
       project.write('acu/config.yaml', configText());
       project.write('acu/constitution.md', constitutionText());
       // 这个临时项目自身的最小包清单属于基线（已存在项目），不随本次变更提交。
@@ -413,10 +409,10 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       assert.equal(status.changes[0].next, '/acu-spec');
       assert.match(status.changes[0].reason, /[\u4e00-\u9fff]/u);
 
-      // 4. /acu-spec：规范增量 + 独立设计。下一步应是 /acu-tasks。
+      // 4. /acu-spec：行为契约 + 独立设计。下一步应是 /acu-tasks。
       project.write(
-        `${changeDirectory}/specs/bookmarks/spec.md`,
-        readExample('change/specs/bookmarks/spec.md'),
+        `${changeDirectory}/spec.md`,
+        readExample('change/spec.md'),
       );
       project.write(`${changeDirectory}/design.md`, readExample('change/design.md'));
       status = JSON.parse(project.run(['status', '--json']).stdout);
@@ -455,24 +451,20 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       const validateBeforeArchive = project.run(['validate']);
       assert.equal(validateBeforeArchive.status, 0, `归档前 validate 应通过：${validateBeforeArchive.stderr}`);
 
-      // 8. /acu-commit 的归档：合并主规格、移动变更目录、输出中文摘要。
+      // 8. /acu-commit 的归档：原样移动变更目录、不改写任何 Spec、输出中文摘要。
       const archived = project.run(['archive', CHANGE_ID]);
       assert.equal(archived.status, 0, `归档应成功：${archived.stderr}`);
       assert.equal(archived.stderr, '');
       assert.match(archived.stdout, /[\u4e00-\u9fff]/u, '归档输出应为中文');
       assert.ok(archived.stdout.includes(`acu/archive/${CHANGE_ID}`), '归档输出应告知归档位置');
-      assert.ok(archived.stdout.includes('acu/specs/bookmarks/spec.md'), '归档输出应告知更新的主规格');
+      assert.ok(archived.stdout.includes('未合并、未改写'), '归档输出应明确没有合并 Spec');
       assert.equal(project.exists(`acu/changes/${CHANGE_ID}`), false);
       assert.equal(project.exists(`acu/archive/${CHANGE_ID}`), true);
+      assert.equal(project.exists('acu/specs'), false, '归档不得创建任何主规格');
       assert.equal(
-        project.read('acu/specs/bookmarks/spec.md'),
-        readExample('after/acu/specs/bookmarks/spec.md'),
-        '主规格应与归档后的示例一致',
-      );
-      assert.equal(
-        project.read(`acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`),
-        readExample('change/specs/bookmarks/spec.md'),
-        '归档应保留原规范增量',
+        project.read(`acu/archive/${CHANGE_ID}/spec.md`),
+        readExample('change/spec.md'),
+        '归档应逐字节保留原行为契约',
       );
       const validateAfterArchive = project.run(['validate']);
       assert.equal(validateAfterArchive.status, 0, `归档后 validate 应通过：${validateAfterArchive.stderr}`);
@@ -485,7 +477,6 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
       // 9. /acu-commit 的本地提交：只暂存本次变更相关文件，使用中文提交说明。
       const relatedPaths = [
         `acu/archive/${CHANGE_ID}`,
-        'acu/specs/bookmarks/spec.md',
         'src/core/bookmarks.js',
         'test/filter.test.js',
       ];
@@ -500,17 +491,16 @@ describe('端到端验收：中等变更走通安装 → 归档 → 本地提交
         `acu/archive/${CHANGE_ID}/evidence/slots/E1`,
         `acu/archive/${CHANGE_ID}/proposal.md`,
         `acu/archive/${CHANGE_ID}/review.md`,
-        `acu/archive/${CHANGE_ID}/specs/bookmarks/spec.md`,
+        `acu/archive/${CHANGE_ID}/spec.md`,
         `acu/archive/${CHANGE_ID}/tasks.md`,
-        'acu/specs/bookmarks/spec.md',
         'src/core/bookmarks.js',
         'test/filter.test.js',
-      ], '暂存区应只包含本次变更相关的归档、主规格、实现与测试文件');
+      ], '暂存区应只包含本次变更相关的归档、实现与测试文件');
 
       const commitSubject = 'feat: 书签列表支持按标签筛选';
       const commitBody = [
         `- 归档变更 ${CHANGE_ID} 到 acu/archive/${CHANGE_ID}`,
-        '- 合并 bookmarks 能力的规范增量到 acu/specs/bookmarks/spec.md',
+        '- 本次行为契约独立归档，不合并主规格',
         '- 实现 filterByTag 与对应测试',
       ].join('\n');
       git(project.root, ['commit', '-q', '-m', commitSubject, '-m', commitBody]);

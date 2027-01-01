@@ -33,7 +33,7 @@ export interface RequirementBlock {
   readonly text: string;
 }
 
-/** 一个需求 ID 出现的位置：供跨文件唯一性与后续归档合并使用。 */
+/** 一个需求 ID 出现的位置；需求编号只在本次变更的行为契约内解释。 */
 export interface RequirementLocation {
   readonly id: string;
   readonly file: string;

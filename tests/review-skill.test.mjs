@@ -65,7 +65,7 @@ describe('/acu-review 两轴审核技能', () => {
     }
   });
 
-  it('从磁盘读取上下文：配置与原则、提案、规范增量、设计、任务、术语、ADR、既有报告与真实差异', () => {
+  it('从磁盘读取上下文：配置与原则、提案、行为契约、设计、任务、术语、ADR、既有报告与真实差异', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       '/acu-review',
@@ -75,7 +75,7 @@ describe('/acu-review 两轴审核技能', () => {
       'acu/constitution.md',
       'proposal.md',
       'design.md',
-      '规范增量',
+      '行为契约',
       'tasks.md',
       'acu/GLOSSARY.md',
       'acu/adr/',
@@ -106,7 +106,7 @@ describe('/acu-review 两轴审核技能', () => {
     assert.match(source, /无关[\s\S]{0,80}(?:不计入|不纳入|不算)/, '无关既有代码与未提交改动不得计入问题');
   });
 
-  it('规范轴逐条核对需求、验收场景与任务清单：漏实现、偏离、多做未要求行为，小改动以预期结果为依据', () => {
+  it('规范轴逐条核对本次 Spec 的需求、验收场景与任务清单，并核对覆盖率与变异测试证据', () => {
     const source = readBody(readSkill());
     expectPhrases(source, [
       '规范轴',
@@ -118,11 +118,11 @@ describe('/acu-review 两轴审核技能', () => {
       '漏实现',
       '偏离',
       '多做未要求',
-      '小改动',
-      '预期结果',
       '任务',
+      '覆盖率',
+      '变异测试',
     ]);
-    assert.match(source, /小改动[\s\S]{0,80}预期结果/, '小改动流程必须以提案预期结果作为规范依据');
+    assert.match(source, /本次 `spec\.md`[\s\S]{0,120}每条[\s\S]{0,80}需求/, '审核必须以本次独立 Spec 为验收依据');
   });
 
   it('质量轴覆盖项目原则、可读性、复杂度、边界条件、错误处理、安全与测试质量', () => {
@@ -314,7 +314,7 @@ describe('/acu-review 两轴审核技能', () => {
         '不计入',
         'REQ-<AREA>-001',
         '验收场景',
-        '预期结果',
+        '覆盖率',
         'checks.test',
         '未配置',
         '退出码',

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -77,11 +76,10 @@ function requirementBlock({
   ].join('\n');
 }
 
-/** 生成一份规范增量；sections 为 [小节名, 需求块文本[]] 的列表。 */
+/** 生成一份独立行为契约；为兼容旧测试调用，忽略分组名并按顺序写出全部需求块。 */
 function deltaText(sections) {
-  const lines = ['# 登录 规范增量', ''];
-  for (const [name, blocks] of sections) {
-    lines.push(`## ${name}`, '');
+  const lines = ['# 登录 行为契约', ''];
+  for (const [, blocks] of sections) {
     for (const block of blocks) {
       lines.push(block, '');
     }
@@ -106,13 +104,13 @@ function taskText({
   ].join('\n');
 }
 
-/** 写配置、提案、主规格、规范增量与可选任务清单，返回临时项目。 */
+/** 写配置、提案、主规格、行为契约与可选任务清单，返回临时项目。 */
 function createTaskProject({ changeId = 'add-login', delta, main = {}, tasks } = {}) {
   const project = createTempProject();
   project.write('acu/config.yaml', VALID_CONFIG);
   project.write(`acu/changes/${changeId}/proposal.md`, proposalFor(changeId));
   project.write(
-    `acu/changes/${changeId}/specs/auth/spec.md`,
+    `acu/changes/${changeId}/spec.md`,
     delta ?? deltaText([['新增需求', [requirementBlock()]]]),
   );
   if (tasks !== undefined) {
@@ -147,7 +145,7 @@ function createTaskProject({ changeId = 'add-login', delta, main = {}, tasks } =
 
 /** 通过开发依赖 esbuild CLI 加载一个 TypeScript 核心模块，验证可复用的纯函数接缝。 */
 async function importCoreModule(relativePath) {
-  const directory = mkdtempSync(join(tmpdir(), 'acu-core-module-'));
+  const directory = mkdtempSync(join(REPOSITORY_ROOT, '.tmp-core-module-'));
   const outfile = join(directory, 'module.mjs');
   try {
     const result = runEsbuild(
@@ -191,7 +189,7 @@ describe('acu validate：任务清单', () => {
     }
   });
 
-  it('合法任务清单（未完成与已完成）通过；没有 tasks.md 时也正常，validate 不改动文件', () => {
+  it('合法任务清单（未完成与已完成）通过；早期阶段没有 tasks.md 时 validate 通过且不创建文件', () => {
     const legalTasks = taskText({ id: 'T1', status: 'x' }) + taskText({
       id: 'T2',
       description: '显示登录失败提示',
@@ -224,8 +222,7 @@ describe('acu validate：任务清单', () => {
     const early = createTaskProject();
     try {
       const result = early.run(['validate']);
-      assert.equal(result.status, 0, `尚无 tasks.md 的早期变更应通过；stderr：${result.stderr}`);
-      assert.equal(result.stderr, '');
+      assert.equal(result.status, 0, `早期阶段校验应通过；stderr：${result.stderr}`);
       assert.equal(early.exists('acu/changes/add-login/tasks.md'), false, 'validate 不得创建 tasks.md');
     } finally {
       early.cleanup();
@@ -462,88 +459,42 @@ describe('acu validate：任务清单', () => {
     }
   });
 
-  it('只能引用本变更增量新增或修改的需求：仅存在于主规格或其它变更的编号也算未知', () => {
-    const main = [
-      '# 登录',
-      '',
-      requirementBlock({ id: 'REQ-AUTH-002', title: '已有登录审计' }),
-      '',
-    ].join('\n');
+  it('任务只能引用本变更 spec.md 中的需求：其它编号都按未知处理，并同时报告漏覆盖', () => {
     const project = createTaskProject({
-      main: { auth: main },
       tasks: taskText({ requirements: 'REQ-AUTH-001、REQ-AUTH-002' }),
     });
     try {
       project.write(
-        'acu/changes/add-login/specs/billing/spec.md',
+        'acu/changes/add-login/spec.md',
         deltaText([['新增需求', [requirementBlock({ id: 'REQ-BILL-001' })]]]),
       );
       const result = project.run(['validate']);
       assert.equal(result.status, 1);
       assert.ok(result.stderr.includes('[task.unknown-requirement]'), result.stderr);
+      assert.match(result.stderr, /REQ-AUTH-001/);
       assert.match(result.stderr, /REQ-AUTH-002/);
       assert.match(result.stderr, /REQ-BILL-001/);
-      assert.equal(result.stderr.includes('REQ-AUTH-001 不存在'), false, result.stderr);
+      assert.ok(result.stderr.includes('[task.uncovered-requirement]'), result.stderr);
     } finally {
       project.cleanup();
     }
   });
 
-  it('删除的需求不得被任务引用，也不要求被任务覆盖；只引用新增需求可以通过', () => {
-    const main = ['# 登录', '', requirementBlock({ id: 'REQ-AUTH-001' }), ''].join('\n');
-    const delta = deltaText([
-      ['新增需求', [requirementBlock({ id: 'REQ-AUTH-002', title: '登录失败提示' })]],
-      ['删除需求', ['### REQ-AUTH-001 登录入口']],
-    ]);
-    const removedTasks = taskText({ requirements: 'REQ-AUTH-001、REQ-AUTH-002' });
-    const removed = createTaskProject({ main: { auth: main }, delta, tasks: removedTasks });
-    try {
-      const requirementLine =
-        removedTasks.split('\n').findIndex((line) => line.includes('对应需求：')) + 1;
-      const result = removed.run(['validate']);
-      assert.equal(result.status, 1);
-      assert.equal(result.stdout, '');
-      assert.ok(result.stderr.includes('[task.removed-requirement-reference]'), result.stderr);
-      assert.match(result.stderr, /T1/);
-      assert.match(result.stderr, /REQ-AUTH-001/);
-      assert.match(result.stderr, /删除/);
-      assert.ok(result.stderr.includes(`.md:${requirementLine}`), result.stderr);
-      assert.equal(result.stderr.includes('[task.uncovered-requirement]'), false, result.stderr);
-    } finally {
-      removed.cleanup();
-    }
-
-    const valid = createTaskProject({
-      main: { auth: main },
-      delta,
-      tasks: taskText({ requirements: 'REQ-AUTH-002' }),
-    });
-    try {
-      const result = valid.run(['validate']);
-      assert.equal(result.status, 0, `只覆盖新增需求应通过；stderr：${result.stderr}`);
-      assert.equal(result.stderr, '');
-    } finally {
-      valid.cleanup();
-    }
-  });
-
-  it('新增与修改的需求都必须至少被一个任务覆盖，跨能力汇总且每条漏项单独报告', () => {
-    const main = ['# 登录', '', requirementBlock({ id: 'REQ-AUTH-001' }), ''].join('\n');
-    const authDelta = deltaText([
-      ['新增需求', [requirementBlock({ id: 'REQ-AUTH-002', title: '登录失败提示' })]],
-      ['修改需求', [requirementBlock({ id: 'REQ-AUTH-001', prose: '登录页必须接受邮箱与密码，并应该提示必填。' })]],
+  it('每条需求都必须至少被一个任务覆盖，漏项按需求单独报告', () => {
+    const spec = deltaText([
+      ['新增需求', [
+        requirementBlock({ id: 'REQ-AUTH-001', title: '登录入口' }),
+        requirementBlock({ id: 'REQ-AUTH-002', title: '登录失败提示' }),
+        requirementBlock({ id: 'REQ-BILL-001', title: '账单入口' }),
+      ]],
     ]);
     const tasksWith = (requirements) =>
       taskText({
         requirements,
         verification: '运行 npm test，并人工核对登录成功与失败提示。',
       });
-    const valid = createTaskProject({ main: { auth: main }, delta: authDelta, tasks: tasksWith('REQ-AUTH-001、REQ-AUTH-002、REQ-BILL-001') });
+    const valid = createTaskProject({ delta: spec, tasks: tasksWith('REQ-AUTH-001、REQ-AUTH-002、REQ-BILL-001') });
     try {
-      valid.write(
-        'acu/changes/add-login/specs/billing/spec.md',
-        deltaText([['新增需求', [requirementBlock({ id: 'REQ-BILL-001', title: '账单入口' })]]]),
-      );
       const result = valid.run(['validate']);
       assert.equal(result.status, 0, `所有新增/修改需求均被引用应通过；stderr：${result.stderr}`);
       assert.equal(result.stderr, '');
@@ -557,15 +508,10 @@ describe('acu validate：任务清单', () => {
     ];
     for (const testCase of cases) {
       const project = createTaskProject({
-        main: { auth: main },
-        delta: authDelta,
+        delta: spec,
         tasks: tasksWith(testCase.requirements),
       });
       try {
-        project.write(
-          'acu/changes/add-login/specs/billing/spec.md',
-          deltaText([['新增需求', [requirementBlock({ id: 'REQ-BILL-001', title: '账单入口' })]]]),
-        );
         const result = project.run(['validate']);
         assert.equal(result.status, 1);
         assert.equal(result.stdout, '');
@@ -638,7 +584,7 @@ describe('acu validate：任务清单', () => {
       project.write('acu/config.yaml', VALID_CONFIG);
       project.write('acu/changes/add-login/proposal.md', proposalFor('add-login'));
       project.write(
-        'acu/changes/add-login/specs/auth/spec.md',
+        'acu/changes/add-login/spec.md',
         deltaText([['新增需求', [requirementBlock({ id: 'REQ-AUTH-001' })]]]),
       );
       project.write(
@@ -659,7 +605,7 @@ describe('acu validate：任务清单', () => {
       );
       project.write('acu/changes/bad-change/proposal.md', proposalFor('bad-change'));
       project.write(
-        'acu/changes/bad-change/specs/auth/spec.md',
+        'acu/changes/bad-change/spec.md',
         deltaText([['新增需求', [requirementBlock({ id: 'REQ-AUTH-002' })]]]),
       );
       project.write(

@@ -9,7 +9,7 @@
 本项目使用 AI Coding Universe（ACU）中文工作流，状态保存在 `acu/`：
 
 - 项目配置：`acu/config.yaml`；项目原则：`acu/constitution.md`。
-- 主规格：`acu/specs/<能力>/spec.md`；活跃变更：`acu/changes/<change-id>/`；归档：`acu/archive/<change-id>/`。
+- 每次变更独立：需求与 `spec.md`、`tasks.md` 都在 `acu/changes/<change-id>/`；归档：`acu/archive/<change-id>/`。不维护或合并主规格，代码是唯一事实源。
 - 领域术语：`acu/GLOSSARY.md`；架构决定：`acu/adr/`。
 - Agent 约定：`acu/agents/work-items.md`（工作项约定）、`acu/agents/domain.md`（领域文档读取规则）。
 

@@ -60,9 +60,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -123,7 +122,7 @@ export function createProject({ items, files = {} } = {}) {
   const project = createTempProject();
   project.write('acu/config.yaml', VALID_CONFIG);
   project.write('acu/changes/add-login/proposal.md', PROPOSAL);
-  project.write('acu/changes/add-login/specs/auth/spec.md', DELTA);
+  project.write('acu/changes/add-login/spec.md', DELTA);
   project.write('acu/changes/add-login/tasks.md', tasksDocument({ items }));
   for (const [path, content] of Object.entries(files)) {
     project.write(path, content);

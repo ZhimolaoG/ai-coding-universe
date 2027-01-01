@@ -4,7 +4,7 @@
 
 ## 用途
 
-从仓库事实出发，确认项目名称、技术栈、检查命令与项目约定，生成或更新 `acu/config.yaml`、`acu/constitution.md` 与 `acu/agents/` 约定层，补齐 `acu/specs/`、`acu/changes/`、`acu/archive/` 目录骨架，并维护 `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）里的 ACU 受管区块。ACU 的状态、约定与领域文档都在 `acu/` 内，不改其它工作流使用的 `docs/agents/`、根 `GLOSSARY.md` 或 `docs/adr/`。它只建立或修订 ACU 的项目上下文，不写业务功能、不搭脚手架、不替用户推进到下一阶段。
+从仓库事实出发，确认项目名称、技术栈、检查命令与项目约定，生成或更新 `acu/config.yaml`、`acu/constitution.md` 与 `acu/agents/` 约定层，补齐 `acu/changes/`、`acu/archive/` 目录骨架（不创建 `acu/specs/`），并维护 `AGENTS.md`（已有 `CLAUDE.md` 时也包括它）里的 ACU 受管区块。ACU 的状态、约定与领域文档都在 `acu/` 内，不改其它工作流使用的 `docs/agents/`、根 `GLOSSARY.md` 或 `docs/adr/`。它只建立或修订 ACU 的项目上下文，不写业务功能、不搭脚手架、不替用户推进到下一阶段。
 
 ## 前置条件
 
@@ -25,7 +25,7 @@
 - `acu/agents/work-items.md`：工作项约定——工作项是 `acu/changes/<change-id>/` 的变更，状态由 `acu status` 推断，怎样查看与推进。
 - `acu/agents/domain.md`：`acu/GLOSSARY.md` 与 `acu/adr/` 的读取规则。
 - `AGENTS.md` 中的 ACU 受管区块 `<!-- acu-workflow:start -->` … `<!-- acu-workflow:end -->`：导航到 `acu/`、`acu/agents/` 与入口技能，并规定先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口、`node_modules/.bin/acu`），只有本地入口不存在时才回退 npx；已有 `CLAUDE.md` 时也写同一区块。已有区块时原位刷新，不重复追加。
-- `acu/specs/`、`acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）。
+- `acu/changes/`、`acu/archive/` 目录骨架（空目录用 `.gitkeep` 保留）；不创建遗留的 `acu/specs/`。
 - 不创建 `acu/GLOSSARY.md` 与 `acu/adr/`；不写 `docs/agents/`、不写 `## Agent skills` 区块、不生成 `triage-labels.md` 或任何 triage 标签表。
 - 写入前会展示候选内容并等待你确认；写入后先解析本地 CLI 并运行 `acu validate`，只有本地入口不存在时才回退 `npx --yes ai-coding-universe validate`，仍不可用则如实说明“未运行 acu validate”。
 - 不生成业务源码、依赖、构建脚本或业务脚手架；不修改规范、变更或归档。

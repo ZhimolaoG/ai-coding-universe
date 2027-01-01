@@ -160,19 +160,8 @@ function mainSpec(blocks) {
   return ['# 登录', '', ...blocks.flatMap((block) => [block, '']), ''].join('\n');
 }
 
-function deltaText({ added = [], modified = [], removed = [] }) {
-  const lines = ['# 登录 规范增量', ''];
-  for (const [name, blocks] of [
-    ['新增需求', added],
-    ['修改需求', modified],
-    ['删除需求', removed],
-  ]) {
-    if (blocks.length === 0) {
-      continue;
-    }
-    lines.push(`## ${name}`, '', ...blocks.flatMap((block) => [block, '']));
-  }
-  return lines.join('\n');
+function deltaText({ added = [], modified = [], removed = [] } = {}) {
+  return ['# 登录 行为契约', '', ...[...added, ...modified, ...removed].flatMap((block) => [block, ''])].join('\n');
 }
 
 const AUTO_CHECKS = [
@@ -290,14 +279,14 @@ const ADDED_AUTH_002 = requirementBlock({
 function createCommittedProject({
   review = reviewText(),
   tasks = tasksText(),
-  delta = deltaText({ added: [ADDED_AUTH_002], modified: [MODIFIED_AUTH_001], removed: ['### REQ-AUTH-003 旧版验证码\n'] }),
+  delta = deltaText({ added: [ADDED_AUTH_002], modified: [MODIFIED_AUTH_001] }),
   main = mainSpec([ORIGINAL_AUTH_001, ORIGINAL_AUTH_003]),
 } = {}) {
   const project = createTempProject('acu-git-e2e-');
   project.write('acu/config.yaml', configText());
   project.write('acu/changes/add-login/proposal.md', PROPOSAL);
   project.write('acu/changes/add-login/design.md', '# 设计：add-login\n\n本变更实现登录入口。\n');
-  project.write('acu/changes/add-login/specs/auth/spec.md', delta);
+  project.write('acu/changes/add-login/spec.md', delta);
   project.write('acu/changes/add-login/tasks.md', tasks);
   project.write('acu/changes/add-login/review.md', review);
   project.write('acu/changes/add-login/prototype/NOTES.md', '# 原型笔记\n\n登录交互原型已验证。\n');
@@ -317,7 +306,7 @@ function createCommittedProject({
   // 用户与本次变更无关的未提交改动：一个已跟踪文件被修改，一个文件未跟踪。
   project.write('README.md', '# 示例项目\n\n这是用户的说明文档。\n\n用户尚未要求提交的无关改动。\n');
   project.write('unrelated.txt', '用户自己的草稿，不属于 add-login。\n');
-  // 正常流程里成功生成 E1；个别故意破坏规范增量的用例会在校验处失败，
+  // 正常流程里成功生成 E1；个别故意破坏行为契约的用例会在校验处失败，
   // 随后由 archive 的更早专用校验证明拒绝原因，因此这里不把执行结果当作前置断言。
   project.run(['verify', '--change', 'add-login', '--item', 'V1', '--json']);
   return project;
@@ -340,7 +329,7 @@ function assertRejectedWithoutCommit(project, patterns) {
   assert.equal(existsSync(project.path('acu/archive/add-login')), false, '不得移动变更目录');
 }
 
-describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地提交', { skip: !GIT_AVAILABLE }, () => {
+describe('临时 Git 仓库端到端：通过审核 → 原样归档 → 本地提交', { skip: !GIT_AVAILABLE }, () => {
   it('归档后只暂存本次变更相关文件并创建一个中文提交，无关改动保持未提交且不推送', () => {
     const project = createCommittedProject();
     try {
@@ -349,7 +338,7 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
       const baseCount = Number.parseInt(git(project, ['rev-list', '--count', 'HEAD']).stdout.trim(), 10);
       assert.equal(baseCount, 1);
 
-      const originalDelta = project.read('acu/changes/add-login/specs/auth/spec.md');
+      const originalDelta = project.read('acu/changes/add-login/spec.md');
       const archived = project.run(['archive', 'add-login']);
       assert.equal(archived.status, 0, `归档应成功；stderr：${archived.stderr}`);
       assert.equal(archived.stderr, '');
@@ -358,7 +347,7 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
 
       const statusAfterArchive = git(project, ['status', '--porcelain']).stdout;
       assert.match(statusAfterArchive, /^\?\? acu\/archive\//m, '移动后的归档目录应显示为未跟踪的新路径');
-      assert.match(statusAfterArchive, /^ M acu\/specs\/auth\/spec\.md$/m);
+      assert.doesNotMatch(statusAfterArchive, /acu\/specs\//m, '归档不得修改遗留主规格');
       assert.match(statusAfterArchive, /^ M README\.md$/m);
       assert.match(statusAfterArchive, /^\?\? unrelated\.txt$/m);
       assert.match(statusAfterArchive, /^ M src\/app\.js$/m);
@@ -368,7 +357,6 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
       const relatedPaths = [
         'acu/changes/add-login',
         'acu/archive/add-login',
-        'acu/specs/auth/spec.md',
         'src/app.js',
       ];
       git(project, ['add', '-A', '--', ...relatedPaths]);
@@ -376,9 +364,8 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
         .split(/\r?\n/u)
         .filter((line) => line.length > 0)
         .sort();
-      assert.ok(staged.includes('acu/specs/auth/spec.md'));
       assert.ok(staged.includes('src/app.js'));
-      assert.ok(staged.includes('acu/archive/add-login/specs/auth/spec.md'));
+      assert.ok(staged.includes('acu/archive/add-login/spec.md'));
       assert.ok(staged.includes('acu/archive/add-login/review.md'));
       assert.ok(staged.includes('acu/archive/add-login/prototype/NOTES.md'));
       assert.ok(!staged.includes('README.md'), '无关的已跟踪改动不得暂存');
@@ -386,16 +373,16 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
       assert.ok(staged.every((path) => path !== 'acu/changes/add-login' && !path.startsWith('acu/changes/add-login/')), '旧路径的删除应与新归档路径一起暂存');
 
       const commitMessage = [
-        'docs: 归档 add-login 并合并登录规范',
+        'feat: 归档 add-login 并保留本次独立契约',
         '',
         '- 归档变更 add-login 到 acu/archive/add-login',
-        '- 合并 auth 能力的规范增量到 acu/specs/auth/spec.md',
+        '- 本次行为契约独立归档，不合并主规格',
         '- 实现登录入口与登录失败提示',
       ].join('\n');
       git(project, ['commit', '-q', '-m', commitMessage]);
 
       assert.equal(Number.parseInt(git(project, ['rev-list', '--count', 'HEAD']).stdout.trim(), 10), baseCount + 1, '默认一次变更只创建一个提交');
-      assert.equal(git(project, ['log', '-1', '--pretty=%s']).stdout.trim(), 'docs: 归档 add-login 并合并登录规范');
+      assert.equal(git(project, ['log', '-1', '--pretty=%s']).stdout.trim(), 'feat: 归档 add-login 并保留本次独立契约');
       assert.match(git(project, ['log', '-1', '--pretty=%B']).stdout, /[\u4e00-\u9fff]/u, '提交说明必须是中文');
 
       const remaining = git(project, ['status', '--porcelain']).stdout;
@@ -408,8 +395,7 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
         .split(/\r?\n/u)
         .filter((line) => line.length > 0);
       for (const expected of [
-        'acu/specs/auth/spec.md',
-        'acu/archive/add-login/specs/auth/spec.md',
+        'acu/archive/add-login/spec.md',
         'acu/archive/add-login/review.md',
         'acu/archive/add-login/tasks.md',
         'acu/archive/add-login/proposal.md',
@@ -421,11 +407,14 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
       assert.ok(!committedFiles.includes('README.md'));
       assert.ok(!committedFiles.includes('unrelated.txt'));
 
-      assert.equal(git(project, ['show', 'HEAD:acu/archive/add-login/specs/auth/spec.md']).stdout, originalDelta, '归档记录中的规范增量应在提交中原样保留');
+      assert.equal(git(project, ['show', 'HEAD:acu/archive/add-login/spec.md']).stdout, originalDelta, '归档记录中的行为契约应在提交中原样保留');
       const committedMain = git(project, ['show', 'HEAD:acu/specs/auth/spec.md']).stdout;
-      assert.ok(committedMain.includes(MODIFIED_AUTH_001));
-      assert.ok(committedMain.includes(ADDED_AUTH_002));
-      assert.equal(committedMain.includes('REQ-AUTH-003'), false);
+      assert.equal(
+        committedMain,
+        mainSpec([ORIGINAL_AUTH_001, ORIGINAL_AUTH_003]),
+        '遗留主规格必须逐字节保持原样，证明归档没有合并',
+      );
+      assert.equal(committedMain.includes('REQ-AUTH-002'), false);
       assert.equal(git(project, ['cat-file', '-e', 'HEAD:acu/changes/add-login'], { allowFailure: true }).status !== 0, true, '提交中活跃路径应已移走');
 
       assert.equal(git(project, ['remote']).stdout.trim(), '', '本测试没有配置远程，提交不应触发任何推送');
@@ -457,14 +446,20 @@ describe('临时 Git 仓库端到端：通过审核 → 归档合并 → 本地�
     }
   });
 
-  it('合并失败（新增需求编号已存在）时拒绝归档，主规格、变更目录与 Git 历史都保持原样', () => {
+  it('本次 Spec 仍是旧操作小节时拒绝归档，遗留主规格、变更目录与 Git 历史保持原样', () => {
     const project = createCommittedProject({
-      delta: deltaText({ added: [ADDED_AUTH_002, ORIGINAL_AUTH_001] }),
+      delta: [
+        '# 登录 规范增量',
+        '',
+        '## 新增需求',
+        '',
+        ADDED_AUTH_002,
+      ].join('\n'),
     });
     try {
-      assertRejectedWithoutCommit(project, [/spec\.added-already-exists/, /REQ-AUTH-001/]);
+      assertRejectedWithoutCommit(project, [/spec\.invalid-heading/, /规范增量/]);
       assert.equal(project.read('acu/specs/auth/spec.md'), mainSpec([ORIGINAL_AUTH_001, ORIGINAL_AUTH_003]));
-      assert.ok(project.read('acu/changes/add-login/specs/auth/spec.md').includes('REQ-AUTH-001'));
+      assert.ok(project.read('acu/changes/add-login/spec.md').includes('REQ-AUTH-002'));
     } finally {
       project.cleanup();
     }

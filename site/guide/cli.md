@@ -12,16 +12,16 @@ acu --version
 |---|---|
 | `acu init` | 安装 ACU 技能、创建数据目录并写入受管入口指引 |
 | `acu update` | 更新已安装的 ACU 技能与受管入口指引 |
-| `acu validate` | 校验 ACU 配置、变更提案、诊断记录、规范增量、任务与审核报告 |
+| `acu validate` | 校验 ACU 配置、变更提案、诊断记录、行为契约、任务与审核报告 |
 | `acu status` | 查看活跃变更、任务进度、迁移需求与下一步建议 |
 | `acu verification --change <change-id>` | 只读输出任务完成、当前验证通过、迁移需求、证据与验证阻断的版本化状态 |
 | `acu verify --change <change-id> --item <V#>` | 真实执行工具执行验证项的命令并保存可过期的执行记录 |
 | `acu check-decision --change <change-id> --candidate <candidate-id> --decision <register\|not-applicable> --confirm` | 记录用户明确确认的检查登记或不适用决定；只有登记才差量修改配置 |
 | `acu review-archive --change <change-id>` | 开始新一轮审核前把当前完整审核报告原样归档到 `review-history/`，不覆盖已有历史 |
 | `acu reopen --change <change-id> --task <T#> --reason <text>` | 依据最新审核重开被质疑的不实任务及其已完成下游任务，追加原因与关联审核记录 |
-| `acu archive <change-id>` | 归档审核通过的变更并把规范增量合并到主规格 |
+| `acu archive <change-id>` | 原样归档审核通过的整个变更目录，不合并或改写任何 Spec |
 
-`acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.3`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
+`acu --help` 与 `acu help` 输出相同的中文帮助；`acu --version` 输出当前版本号（`0.1.4`）。`/acu-*` 是 Agent 里的技能入口，不是 CLI 子命令；归档只有 `acu archive`，没有 `/acu-archive` 技能。
 
 ## 退出码与输出约定
 
@@ -54,7 +54,7 @@ acu init --agent all --yes
 acu init --agent github-copilot --global --yes
 ```
 
-项目级安装会写入所选平台的标准技能目录、创建 `acu/specs`、`acu/changes`、`acu/archive` 目录骨架，并写入 `AGENTS.md` 的受管区块（选择 `claude-code` 或已有 `CLAUDE.md` 时也写入 `CLAUDE.md`）。若同名位置已有非 ACU 管理的技能，则拒绝安装且不写任何文件。详细的目录映射见[跨平台安装指南](./installation.md)。
+项目级安装会写入所选平台的标准技能目录、创建 `acu/changes`、`acu/archive` 目录骨架（不创建主规格目录），并写入 `AGENTS.md` 的受管区块（选择 `claude-code` 或已有 `CLAUDE.md` 时也写入 `CLAUDE.md`）。若同名位置已有非 ACU 管理的技能，则拒绝安装且不写任何文件。详细的目录映射见[跨平台安装指南](./installation.md)。
 
 ## `acu update`
 
@@ -62,7 +62,7 @@ acu init --agent github-copilot --global --yes
 acu update [--agent <平台>]... [--global]
 ```
 
-刷新当前作用域中已存在的 ACU 技能与受管入口指引，保留用户的 `acu/config.yaml`、`acu/constitution.md`、`acu/specs/`、`acu/changes/` 与 `acu/archive/`。不安装新技能、不删除未知目录、不发起网络请求；重复运行幂等。带 `--agent` 时只处理指定平台；没有找到任何已安装技能时提示并以退出码 1 结束。
+刷新当前作用域中已存在的 ACU 技能与受管入口指引，保留用户的 `acu/config.yaml`、`acu/constitution.md`、`acu/changes/` 与 `acu/archive/`；遗留 `acu/specs/` 也不改动。不安装新技能、不删除未知目录、不发起网络请求；重复运行幂等。带 `--agent` 时只处理指定平台；没有找到任何已安装技能时提示并以退出码 1 结束。
 
 ## `acu validate`
 
@@ -70,9 +70,9 @@ acu update [--agent <平台>]... [--global]
 acu validate [--change <change-id>] [--json]
 ```
 
-- 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更（主规格仍做全仓库校验）。
-- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ spec deltas → tasks 与变更级验证项声明（`tasks.md`、`verification.md`，共用同一解析/校验入口）→ check-decisions / reopens（若存在，校验检查登记决定与重开记录）→ 统一验证状态（含任务完成证据）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记、待用户确认）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
-- 没有 `tasks.md` 的变更（缺陷修复、跳过任务清单的小改动、无规范增量流程）通过 `acu/changes/<change-id>/verification.md` 的 `## 验证项` 区声明验证项，字段与 `tasks.md` 相同，但写 `关联任务：无`、`对应需求：无`（有规范增量则引用实际需求编号），并必须逐项写可核对的 `验收依据：` 对应到规范需求编号、提案「预期结果」原文或 `diagnosis.md` 原文；空泛或无法对应的依据报 `verification.invalid-acceptance-basis`，缺少报 `verification.missing-acceptance-basis`。`tasks.md` 已有 `## 验证项` 时又以 `verification.md` 声明会被 `verification.duplicate-declaration` 拒绝；旧 `tasks.md` 没有验证项区时可以用 `verification.md` 补录，迁移缺口随之关闭。
+- 默认校验 `acu/config.yaml` 与全部活跃变更；`--change <change-id>` 只校验指定变更。每个活跃变更的 Spec 是独立 `acu/changes/<change-id>/spec.md`，不读取、不比较也不合并遗留 main specs。
+- 校验顺序为 config → proposal → diagnosis（缺陷修复流程必需；其它流程存在时校验）→ 独立 Spec → tasks → check-decisions / reopens（若存在）→ 统一验证状态（含任务完成证据）→ review（若存在）。审核报告校验会调用同一只读验证状态：逐项核对 `## 验证证据` 的状态与当前执行记录编号，`## 补充验证` 必须引用真实当前记录；结论为「通过」时任何验证阻断（缺失、未运行、失败、过期、未决检查登记、待用户确认）都会被报告为 `review.verification-blocked`。未进入审核阶段时不因未决登记缺口报错，由 `acu verification` 报告验证阻断。
+- `validate` 支持早期阶段：只有提案、尚无 `spec.md` 或 `tasks.md` 时不会因为“还没写”失败。若出现 `verification.md` 却没有 `tasks.md`，会以 `task.missing` 明确拒绝新式跳过；每次变更进入审核/归档前必须有独立的 `spec.md` 与 `tasks.md`，验证项统一声明在 `tasks.md` 的 `## 验证项`。旧变更的 `verification.md` 只作兼容读取，不能成为新变更省略任务的先例。
 - 任务完成必须有可接受的成功证据：`acu validate` 对每个 `[x]` 任务检查其关联验证项是否曾取得符合声明的证据方式、结果通过、`需要用户确认：是` 时必须有用户确认观察的通过记录（`task.completed-without-verification-evidence`）。只有失败记录、未确认观察或工具执行绕过确认都不足够；但合法的“完成后输入变化导致证据过期”只让验证项当前状态变为 `stale`，仍保留任务完成事实，不报此错。
 - 迁移核对是独立闸门：存在 `tasks.md` 但没有新格式 `## 验证项` 且没有 `verification.md`，或当前 `review.md` 仍是旧格式时，`acu validate` 报告 `migration.required`，消息逐项说明缺少的验证项、当前证据或新审核并引导补录，退出码为 1。旧格式任务、旧文字通过、旧自动检查与旧报告不会被自动改写或升级成当前证据；旧审核只是可读的格式兼容快照，不能继续作为当前通过依据。新格式变更不会因尚未运行验证或尚无审核被误报迁移，仍按前面的正常验证阻断处理；已归档变更不参与活跃校验。
 - 任务校验拒绝依赖未完成却仍勾选为完成的下游任务（`task.completed-with-incomplete-dependency`），因此 `acu reopen` 的连带范围必须覆盖全部已完成下游；只改回上游任务而留下下游 `[x]` 的状态不能继续验收。
@@ -251,7 +251,7 @@ acu reopen --change <change-id> --task <T#> --reason <text> [--json]
 acu archive <change-id> [--json]
 ```
 
-把审核通过的活跃变更归档，并把它的规范增量合并进主规格。前置条件（任一不满足就在写文件前拒绝，退出码 1）：
+把审核通过的活跃变更原样归档；不创建或修改主规格，不合并或改写任何 Spec。前置条件（任一不满足就在写文件前拒绝，退出码 1）：
 
 - `acu/changes/<change-id>/` 存在且 `acu/archive/<change-id>/` 不存在；
 - 不缺少新验证模型产物：旧活跃变更需要迁移时以 `archive.migration-required` 拒绝，先按迁移缺口补录、重验、保留旧报告并写新审核，不能直接归档或改写旧产物绕过；
@@ -259,10 +259,10 @@ acu archive <change-id> [--json]
 - 当前 `review.md` 与 `review-history/NNN.md` 的轮次、旧阻塞关闭核对、稳定编号关系全部合法（历史缺失或旧项遗漏都拒绝归档）；
 - 审核报告与 ACU 统一计算的当前验证状态一致（`currentlyVerified` 为 true 且没有验证阻断）；证据、配置或输入在审核后变化时会以 `archive.verification-blocked` 拒绝；
 - 缺陷修复流程的 `diagnosis.md` 存在、结构有效且状态为“已修复”；
-- 适用流程包含“任务清单”时存在 `tasks.md`；只要 `tasks.md` 存在，其中每个任务必须已完成（`[x]`）；
-- 全部主规格与增量通过语法、编号唯一性与新增 / 修改 / 删除目标校验。
+- 每次变更都有 `tasks.md` 且全部任务已完成（`[x]`）；
+- 独立 `spec.md` 存在、结构合法并至少包含一条需求；不读取任何主规格。
 
-成功后：修改或新增受影响的 `acu/specs/<capability>/spec.md`（新增追加、修改原位替换、删除移除），再把整个 `acu/changes/<change-id>/` 移动到 `acu/archive/<change-id>/`。任一写入或移动失败都会恢复主规格并清理新建的空目录。
+成功后：把整个 `acu/changes/<change-id>/` 原样移动到 `acu/archive/<change-id>/`；`spec.md`、`proposal.md`、`tasks.md`、`review.md` 与证据逐字节保留。移动失败不会留下半归档写入。
 
 `--json` 成功输出：
 
@@ -271,9 +271,7 @@ acu archive <change-id> [--json]
   "version": 1,
   "ok": true,
   "changeId": "filter-bookmarks-by-tag",
-  "archivedTo": "acu/archive/filter-bookmarks-by-tag",
-  "capabilities": ["bookmarks"],
-  "mainSpecs": ["acu/specs/bookmarks/spec.md"]
+  "archivedTo": "acu/archive/filter-bookmarks-by-tag"
 }
 ```
 
@@ -284,4 +282,4 @@ acu archive <change-id> [--json]
 - [跨平台安装指南](./installation.md)
 - [工作流产物格式](../reference/artifacts.md)
 - [完整示例走查](./example.md)
-- [十一个命令参考](../reference/skills/index.md)
+- [十二个命令参考](../reference/skills/index.md)

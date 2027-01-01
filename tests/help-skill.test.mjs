@@ -119,11 +119,11 @@ describe('/acu-help 帮助技能', () => {
       '/acu-spec',
       '/acu-tasks',
       '/acu-implement',
+      '/acu-implement-with-test',
       '/acu-review',
       '/acu-commit',
       '/acu-push',
-      '小改动',
-      '规范增量',
+      '行为契约',
       '任务全部完成',
       '审核',
       '通过',
@@ -133,8 +133,8 @@ describe('/acu-help 帮助技能', () => {
     assert.match(source, /多个活跃变更[\s\S]{0,160}(?:逐个|全部|每个|分别)/, '多个活跃变更时应逐个说明');
     assert.match(
       source,
-      /小改动[\s\S]{0,160}\/acu-implement[\s\S]{0,160}\/acu-review/,
-      '小改动流程应建议实现，并在实现完成后建议 /acu-review',
+      /每次变更都经过独立的 Spec 与任务|没有“小改动”跳过路径/,
+      '帮助必须明确没有按小改动跳过 Spec 或任务的路径',
     );
   });
 
@@ -168,7 +168,7 @@ describe('/acu-help 帮助技能', () => {
       'proposal.md',
       'tasks.md',
       'review.md',
-      '规范增量',
+      '行为契约',
       '/acu-init',
       '/acu-discuss',
       '/acu-spec',
@@ -177,7 +177,6 @@ describe('/acu-help 帮助技能', () => {
       '/acu-review',
       '/acu-commit',
       '/acu-push',
-      '小改动',
       '未初始化',
       'npx ai-coding-universe init',
       '只读',

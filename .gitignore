@@ -1,6 +1,11 @@
 node_modules/
 dist/
 coverage/
+reports/
+.stryker-tmp/
+.npm-cache/
+.tmp-*
+.tmp-core-module-*
 *.tsbuildinfo
 .worktrees/
 *.tgz

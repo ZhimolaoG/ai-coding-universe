@@ -17,17 +17,14 @@ import {
   validateProposalText,
 } from '../core/proposal.js';
 import {
-  analyzeDeltaDocuments,
-  inspectDeltaSpecTree,
-  inspectMainSpecTree,
-  validateMainSpecDocuments,
-  type DeltaDocument,
-} from '../core/spec-files.js';
+  specRelativeFile,
+  validateSpecText,
+} from '../core/spec.js';
 import type { TaskItem } from '../core/tasks.js';
 import { validateReviewText } from '../core/review.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
-import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
+import { readSpecFile } from '../spec-tree.js';
 import { usageError } from '../usage.js';
 import { formatIssue, parseJsonChangeArgs } from './options.js';
 import { readReviewHistory } from './review-history.js';
@@ -388,35 +385,27 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     issues.push(...readDiagnosisIssues(cwd, id, flow !== null && isBugfixFlow(flow)));
   }
 
-  // 第三阶段：主规格基本语法与所有活跃变更的规范增量。main spec 与 config 一样
-  // 属于全仓库状态，始终校验；增量问题只报告 --change 选中的变更（未指定则全部）。
-  const specIssues: ValidationIssue[] = [];
-  const mainTree = inspectMainSpecTree(snapshotSpecDirectory(join(cwd, 'acu', 'specs')));
-  specIssues.push(...mainTree.issues);
-  const mainValidation = validateMainSpecDocuments(mainTree.documents);
-  specIssues.push(...mainValidation.issues);
-
-  const deltaDocuments: DeltaDocument[] = [];
-  const deltaPathIssues = new Map<string, readonly ValidationIssue[]>();
-  for (const id of activeIds) {
-    const inspection = inspectDeltaSpecTree(
-      id,
-      snapshotSpecDirectory(join(cwd, 'acu', 'changes', id, 'specs')),
-    );
-    deltaPathIssues.set(id, inspection.issues);
-    deltaDocuments.push(...inspection.documents);
-  }
+  // 第三阶段：每个活跃变更只有一份独立的 spec.md；需求编号只在本契约内唯一，
+  // 不读取、不维护也不合并任何全局主规格。
   for (const id of targetIds) {
-    specIssues.push(...(deltaPathIssues.get(id) ?? []));
+    const file = specRelativeFile(id);
+    const spec = readSpecFile(cwd, id, { allowMissing: true });
+    issues.push(...spec.issues);
+    if (spec.text !== null) {
+      issues.push(...validateSpecText(spec.text, { file, changeId: id }));
+    }
+    if (
+      !existsSync(join(cwd, 'acu', 'changes', id, 'tasks.md')) &&
+      existsSync(join(cwd, 'acu', 'changes', id, 'verification.md'))
+    ) {
+      issues.push({
+        code: 'task.missing',
+        file: `acu/changes/${id}/tasks.md`,
+        changeId: id,
+        message: `新变更不能用 verification.md 代替任务清单；每次变更都必须有 acu/changes/${id}/tasks.md，并把验证项声明在其中的「## 验证项」区。`,
+      });
+    }
   }
-  const deltaAnalysis = analyzeDeltaDocuments(deltaDocuments, {
-    mainSpecs: mainValidation.summaries,
-    archivedIds: readArchivedRequirementIds(cwd),
-    reportIssuesFor: targetIds,
-    reportDuplicatesFor: targetIds,
-  });
-  specIssues.push(...deltaAnalysis.issues);
-  issues.push(...specIssues);
 
   // 第四阶段：任务清单与变更级验证项声明复用同一个加载/校验入口；缺少 tasks.md
   // 时仍可走 verification.md，二者都没有时由验证状态报告缺少验证项而不是静态放过。
@@ -497,7 +486,7 @@ export function runValidate(argv: readonly string[], io: CliIo, runtime: CliRunt
     const changeNote =
       targetIds.length === 0
         ? '未发现活跃变更。'
-        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、规范增量、任务清单、检查登记决定、重开记录与审核报告合法。`;
+        : `${targetIds.length} 个活跃变更的提案、已存在的诊断记录、独立行为契约、任务清单、检查登记决定、重开记录与审核报告合法。`;
     io.out(`校验通过：acu/config.yaml 结构合法；${changeNote}\n`);
     return 0;
   }

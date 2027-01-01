@@ -50,7 +50,8 @@ export interface StatusInferenceInput {
   readonly configured: boolean;
   readonly hasProposal: boolean;
   readonly flow: string;
-  readonly hasSpecDelta: boolean;
+  /** 当前变更是否已有可读的独立行为契约 `spec.md`。 */
+  readonly hasSpec: boolean;
   readonly tasks: StatusTaskProgress | null;
   readonly reviewExists: boolean;
   readonly reviewVerdict: ReviewVerdict | null;
@@ -98,10 +99,6 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
       reason: '提案缺少「适用流程」字段；请回到 /acu-discuss 补全规模与适用流程。',
     };
   }
-  const includesSpec = flow.includes('规范设计');
-  const includesTasks = flow.includes('任务清单');
-  /** 小改动流程：不包含规范设计，也不包含任务清单。 */
-  const smallFlow = !includesSpec && !includesTasks;
   const bugfixFlow = isBugfixFlow(flow);
 
   if (input.migration?.required) {
@@ -151,42 +148,33 @@ export function inferChangeStatus(input: StatusInferenceInput): StatusInference 
     }
   }
 
-  if (!bugfixFlow && includesSpec && !input.hasSpecDelta) {
+  if (!input.hasSpec) {
     return {
       stage: '规范设计',
       next: '/acu-spec',
-      reason: '适用流程包含规范设计，但还没有规范增量；请运行 /acu-spec 编写规范增量与设计文档。',
+      reason:
+        '每次变更都必须有独立的行为契约，但还没有 spec.md；请运行 /acu-spec 编写本次需求与验收场景，不合并或改写旧规格。',
     };
   }
 
   const tasks = input.tasks;
-  if (!bugfixFlow && includesTasks && (tasks === null || tasks.total === 0)) {
+  if (tasks === null || tasks.total === 0) {
     return {
       stage: '任务清单',
       next: '/acu-tasks',
       reason:
         tasks === null
-          ? '适用流程包含任务清单，但还没有 tasks.md；请运行 /acu-tasks 拆分任务。'
+          ? '每次变更都必须有任务清单，但还没有 tasks.md；请运行 /acu-tasks 引用本次 Spec 的需求拆分任务。'
           : 'tasks.md 中还没有可执行任务；请运行 /acu-tasks 拆分任务。',
     };
   }
 
-  if (!bugfixFlow && tasks !== null && tasks.done < tasks.total) {
+  if (tasks !== null && tasks.done < tasks.total) {
     const remaining = tasks.total - tasks.done;
     return {
       stage: '实现',
       next: '/acu-implement',
       reason: `还有 ${remaining} 项任务未完成（${tasks.done}/${tasks.total}）；请继续运行 /acu-implement，全部完成后由用户运行 /acu-review 审核。`,
-    };
-  }
-
-  // 小改动流程没有规范设计与任务清单可作完成标记；还没有 review.md 时仍视为在实现阶段，
-  // 由用户在实现完成后自行运行 /acu-review。
-  if (!bugfixFlow && smallFlow && !input.reviewExists && (tasks === null || tasks.total === 0)) {
-    return {
-      stage: '实现',
-      next: '/acu-implement',
-      reason: '这是小改动流程：请按提案范围运行 /acu-implement；实现完成后由用户运行 /acu-review 审核。',
     };
   }
 

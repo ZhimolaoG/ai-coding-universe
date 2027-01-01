@@ -3,24 +3,21 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   rmdirSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { readConfiguredChecks, type ConfiguredCheck } from '../core/config.js';
 import { inspectDiagnosisText } from '../core/diagnosis.js';
 import type { ValidationIssue } from '../core/issues.js';
-import { planSpecMerge, type PlannedSpecWrite } from '../core/main-spec.js';
 import { scanMarkdown } from '../core/markdown.js';
 import { isBugfixFlow, isValidChangeId, parseProposalText } from '../core/proposal.js';
 import { inspectReviewText } from '../core/review.js';
-import { inspectDeltaSpecTree, inspectMainSpecTree } from '../core/spec-files.js';
+import { specRelativeFile, validateSpecText } from '../core/spec.js';
 import { parseTasks } from '../core/tasks.js';
 import type { CliIo } from '../io.js';
 import type { CliRuntime } from '../runtime.js';
-import { readArchivedRequirementIds, snapshotSpecDirectory } from '../spec-tree.js';
+import { readSpecFile } from '../spec-tree.js';
 import { reasonOf, usageError } from '../usage.js';
 import { formatIssues, type ParseResult } from './options.js';
 import { readReviewHistory } from './review-history.js';
@@ -87,104 +84,39 @@ function readChecks(cwd: string): readonly ConfiguredCheck[] {
 
 const UNCHECKED_TASK_PATTERN = /^\s*[-*+]\s+\[\s\]/u;
 
-interface AppliedWrite {
-  readonly target: string;
-  readonly originalBytes: Buffer | null;
-}
-
 /**
- * 把内存中已算好的主规格写入磁盘，再移动变更目录。
- * 任一写入或移动失败都恢复已改动的主规格并清理新建的空目录；返回失败原因。
+ * 归档只把完整变更目录原样移动到 acu/archive/<change-id>/。
+ * 没有主规格写入，也不合并、不改写或删除任何变更产物。
  */
-function applyArchive(
+function moveToArchive(
   cwd: string,
   changeId: string,
-  writes: readonly PlannedSpecWrite[],
 ): { readonly ok: true } | { readonly ok: false; readonly message: string } {
-  const applied: AppliedWrite[] = [];
-  const createdDirectories: string[] = [];
-
-  const mkdirTracked = (directory: string): void => {
-    const missing: string[] = [];
-    let current = directory;
-    while (!existsSync(current)) {
-      missing.push(current);
-      const parent = dirname(current);
-      if (parent === current) {
-        break;
-      }
-      current = parent;
-    }
-    mkdirSync(directory, { recursive: true });
-    for (const created of [...missing].reverse()) {
-      createdDirectories.push(created);
-    }
-  };
-
-  const rollbackFiles = (): string[] => {
-    const failures: string[] = [];
-    for (const entry of [...applied].reverse()) {
-      try {
-        if (entry.originalBytes === null) {
-          rmSync(entry.target, { force: true });
-        } else {
-          const temporary = `${entry.target}.acu-restore-${process.pid}.tmp`;
-          writeFileSync(temporary, entry.originalBytes);
-          renameSync(temporary, entry.target);
-        }
-      } catch (error) {
-        failures.push(`${entry.target}：${reasonOf(error)}`);
-      }
-    }
-    return failures;
-  };
-
-  const rollbackDirectories = (): void => {
-    for (const directory of [...createdDirectories].reverse()) {
-      try {
-        rmdirSync(directory);
-      } catch {
-        // 只清理本次新建且仍为空的目录；非空目录留给用户检查。
-      }
-    }
-  };
-
+  const sourceDirectory = join(cwd, 'acu', 'changes', changeId);
+  const archiveDirectory = join(cwd, 'acu', 'archive');
+  const destination = join(archiveDirectory, changeId);
+  let createdArchiveDirectory = false;
   try {
-    for (const write of writes) {
-      const target = join(cwd, ...write.file.split('/'));
-      const directory = dirname(target);
-      mkdirTracked(directory);
-      const originalBytes = existsSync(target) ? readFileSync(target) : null;
-      const temporary = join(directory, `.spec.md.acu-archive-${process.pid}.tmp`);
-      try {
-        writeFileSync(temporary, write.text, 'utf8');
-        renameSync(temporary, target);
-      } catch (error) {
-        rmSync(temporary, { force: true });
-        throw error;
-      }
-      applied.push({ target, originalBytes });
+    if (!existsSync(archiveDirectory)) {
+      mkdirSync(archiveDirectory, { recursive: true });
+      createdArchiveDirectory = true;
     }
-
-    const sourceDirectory = join(cwd, 'acu', 'changes', changeId);
-    const archiveDirectory = join(cwd, 'acu', 'archive');
-    const destination = join(archiveDirectory, changeId);
-    mkdirTracked(archiveDirectory);
     if (existsSync(destination)) {
       throw new Error(`归档目标已存在：acu/archive/${changeId}`);
     }
     renameSync(sourceDirectory, destination);
     return { ok: true };
   } catch (error) {
-    const rollbackFailures = rollbackFiles();
-    rollbackDirectories();
-    const rollbackNote =
-      rollbackFailures.length === 0
-        ? '本次已写入的主规格改动已全部恢复原样。'
-        : `回滚未完全成功，请人工检查：${rollbackFailures.join('；')}。`;
+    if (createdArchiveDirectory) {
+      try {
+        rmdirSync(archiveDirectory);
+      } catch {
+        // 只清理本次新建且仍为空的归档目录；非空目录留给用户检查。
+      }
+    }
     return {
       ok: false,
-      message: `归档写入失败：${reasonOf(error)}。${rollbackNote}`,
+      message: `归档移动失败：${reasonOf(error)}。原变更目录保持不变，归档没有合并或写入任何规范。`,
     };
   }
 }
@@ -314,8 +246,6 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
       `变更提案 ${proposalFile} 缺少「适用流程」字段，无法确认是否要求任务清单，不能归档。`,
     );
   }
-  const requiresTasks = flow.includes('任务清单');
-
   // ── 缺陷修复：诊断记录必须完整且已修复，才能进入审核后的归档 ──────────
   if (isBugfixFlow(flow)) {
     const diagnosisFile = `${relativeChange}/diagnosis.md`;
@@ -347,7 +277,7 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
     }
   }
 
-  // ── 任务清单：流程要求时必须存在；存在时全部任务必须已完成 ──────────
+  // ── 任务清单：每次变更都必须有，且全部任务必须已完成 ────────────────
   const tasksFile = `${relativeChange}/tasks.md`;
   const tasksText = readRegularText(join(changeDirectory, 'tasks.md'));
   if (tasksText === null) {
@@ -357,12 +287,10 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
         `无法读取任务清单 ${tasksFile}：它必须是可读的普通文件，不能归档。`,
       );
     }
-    if (requiresTasks) {
-      return reject(
-        'archive.missing-tasks',
-        `适用流程包含「任务清单」，但缺少 ${tasksFile}；请先运行 /acu-tasks 拆分任务、实现并勾选全部任务后再归档。`,
-      );
-    }
+    return reject(
+      'archive.missing-tasks',
+      `每次变更都必须有任务清单，但缺少 ${tasksFile}；请先运行 /acu-tasks 引用本次行为契约拆分任务、实现并勾选全部任务后再归档。`,
+    );
   } else {
     const tasks = parseTasks(tasksText);
     const undone = tasks.filter((task) => !task.done);
@@ -380,38 +308,26 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
         `任务尚未全部完成，不能归档：${detail}。请继续 /acu-implement 完成并验证全部任务，更新 tasks.md 后再归档。`,
       );
     }
-    if (requiresTasks && tasks.length === 0) {
+    if (tasks.length === 0) {
       return reject(
         'archive.tasks-empty',
-        `适用流程包含「任务清单」，但 ${tasksFile} 中没有任何任务；请先运行 /acu-tasks 拆分任务并完成全部任务后再归档。`,
+        `${tasksFile} 中没有任何任务；请先运行 /acu-tasks 拆分任务并完成全部任务后再归档。`,
       );
     }
   }
 
-  // ── 主规格与规范增量：读取后在内存中完成全部合并校验 ────────────────
-  const mainTree = inspectMainSpecTree(snapshotSpecDirectory(join(cwd, 'acu', 'specs')));
-  const deltaTree = inspectDeltaSpecTree(
-    changeId,
-    snapshotSpecDirectory(join(cwd, 'acu', 'changes', changeId, 'specs')),
-  );
-  if (mainTree.issues.length > 0 || deltaTree.issues.length > 0) {
+  // ── 行为契约：本次变更必须有一份合法、独立的 spec.md ─────────────────
+  const specFile = specRelativeFile(changeId);
+  const spec = readSpecFile(cwd, changeId);
+  const specIssues: ValidationIssue[] =
+    spec.text === null
+      ? [...spec.issues]
+      : [...spec.issues, ...validateSpecText(spec.text, { file: specFile, changeId })];
+  if (specIssues.length > 0 || spec.text === null) {
     return reject(
-      'archive.invalid-spec-paths',
-      '主规格或规范增量的目录结构不合法，不能安全合并；未修改任何文件：',
-      [...mainTree.issues, ...deltaTree.issues],
-    );
-  }
-  const plan = planSpecMerge({
-    changeId,
-    mainSpecs: mainTree.documents,
-    deltas: deltaTree.documents,
-    archivedIds: readArchivedRequirementIds(cwd),
-  });
-  if (plan.issues.length > 0) {
-    return reject(
-      'archive.merge-invalid',
-      '规范增量合并校验失败，不能归档；未修改任何文件：',
-      plan.issues,
+      'archive.spec-invalid',
+      `行为契约不合格，不能归档；未修改任何变更文件（${specFile}）：`,
+      specIssues,
     );
   }
 
@@ -448,12 +364,11 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
     );
   }
 
-  const applied = applyArchive(cwd, changeId, plan.writes);
+  const applied = moveToArchive(cwd, changeId);
   if (!applied.ok) {
-    return reject('archive.write-failed', applied.message);
+    return reject('archive.move-failed', applied.message);
   }
 
-  const mergedCapabilities = plan.writes.map((write) => write.capability);
   if (options.json) {
     io.out(
       `${JSON.stringify(
@@ -462,8 +377,6 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
           ok: true,
           changeId,
           archivedTo: relativeArchive,
-          capabilities: mergedCapabilities,
-          mainSpecs: plan.writes.map((write) => write.file),
         },
         null,
         2,
@@ -473,14 +386,7 @@ export function runArchive(argv: readonly string[], io: CliIo, runtime: CliRunti
   }
 
   const summaryLines = [`归档成功：${changeId}`];
-  if (plan.writes.length > 0) {
-    summaryLines.push(
-      `已合并 ${mergedCapabilities.length} 个能力的规范增量到主规格：${mergedCapabilities.join('、')}。`,
-    );
-    summaryLines.push(`更新的主规格：${plan.writes.map((write) => write.file).join('、')}。`);
-  } else {
-    summaryLines.push('没有需要写入的主规格变化（无规范增量或增量为空）。');
-  }
+  summaryLines.push(`已保留独立行为契约：${specFile}（未合并、未改写）。`);
   summaryLines.push(`变更目录已移动到：${relativeArchive}`);
   io.out(`${summaryLines.join('\n')}\n`);
   return 0;

@@ -66,7 +66,7 @@ describe('acu init：受管内容、幂等与冲突保护', () => {
 
     project.write('acu/config.yaml', 'version: 1\nlanguage: zh-CN\nproject:\n  name: keep\n  summary: keep\n');
     project.write('acu/constitution.md', '# 项目原则\n\n保留我。\n');
-    project.write('acu/specs/auth/spec.md', '# 认证 规范增量\n');
+    project.write('acu/specs/auth/spec.md', '# 认证 行为契约\n');
     project.write('acu/changes/demo-change/proposal.md', '# 演示提案\n\n保留我。\n');
     project.write('acu/archive/old-change/proposal.md', '# 旧提案\n');
     project.write('README.md', '# 用户 README\n');

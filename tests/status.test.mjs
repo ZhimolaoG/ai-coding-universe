@@ -15,9 +15,8 @@ const MEDIUM_FLOW = '需求讨论 → 规范设计 → 任务清单 → 实现 �
 const SMALL_FLOW = '需求讨论 → 实现 → 审核 → 提交';
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -182,7 +181,7 @@ function reviewText(template, id) {
 }
 
 /**
- * 摆放一个活跃变更：默认处于中等流程且已有规范增量。
+ * 摆放一个活跃变更：默认处于中等流程且已有行为契约。
  * tasks 传 null 表示不写 tasks.md；review 传 '通过' / '阻塞' 时写 review.md。
  */
 function writeChange(
@@ -199,7 +198,7 @@ function writeChange(
 ) {
   project.write(`acu/changes/${id}/proposal.md`, proposalText({ id, title, size, flow }));
   if (delta) {
-    project.write(`acu/changes/${id}/specs/auth/spec.md`, DELTA);
+    project.write(`acu/changes/${id}/spec.md`, DELTA);
   }
   if (tasks !== null) {
     project.write(`acu/changes/${id}/tasks.md`, tasksText(tasks));
@@ -549,7 +548,7 @@ describe('acu status', () => {
     }
   });
 
-  it('流程含规范设计但还没有规范增量时建议 /acu-spec', () => {
+  it('流程含规范设计但还没有行为契约时建议 /acu-spec', () => {
     const project = createTempProject();
     try {
       project.write('acu/config.yaml', CONFIG);
@@ -558,7 +557,7 @@ describe('acu status', () => {
       const change = statusOf(project, 'add-login');
       assert.equal(change.stage, '规范设计');
       assert.equal(change.next, '/acu-spec');
-      assert.match(change.reason, /规范增量/);
+      assert.match(change.reason, /行为契约/);
 
       const text = project.run(['status']);
       assert.match(text.stdout, /\/acu-spec/);
@@ -757,44 +756,78 @@ describe('acu status', () => {
     }
   });
 
-  it('小改动流程：提案后建议 /acu-implement，并在理由中提示实现完成后由用户运行 /acu-review', () => {
+  it('小规模变更同样必须新建行为契约与任务，不能按规模跳过', () => {
     const project = createTempProject();
     try {
       project.write('acu/config.yaml', CONFIG);
       writeChange(project, {
         id: 'fix-typo',
-        title: '修正文案错别字',
         size: '小',
         flow: SMALL_FLOW,
         delta: false,
         tasks: null,
       });
-
-      const change = statusOf(project, 'fix-typo');
-      assert.equal(change.stage, '实现');
-      assert.equal(change.next, '/acu-implement');
+      let change = statusOf(project, 'fix-typo');
+      assert.equal(change.stage, '规范设计');
+      assert.equal(change.next, '/acu-spec');
       assert.equal(change.tasks, null);
-      assert.match(change.reason, /小改动/);
-      assert.match(change.reason, /\/acu-review/, '理由应提示实现完成后运行 /acu-review');
+      assert.match(change.reason, /每次变更都必须有独立的行为契约/);
 
-      const text = project.run(['status']);
-      assert.match(text.stdout, /\/acu-implement/);
-      assert.match(text.stdout, /\/acu-review/);
+      writeChange(project, {
+        id: 'fix-typo',
+        size: '小',
+        flow: SMALL_FLOW,
+        delta: true,
+        tasks: null,
+      });
+      change = statusOf(project, 'fix-typo');
+      assert.equal(change.stage, '任务清单');
+      assert.equal(change.next, '/acu-tasks');
+      assert.match(change.reason, /每次变更都必须有任务清单/);
+
+      writeChange(project, {
+        id: 'fix-typo',
+        size: '小',
+        flow: SMALL_FLOW,
+        delta: true,
+        tasks: [true, true],
+      });
+      change = statusOf(project, 'fix-typo');
+      assert.equal(change.stage, '审核');
+      assert.equal(change.next, '/acu-review');
+      assert.deepEqual(change.tasks, { done: 2, total: 2 });
     } finally {
       project.cleanup();
     }
   });
 
-  it('小改动流程：审核阻塞时建议 /acu-review，审核通过后建议 /acu-commit', () => {
+  it('有未完成任务时建议 /acu-implement，全部完成但无审核时建议 /acu-review', () => {
+    const project = createTempProject();
+    try {
+      project.write('acu/config.yaml', CONFIG);
+      writeChange(project, { id: 'fix-typo', delta: true, tasks: [true, false] });
+      let change = statusOf(project, 'fix-typo');
+      assert.equal(change.stage, '实现');
+      assert.equal(change.next, '/acu-implement');
+      assert.match(change.reason, /还有 1 项任务未完成/);
+
+      writeChange(project, { id: 'fix-typo', delta: true, tasks: [true, true] });
+      change = statusOf(project, 'fix-typo');
+      assert.equal(change.stage, '审核');
+      assert.equal(change.next, '/acu-review');
+    } finally {
+      project.cleanup();
+    }
+  });
+
+  it('审核阻塞时建议 /acu-review；通过且有当前验证证据时建议 /acu-commit', () => {
     const blocked = createTempProject();
     try {
       blocked.write('acu/config.yaml', CONFIG);
       writeChange(blocked, {
         id: 'fix-typo',
-        size: '小',
-        flow: SMALL_FLOW,
-        delta: false,
-        tasks: null,
+        delta: true,
+        tasks: [true, true],
         review: '阻塞',
       });
       const blockedChange = statusOf(blocked, 'fix-typo');
@@ -809,30 +842,10 @@ describe('acu status', () => {
       passed.write('acu/config.yaml', CONFIG);
       writeChange(passed, {
         id: 'fix-typo',
-        size: '小',
-        flow: SMALL_FLOW,
-        delta: false,
-        tasks: null,
-        review: '通过',
+        delta: true,
+        tasks: [true, true],
+        review: null,
       });
-      passed.write(
-        'acu/changes/fix-typo/verification.md',
-        [
-          '# 变更验证项：fix-typo',
-          '',
-          '## 验证项',
-          '',
-          '### V1 文案行为回归',
-          '',
-          '- 证据方式：工具执行',
-          '- 命令：node -e "process.exit(0)"',
-          '- 通过标准：运行声明命令，退出码为 0。',
-          '- 关联任务：无',
-          '- 对应需求：无',
-          '- 验收依据：提案预期结果：用户可以使用这个能力。',
-          '',
-        ].join('\n'),
-      );
       const verified = passed.run([
         'verify',
         '--change',
@@ -854,28 +867,6 @@ describe('acu status', () => {
       assert.equal(passedChange.next, '/acu-commit');
     } finally {
       passed.cleanup();
-    }
-  });
-
-  it('小改动流程中也存在 tasks.md 且全部任务已完成时，建议 /acu-review', () => {
-    const project = createTempProject();
-    try {
-      project.write('acu/config.yaml', CONFIG);
-      writeChange(project, {
-        id: 'fix-typo',
-        size: '小',
-        flow: SMALL_FLOW,
-        delta: false,
-        tasks: [true, true],
-        review: null,
-      });
-
-      const change = statusOf(project, 'fix-typo');
-      assert.equal(change.stage, '审核');
-      assert.equal(change.next, '/acu-review');
-      assert.deepEqual(change.tasks, { done: 2, total: 2 });
-    } finally {
-      project.cleanup();
     }
   });
 });

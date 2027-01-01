@@ -1,13 +1,13 @@
 # 第一版范围与后续计划
 
-ACU 聚焦一件事：把一套中文优先、可移植的 AI 编程工作流做成可以立即使用、可以验证的十一个入口技能、一个轻量 CLI 与中文文档站。
+ACU 聚焦一件事：把一套中文优先、可移植的 AI 编程工作流做成可以立即使用、可以验证的十二个入口技能、一个轻量 CLI 与中文文档站。
 
 ## 第一版包含
 
-- 十一个入口技能：`/acu-init`、`/acu-discuss`、`/acu-spec`、`/acu-prototype`、`/acu-tasks`、`/acu-implement`、`/acu-bugfix`、`/acu-review`、`/acu-commit`、`/acu-push`、`/acu-help`。
-- 症状驱动的缺陷修复路径：`/acu-bugfix` 从异常日志或现象出发，写入 `proposal.md` 与 `diagnosis.md`，完成最小修复与回归保护后仍需审核与提交。
+- 十二个入口技能：`/acu-init`、`/acu-discuss`、`/acu-spec`、`/acu-prototype`、`/acu-tasks`、`/acu-implement`、`/acu-implement-with-test`、`/acu-bugfix`、`/acu-review`、`/acu-commit`、`/acu-push`、`/acu-help`。
+- 症状驱动的缺陷修复路径：`/acu-bugfix` 从异常日志或现象出发，同样写入本次独立 `spec.md` 与 `tasks.md`，并额外保留 `diagnosis.md`；完成最小修复与回归保护后仍需审核与提交。
 - `acu` CLI：`init`、`update`、`validate`、`status`、`verification`、`verify`、`observe`、`check-decision`、`archive`，以及 `--help`、`--version`。
-- 长期主规格 + 变更提案 + 规范增量 + 归档合并的模型。
+- 每次变更独立：需求记录 `proposal.md`、独立行为契约 `spec.md`、任务 `tasks.md`，原样归档；不维护主规格，不合并 Spec。代码是唯一事实源，任务须指定覆盖率门槛（默认 100%）与变异测试要求。
 - 七个内置平台的安装映射与手动复制兼容。
 - 中文 README、VitePress 文档站与 MIT 许可证。
 
@@ -23,7 +23,7 @@ ACU 聚焦一件事：把一套中文优先、可移植的 AI 编程工作流做
 | 外部 issue tracker 集成 | 不对接 GitHub Issues、Linear 等外部追踪器；规格与变更保存在仓库 Markdown 中。 |
 | 平台专属插件 | 不为任何平台提供专属插件包或 vendor manifest；只发布开放 Agent Skills 标准技能。 |
 | 服务器、Web UI | 不提供服务器、Web 管理界面或后台任务运行器；全部状态在仓库文件中。 |
-| 自动模式 | Agent 不得自动进入下一阶段；十一个入口都仅由用户显式调用，并在阶段闸门等待确认。 |
+| 自动模式 | Agent 不得自动进入下一阶段；十二个入口都仅由用户显式调用，并在阶段闸门等待确认。 |
 | 英文文档 | 第一版只提供中文文档；命令名、文件格式标识与字段名保留英文。 |
 
 另外，当前版本不会：

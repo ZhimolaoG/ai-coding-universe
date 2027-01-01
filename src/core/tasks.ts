@@ -27,9 +27,9 @@ export interface TaskItem {
 export interface TaskValidationContext {
   readonly file: string;
   readonly changeId?: string;
-  /** 该变更规范增量中新增与修改的需求编号。 */
+  /** 该变更独立行为契约中本次新增的全部需求编号。 */
   readonly activeRequirements: readonly string[];
-  /** 该变更规范增量中删除的需求编号；不得被任务引用。 */
+  /** 兼容旧调用方的空集合；新契约不包含删除操作。 */
   readonly removedRequirements?: readonly string[];
 }
 
@@ -341,7 +341,7 @@ export function validateTasksText(text: string, context: TaskValidationContext):
             issueFor(
               context,
               'task.unknown-requirement',
-              `任务 ${task.id} 的对应需求 ${requirement} 不存在于本变更规范增量的新增或修改需求中；请先补全规范增量或修正引用。`,
+              `任务 ${task.id} 的对应需求 ${requirement} 不存在于本变更的 spec.md 中；请先补全本次行为契约或修正引用。`,
               requirementField.line,
             ),
           );
@@ -434,7 +434,7 @@ export function validateTasksText(text: string, context: TaskValidationContext):
       issueFor(
         context,
         'task.uncovered-requirement',
-        `规范增量中的需求 ${requirement} 未被任何任务引用；每个新增或修改需求都必须至少被一个任务的「对应需求：」覆盖。`,
+        `行为契约中的需求 ${requirement} 未被任何任务引用；本次 spec.md 的每条需求都必须至少被一个任务的「对应需求：」覆盖。`,
         1,
       ),
     );

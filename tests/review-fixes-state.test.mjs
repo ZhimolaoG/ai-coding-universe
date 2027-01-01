@@ -50,9 +50,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -118,7 +117,7 @@ function createProject({ tasks = tasksDocument(), files = {}, withDelta = true }
   project.write('acu/config.yaml', VALID_CONFIG);
   project.write('acu/changes/add-login/proposal.md', PROPOSAL);
   if (withDelta) {
-    project.write('acu/changes/add-login/specs/auth/spec.md', DELTA);
+    project.write('acu/changes/add-login/spec.md', DELTA);
   }
   if (tasks !== null) {
     project.write('acu/changes/add-login/tasks.md', tasks);
@@ -254,57 +253,6 @@ function tasklessItem({
   ].join('\n');
 }
 
-function diagnosisText() {
-  return [
-    '# 缺陷诊断：add-login',
-    '',
-    '- 状态：已修复',
-    '',
-    '## 症状与期望',
-    '',
-    '- 症状：登录偶发超时并返回 500。',
-    '- 期望：既有登录场景成功。',
-    '',
-    '## 反馈回路',
-    '',
-    '- 命令：`node tests/repro.mjs`',
-    '- 位置：`tests/repro.mjs`',
-    '- 断言：登录不超时且返回成功。',
-    '- 修复前结果：失败，退出码 1。',
-    '- 收紧：固定种子并隔离网络。',
-    '- 复现率：每次。',
-    '',
-    '## 复现与最小化',
-    '',
-    '只保留过期的 token 与一次登录请求。',
-    '',
-    '## 假设与证据',
-    '',
-    '1. **H1**：如果刷新分支读取过期状态，那么清理过期状态会让缺陷消失。结果：证实。',
-    '2. **H2**：如果是网络超时，那么禁网后仍应失败。结果：证伪。',
-    '3. **H3**：如果是配置错误，那么最小配置仍会失败。结果：证伪。',
-    '',
-    '## 根因',
-    '',
-    '刷新分支读取了过期状态，代码位置 src/login.ts。',
-    '',
-    '## 修复与回归保护',
-    '',
-    '针对根因清理过期状态；保留 tests/repro.mjs 作为回归测试。',
-    '',
-    '## 验证',
-    '',
-    '- 回归测试：`node tests/repro.mjs`；修复前：失败；修复后：通过。',
-    '- 原始反馈回路：`node tests/repro.mjs`；修复后：通过。',
-    '- 项目检查：未配置。',
-    '',
-    '## 清理',
-    '',
-    '调试日志与临时探针均已删除。',
-    '',
-  ].join('\n');
-}
-
 describe('审查修复 D：用户确认要求独立于证据方式', () => {
   it('需要用户确认的验证项不能被工具执行或未确认观察绕过，只有确认后的观察证据通过', () => {
     const project = createProject({
@@ -401,54 +349,29 @@ describe('审查修复 D：用户确认要求独立于证据方式', () => {
   });
 });
 
-describe('审查修复 E：不创建任务清单的变更也能声明并验证', () => {
-  it('跳过任务清单的小改动通过 verification.md 声明验收依据，能验证、审核、校验并归档', () => {
-    const project = createProject({
-      tasks: null,
-      withDelta: false,
-      files: { 'src/app.js': 'export const message = "fixed";\n' },
-    });
+describe('审查修复 E：每次变更都必须有独立行为契约与任务清单', () => {
+  it('小改动只写 proposal 与 verification.md 不再合法：validate 要求 tasks.md', () => {
+    const project = createProject({ tasks: null, withDelta: false });
     try {
       project.write('acu/changes/add-login/proposal.md', proposalWithFlow(SMALL_FLOW));
       project.write(
         'acu/changes/add-login/verification.md',
         changeVerificationText({ items: [tasklessItem()] }),
       );
-      const validated = project.run(['validate', '--change', 'add-login']);
-      assert.equal(validated.status, 0, validated.stderr);
-      const verified = runVerify(project, 'V1');
-      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
-      const { result, state } = stateOf(project);
-      assert.equal(result.status, 0, result.stdout);
-      assert.equal(state.currentlyVerified, true);
-      assert.equal(itemOf(state, 'V1').status, 'passed');
-      assert.equal(state.taskCompletion.state, 'not-declared');
-
-      project.write(
-        'acu/changes/add-login/review.md',
-        reviewText({
-          basis: '已逐条核对提案的预期结果与范围：用户输入正确的邮箱与密码后可以进入工作台。',
-        }),
-      );
-      const afterReview = project.run(['validate', '--change', 'add-login']);
-      assert.equal(afterReview.status, 0, afterReview.stderr);
-      const status = project.run(['status', '--json', '--change', 'add-login']);
-      assert.equal(status.status, 0);
-      assert.equal(JSON.parse(status.stdout).changes[0].next, '/acu-commit');
-      const archived = project.run(['archive', 'add-login', '--json']);
-      assert.equal(archived.status, 0, archived.stderr);
-      assert.equal(project.exists('acu/changes/add-login'), false);
+      const result = project.run(['validate', '--change', 'add-login', '--json']);
+      assert.equal(result.status, 1);
+      const codes = JSON.parse(result.stdout).issues.map((issue) => issue.code);
+      assert.ok(codes.includes('task.missing'), codes.join(','));
     } finally {
       project.cleanup();
     }
   });
 
-  it('缺陷修复流程在没有 tasks.md 时通过 verification.md 声明并可用诊断记录作为验收依据', () => {
+  it('缺陷修复保留诊断记录，但同样必须有 spec.md 与 tasks.md，不能靠 verification.md 绕过', () => {
     const project = createTempProject();
     try {
       project.write('acu/config.yaml', VALID_CONFIG);
       project.write('acu/changes/add-login/proposal.md', proposalWithFlow(BUGFIX_FLOW));
-      project.write('acu/changes/add-login/diagnosis.md', diagnosisText());
       project.write(
         'acu/changes/add-login/verification.md',
         changeVerificationText({
@@ -459,136 +382,10 @@ describe('审查修复 E：不创建任务清单的变更也能声明并验证',
           ],
         }),
       );
-      project.write('src/login.ts', 'export const fixed = true;\n');
-      const validated = project.run(['validate', '--change', 'add-login']);
-      assert.equal(validated.status, 0, validated.stderr);
-      const verified = runVerify(project, 'V1');
-      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
-      project.write(
-        'acu/changes/add-login/review.md',
-        reviewText({
-          evidence: '- V1：当前通过；证据：E1（执行记录，退出码 0）。',
-          basis: '已逐条核对提案的预期结果与诊断记录：原始登录场景成功，回归测试通过。',
-        }),
-      );
-      const afterReview = project.run(['validate', '--change', 'add-login']);
-      assert.equal(afterReview.status, 0, afterReview.stderr);
-      const archived = project.run(['archive', 'add-login', '--json']);
-      assert.equal(archived.status, 0, archived.stderr);
-      assert.equal(project.exists('acu/archive/add-login/verification.md'), true);
-    } finally {
-      project.cleanup();
-    }
-  });
-
-  it('没有验证项声明时审核不能通过；verification.md 缺失验收依据或依据不可核对会被 validate 拒绝', () => {
-    const project = createProject({ tasks: null, withDelta: false });
-    try {
-      project.write('acu/changes/add-login/proposal.md', proposalWithFlow(SMALL_FLOW));
-      project.write(
-        'acu/changes/add-login/review.md',
-        reviewText({
-          basis: '已逐条核对提案的预期结果与范围。',
-        }),
-      );
-      const missing = project.run(['validate', '--change', 'add-login', '--json']);
-      assert.equal(missing.status, 1);
-      const missingCodes = JSON.parse(missing.stdout).issues.map((issue) => issue.code);
-      assert.ok(missingCodes.includes('review.verification-blocked'), missingCodes.join(','));
-
-      project.write(
-        'acu/changes/add-login/verification.md',
-        changeVerificationText({
-          items: [tasklessItem({ basis: '我觉得已经修好了' })],
-        }),
-      );
-      const invalidBasis = project.run(['validate', '--change', 'add-login', '--json']);
-      assert.equal(invalidBasis.status, 1);
-      const codes = JSON.parse(invalidBasis.stdout).issues.map((issue) => issue.code);
-      assert.ok(
-        codes.includes('verification.invalid-acceptance-basis'),
-        codes.join(','),
-      );
-
-      project.write(
-        'acu/changes/add-login/verification.md',
-        changeVerificationText({
-          items: [
-            tasklessItem().replace(
-              '- 验收依据：提案预期结果：用户输入正确的邮箱与密码后可以进入工作台。\n',
-              '',
-            ),
-          ],
-        }),
-      );
-      const missingBasis = project.run(['validate', '--change', 'add-login', '--json']);
-      assert.equal(missingBasis.status, 1);
-      assert.ok(
-        JSON.parse(missingBasis.stdout).issues.some(
-          (issue) => issue.code === 'verification.missing-acceptance-basis',
-        ),
-      );
-    } finally {
-      project.cleanup();
-    }
-  });
-
-  it('旧任务清单没有验证项区时可用 verification.md 补录并继续引用原任务', () => {
-    const legacyTasks = [
-      '# 任务清单：add-login',
-      '',
-      '- [x] **T1** 建立登录表单的校验规则',
-      '  - 对应需求：REQ-AUTH-001',
-      '  - 依赖：无',
-      '  - 验证：运行验证项的命令并核对结果。',
-      '',
-    ].join('\n');
-    const project = createProject({ tasks: legacyTasks });
-    try {
-      project.write(
-        'acu/changes/add-login/verification.md',
-        changeVerificationText({
-          taskless: false,
-          items: [
-            [
-              '### V1 登录表单校验通过',
-              '',
-              '- 证据方式：工具执行',
-              `- 命令：${SUCCESS_COMMAND}`,
-              '- 通过标准：运行声明命令，退出码为 0。',
-              '- 关联任务：T1',
-              '- 对应需求：REQ-AUTH-001',
-              '',
-            ].join('\n'),
-          ],
-        }),
-      );
-      const verified = runVerify(project, 'V1');
-      assert.equal(verified.status, 0, `${verified.stdout}${verified.stderr}`);
-      const validated = project.run(['validate', '--change', 'add-login']);
-      assert.equal(validated.status, 0, validated.stderr);
-      const { state } = stateOf(project);
-      assert.equal(state.migration.required, false, 'verification.md 补齐声明后不应再要求迁移');
-      assert.equal(itemOf(state, 'V1').status, 'passed');
-    } finally {
-      project.cleanup();
-    }
-  });
-
-  it('tasks.md 与 verification.md 同时声明验证项时 validate 拒绝重复来源', () => {
-    const project = createProject();
-    try {
-      project.write(
-        'acu/changes/add-login/verification.md',
-        changeVerificationText({ items: [tasklessItem()] }),
-      );
-      const validated = project.run(['validate', '--change', 'add-login', '--json']);
-      assert.equal(validated.status, 1);
-      assert.ok(
-        JSON.parse(validated.stdout).issues.some(
-          (issue) => issue.code === 'verification.duplicate-declaration',
-        ),
-      );
+      const result = project.run(['validate', '--change', 'add-login', '--json']);
+      assert.equal(result.status, 1);
+      const codes = JSON.parse(result.stdout).issues.map((issue) => issue.code);
+      assert.ok(codes.includes('task.missing'), codes.join(','));
     } finally {
       project.cleanup();
     }
@@ -739,23 +536,12 @@ describe('审查修复 F：统一只读状态与 status 消费验证状态', () 
 
   it('审核通过后源码变化使证据过期时，status 不得建议 /acu-commit', () => {
     const project = createProject({
-      tasks: null,
-      withDelta: false,
+      tasks: tasksDocument({ tasks: taskBlock({ status: 'x' }) }),
       files: { 'src/app.js': 'export const message = "fixed";\n' },
     });
     try {
-      project.write('acu/changes/add-login/proposal.md', proposalWithFlow(SMALL_FLOW));
-      project.write(
-        'acu/changes/add-login/verification.md',
-        changeVerificationText({ items: [tasklessItem()] }),
-      );
       assert.equal(runVerify(project, 'V1').status, 0);
-      project.write(
-        'acu/changes/add-login/review.md',
-        reviewText({
-          basis: '已逐条核对提案的预期结果与范围：用户输入正确的邮箱与密码后可以进入工作台。',
-        }),
-      );
+      project.write('acu/changes/add-login/review.md', reviewText());
       let status = JSON.parse(
         project.run(['status', '--json', '--change', 'add-login']).stdout,
       ).changes[0];
@@ -774,15 +560,11 @@ describe('审查修复 F：统一只读状态与 status 消费验证状态', () 
   });
 
   it('没有验证项声明与证据时，即使审核报告写通过也不得建议 /acu-commit', () => {
-    const project = createProject({ tasks: null, withDelta: false });
+    const project = createProject({
+      tasks: tasksDocument({ tasks: taskBlock({ status: 'x' }), items: [] }),
+    });
     try {
-      project.write('acu/changes/add-login/proposal.md', proposalWithFlow(SMALL_FLOW));
-      project.write(
-        'acu/changes/add-login/review.md',
-        reviewText({
-          basis: '已逐条核对提案的预期结果与范围。',
-        }),
-      );
+      project.write('acu/changes/add-login/review.md', reviewText());
       const before = project.snapshot();
       const result = project.run(['status', '--json', '--change', 'add-login']);
       assert.equal(result.status, 0);

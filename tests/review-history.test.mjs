@@ -55,9 +55,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -96,7 +95,7 @@ function createHistoryProject() {
   const project = createTempProject();
   project.write('acu/config.yaml', BASE_CONFIG);
   project.write(`acu/changes/${CHANGE_ID}/proposal.md`, PROPOSAL);
-  project.write(`acu/changes/${CHANGE_ID}/specs/auth/spec.md`, DELTA);
+  project.write(`acu/changes/${CHANGE_ID}/spec.md`, DELTA);
   project.write(`acu/changes/${CHANGE_ID}/tasks.md`, TASKS);
   const verified = project.run(['verify', '--change', CHANGE_ID, '--item', 'V1', '--json']);
   assert.equal(verified.status, 0, `夹具应能生成当前执行记录 E1：${verified.stdout}${verified.stderr}`);

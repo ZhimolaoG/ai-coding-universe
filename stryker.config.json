@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "mutate": ["src/core/spec.ts"],
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node tests/archive-core.test.mjs"
+  },
+  "coverageAnalysis": "off",
+  "concurrency": 1,
+  "timeoutMS": 20000,
+  "reporters": ["clear-text", "progress", "json"],
+  "thresholds": {
+    "high": 100,
+    "low": 99,
+    "break": 99
+  }
+}

@@ -49,10 +49,11 @@ describe('acu init：安装技能与创建项目骨架', () => {
       '技能目录内的参考文件也应随技能一起安装',
     );
 
-    for (const directory of ['acu/specs', 'acu/changes', 'acu/archive']) {
+    for (const directory of ['acu/changes', 'acu/archive']) {
       assert.equal(existsSync(project.path(directory)), true, `应创建 ${directory}`);
       assert.equal(existsSync(project.path(`${directory}/.gitkeep`)), true, `空目录 ${directory} 应以 .gitkeep 保留`);
     }
+    assert.equal(project.exists('acu/specs'), false, '新流程不再创建主规格目录');
     assert.equal(existsSync(project.path('acu/config.yaml')), false, 'init 不应生成项目配置');
     assert.equal(existsSync(project.path('acu/constitution.md')), false, 'init 不应生成项目原则');
 

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -89,7 +88,7 @@ function requirementBlock(id = 'REQ-AUTH-001') {
 }
 
 function deltaText(id = 'REQ-AUTH-001') {
-  return ['# 登录 规范增量', '', '## 新增需求', '', requirementBlock(id), ''].join('\n');
+  return ['# 登录 行为契约', '', requirementBlock(id), ''].join('\n');
 }
 
 const DEFAULT_SECTIONS = {
@@ -203,7 +202,7 @@ function reviewText({
   return lines.join('\n');
 }
 
-/** 写配置、提案、规范增量与可选审核报告，返回临时项目。 */
+/** 写配置、提案、行为契约与可选审核报告，返回临时项目。 */
 function createReviewProject({
   changeId = 'add-login',
   requirementId = 'REQ-AUTH-001',
@@ -214,7 +213,7 @@ function createReviewProject({
   const project = createTempProject();
   project.write('acu/config.yaml', configText(checks));
   project.write(`acu/changes/${changeId}/proposal.md`, proposalFor(changeId));
-  project.write(`acu/changes/${changeId}/specs/auth/spec.md`, deltaText(requirementId));
+  project.write(`acu/changes/${changeId}/spec.md`, deltaText(requirementId));
   project.write(`acu/changes/${changeId}/tasks.md`, tasksText(requirementId));
   if (verify) {
     const verified = project.run([
@@ -239,7 +238,7 @@ function createReviewProject({
 
 /** 通过 esbuild 加载一个 TypeScript 核心模块，验证供 T09/T10 复用的解析接缝。 */
 async function importCoreModule(relativePath) {
-  const directory = mkdtempSync(join(tmpdir(), 'acu-core-module-'));
+  const directory = mkdtempSync(join(REPOSITORY_ROOT, '.tmp-core-module-'));
   const outfile = join(directory, 'module.mjs');
   try {
     const result = runEsbuild(
@@ -821,7 +820,7 @@ describe('acu validate：审核报告', () => {
     const project = createReviewProject({ review: reviewText() });
     try {
       project.write('acu/changes/add-export/proposal.md', proposalFor('add-export'));
-      project.write('acu/changes/add-export/specs/export/spec.md', deltaText('REQ-EXP-001'));
+      project.write('acu/changes/add-export/spec.md', deltaText('REQ-EXP-001'));
       project.write('acu/changes/add-export/tasks.md', tasksText('REQ-EXP-001'));
       const addedVerification = project.run([
         'verify',

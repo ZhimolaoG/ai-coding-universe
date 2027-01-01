@@ -550,7 +550,7 @@ export function validateSpecBasisSection(input: {
   if (!hasBasis) {
     issue(
       'review.missing-acceptance-basis',
-      '「## 规范轴」没有写明验收依据（规范增量中的需求编号与验收场景、小改动流程中提案的预期结果，或缺陷修复流程中提案的预期结果与诊断记录）；无法证明逐条核对过验收依据。',
+      '「## 规范轴」没有写明验收依据（本次变更 spec.md 中的需求编号与验收场景、提案的预期结果，以及缺陷修复流程的诊断记录）；无法证明逐条核对过验收依据。',
       section.line,
     );
   }

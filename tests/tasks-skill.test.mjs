@@ -70,7 +70,7 @@ describe('/acu-tasks 任务清单技能', () => {
       '显式',
       'proposal.md',
       'design.md',
-      '规范增量',
+      '行为契约',
       'acu/changes/',
       'acu/specs/',
       'acu/config.yaml',
@@ -106,22 +106,21 @@ describe('/acu-tasks 任务清单技能', () => {
       '`无`',
       '编号更小',
       '循环',
-      '删除',
-      '新增或修改',
       '至少被一个任务',
       '垂直切片',
       '可独立验证',
       '验证标准',
+      '覆盖率门槛',
+      '变异测试要求',
     ]);
     assert.match(source, /依赖[\s\S]{0,160}(?:编号更小|更小)/, '必须说明依赖只能指向编号更小的任务');
-    assert.match(source, /每个新增或修改需求[\s\S]{0,120}至少被一个任务/, '必须说明新增/修改需求的覆盖要求');
-    assert.match(source, /删除的需求不得被引用|删除需求不得引用/, '必须说明删除需求不可引用');
+    assert.match(source, /每条需求[\s\S]{0,120}至少被一个任务/, '必须说明本次 Spec 每条需求的覆盖要求');
     assert.match(source, /不得重排|不得重新编号|保持稳定/, '更新清单时必须保持既有任务编号稳定');
   });
 
   it('此阶段只写 tasks.md，不改业务代码、测试、依赖、配置或上游产物', () => {
     const source = readBody(readSkill());
-    expectPhrases(source, ['只写入', 'tasks.md', '业务代码', '测试', '依赖', '配置', 'design.md', '规范增量']);
+    expectPhrases(source, ['只写入', 'tasks.md', '业务代码', '测试', '依赖', '配置', 'design.md', '行为契约']);
     assert.match(source, /不(?:得|要)?修改业务代码|不改业务代码/, '应明确不修改业务代码');
     assert.match(source, /只(?:写入|改)[\s\S]{0,120}tasks\.md/, '应明确本阶段只写 tasks.md');
     assert.match(source, /不(?:要)?自动调用/, '阶段结尾必须明确不要自动调用下一技能');

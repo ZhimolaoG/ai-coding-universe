@@ -2,6 +2,8 @@
 
 这台机器上的已知情况：`gh` CLI 通常不可用，`git push` / `git fetch` 走 `github.com:443` 会超时；`https://api.github.com` 可达（Node 20 的 `fetch` 或 Git 自带的 curl 都可以）。本文件只说明如何用 GitHub REST API 完成同一件事。
 
+正常发布优先使用 `node scripts/release.mjs`：它已实现下面的回放算法，并把 Git blob 上传改成有界并发，避免逐提交串行等待。本参考用于理解实现或执行器不可用后的手动兜底。
+
 ## 取得凭据
 
 ```powershell

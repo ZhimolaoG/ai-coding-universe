@@ -13,7 +13,7 @@
 - [ ] 外部或观察验收不能由本地测试桩、手写通过或风险接受替代；其必需义务只能来自已确认规范的修改，提交阶段不得自行删除验证项、改写环境前提或代替用户确认签收。
 - [ ] 审核只写 `review.md`；发现任务、证据、配置或实现需要修改时停止并回到相应阶段，不在提交阶段代改。
 - [ ] 缺陷修复流程的 `diagnosis.md` 存在且有效，状态为「已修复」，反馈回路、回归保护与验证证据完整；否则停止并建议继续 `/acu-bugfix`，不得伪造或改写状态。
-- [ ] 读取 `proposal.md` 的「适用流程」：包含「任务清单」时必须有 `tasks.md`；只要 `tasks.md` 存在，所有任务都必须是 `- [x]`，不得还有 `- [ ]` 或未勾选的复选框。任务未完成时列出任务编号并停止，回到 `/acu-implement`。
+- [ ] 每次变更都必须有 `acu/changes/<change-id>/spec.md` 与 `tasks.md`；`tasks.md` 中所有任务都必须是 `- [x]`，不得还有 `- [ ]` 或未勾选的复选框。任务未完成时列出任务编号并停止，回到 `/acu-implement`。
 - [ ] 已阅读 `acu/config.yaml` 与 `acu/constitution.md`，知道要实际运行哪些最终检查。
 
 ## 2. 最终检查（必须实际运行并记录结果）
@@ -38,25 +38,25 @@
 - [ ] 归档前再次运行 `acu verification --change <change-id> --json` 与 `acu validate --change <change-id>`：最新审核通过、`currentlyVerified` 为 true 且没有验证阻断；否则停止。
 - [ ] 前置闸门与最终检查全部通过后，先解析本地 CLI（根 `package.json` 的 `bin` 中 `acu` 入口或 `node_modules/.bin/acu`），运行 `acu archive <change-id>`；只有本地入口不存在时才回退到 `npx --yes ai-coding-universe archive <change-id>`。不要只检查 `acu` 是否在 PATH 中。
 - [ ] 退出码为 0；归档失败时停止，不得暂存或提交，不得手工继续掩盖失败。
-- [ ] 归档后 `acu/changes/<change-id>/` 已不存在，`acu/archive/<change-id>/` 存在，归档中的原规范增量仍可读。
-- [ ] 受影响的主规格 `acu/specs/<capability>/spec.md` 已合并：新增按增量顺序追加、修改原位整块替换并保留编号、删除的块被移除，主规格不含「新增需求 / 修改需求 / 删除需求」操作小节，只有一个一级标题。
+- [ ] 归档后 `acu/changes/<change-id>/` 已不存在，`acu/archive/<change-id>/` 存在，归档中的 `spec.md` 逐字节未变。
+- [ ] 没有新建或修改任何 `acu/specs/` 主规格，也没有把本次 Spec 合并进任何旧 Spec；归档只移动整个变更目录。
 - [ ] 归档后再次运行 `acu validate`（或 `acu validate --change` 核对其它活跃变更）应通过；已归档的变更不再作为活跃变更校验。
 
 ### CLI 不可用时的回退
 
-只有本地 CLI 入口与 `npx --yes ai-coding-universe` 都确实不可用时才手工归档：按设计文档 4.3，先在内存中读取全部主规格与规范增量并完成新增/修改/删除的存在性校验；新增追加、修改原位替换、删除移除；新能力标题取增量 H1 去掉「 规范增量」，已有主规格保留原标题；主规格只保留一个 H1 与需求块；全部结果校验通过后才用临时文件加 rename 写入，失败则恢复原字节；最后把整个变更目录移入 `acu/archive/<change-id>/`。完成后必须明确告诉用户「未运行 acu validate」且本次未使用 CLI 完成归档校验；如果无法可靠完成或结果无法验证，就停止，不得假装归档成功。
+只有本地 CLI 入口与 `npx --yes ai-coding-universe` 都确实不可用时才手工归档：不得手工合并或改写任何 Spec，只能核对后把整个变更目录原样移入 `acu/archive/<change-id>/`。完成后必须明确告诉用户「未运行 acu validate」且本次未使用 CLI 完成归档校验；如果无法可靠完成或结果无法验证，就停止，不得假装归档成功。
 
 ## 4. 查看 Git 状态与差异
 
 - [ ] 运行 `git status --porcelain` 查看全部未提交改动（已修改、已删除、未跟踪、已暂存）。
 - [ ] 运行 `git diff`（以及需要时的 `git diff --stat`、`git diff --cached`）查看具体差异；对照提案的基线提交与审核报告的审核范围，判断哪些属于本次变更。
-- [ ] 本次变更通常包括：`acu/archive/<change-id>/`（新增）、`acu/changes/<change-id>/`（删除/移动）、`acu/specs/<capability>/spec.md`（修改），以及提案、任务、设计、审核覆盖到的实现源码与测试。
+- [ ] 本次变更通常包括：`acu/archive/<change-id>/`（新增）、`acu/changes/<change-id>/`（删除/移动），以及提案、Spec、任务、设计、审核覆盖到的实现源码与测试。
 - [ ] 识别并排除用户无关的未提交改动（其它需求、临时笔记、构建产物、密钥、本地配置等）：不暂存、不提交、不改写、不回退。
 - [ ] 暂存区若已有无关内容，先请用户处理，不擅自 `git reset` 或覆盖；无法判断归属的文件先问用户。
 
 ## 5. 展示并取得用户明确确认
 
-- [ ] 生成**中文提交说明**（见 `commit-message-template.md`），逐项说明归档、主规格合并、实现与最终检查结果。
+- [ ] 生成**中文提交说明**（见 `commit-message-template.md`），逐项说明归档、本次独立 Spec 的需求、实现与最终检查结果。
 - [ ] 展示完整的**文件清单**：将暂存/提交的新增、修改、删除文件；同时列出被明确排除的无关改动。
 - [ ] 展示最终检查的实际命令与结果，以及计划执行的精确 `git add` / `git commit` 命令。
 - [ ] 等待用户**明确确认**（例如回复“确认提交”）；未确认前不得执行 `git add` 或 `git commit`。用户要求修改时重新展示并再次确认。

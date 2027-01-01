@@ -3,17 +3,17 @@
 - [x] **T1** 实现按标签过滤的纯函数并覆盖匹配与顺序
   - 对应需求：REQ-BOOK-002
   - 依赖：无
-  - 验证：运行 `npm test -- test/filter.test.js`，并人工核对匹配项保持原保存顺序。
+  - 验证：在过滤纯函数的公开边界写行为测试并运行 `npm test -- test/filter.test.js`；覆盖率门槛 100%（本次变更的 `src/commands/list.ts` 与过滤函数代码），变异测试使用本次测试运行器变异过滤函数，范围为本需求的新增条件，通过标准为无存活变异体、否则逐条记录等价理由；人工核对匹配项保持原保存顺序。
 
 - [x] **T2** 在列表命令中解析 `--tag`，并在缺少值时返回用法错误
   - 对应需求：REQ-BOOK-003
   - 依赖：T1
-  - 验证：运行 `npm test -- test/cli.test.js`，并人工执行 `bookmarks list --tag` 核对退出码 2 且不输出书签。
+  - 验证：在 CLI 入口写行为测试并运行 `npm test -- test/cli.test.js`；覆盖率门槛 100%（本次变更的 CLI 参数分支），变异测试范围为本需求的新增分支，通过标准为无存活变异体；人工执行 `bookmarks list --tag` 核对退出码 2 且不输出书签。
 
 - [x] **T3** 输出过滤结果与空结果提示
   - 对应需求：REQ-BOOK-002、REQ-BOOK-003
   - 依赖：T2
-  - 验证：运行 `npm test`，并人工执行 `bookmarks list --tag 工作` 与 `bookmarks list --tag 旅行` 核对输出与退出码。
+  - 验证：在 CLI 输出边界写行为测试并运行 `npm test`；覆盖率门槛 100%（本次变更的过滤与输出代码），变异测试使用本次测试运行器变异过滤与空结果提示，通过标准为无存活变异体；人工执行 `bookmarks list --tag 工作` 与 `bookmarks list --tag 旅行` 核对输出与退出码。
 
 ## 验证项
 

@@ -12,8 +12,8 @@ import {
 } from './verification.js';
 
 /**
- * 不创建任务清单的变更（缺陷修复、跳过任务清单的小改动、无规范增量流程）
- * 使用的变更级验证项声明文件；与 tasks.md 的「## 验证项」区使用同一解析与校验规则。
+ * 兼容旧活跃变更的变更级验证项声明文件。新变更每次都要求 spec.md 与 tasks.md，
+ * 验证项统一声明在 tasks.md 的「## 验证项」区；本文件仅为读取旧产物保留。
  */
 export const CHANGE_VERIFICATION_FILE = 'verification.md';
 

@@ -57,9 +57,8 @@ const PROPOSAL = [
 ].join('\n');
 
 const DELTA = [
-  '# 登录 规范增量',
+  '# 登录 行为契约',
   '',
-  '## 新增需求',
   '',
   '### REQ-AUTH-001 登录入口',
   '',
@@ -116,7 +115,7 @@ function createReopenProject() {
   const project = createTempProject();
   project.write('acu/config.yaml', BASE_CONFIG);
   project.write(`acu/changes/${CHANGE_ID}/proposal.md`, PROPOSAL);
-  project.write(`acu/changes/${CHANGE_ID}/specs/auth/spec.md`, DELTA);
+  project.write(`acu/changes/${CHANGE_ID}/spec.md`, DELTA);
   project.write(TASKS_FILE, TASKS);
   project.write('src/app.js', 'export const loginHint = "";\n');
   const verified = project.run(['verify', '--change', CHANGE_ID, '--item', 'V1', '--json']);

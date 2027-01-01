@@ -21,8 +21,8 @@ license: MIT
 每次运行都从磁盘读取当前状态，不假设上一阶段还在同一会话：
 
 1. `acu/config.yaml`、`acu/constitution.md`。
-2. 选定变更的 `proposal.md`，以及已存在的 `design.md`、`specs/`、`tasks.md`（只读）。
-3. 相关主规格 `acu/specs/`、`acu/GLOSSARY.md`、`acu/adr/`。
+2. 选定变更的 `proposal.md`，以及已存在的 `spec.md`、`design.md`、`tasks.md`（只读）。
+3. `acu/GLOSSARY.md`、`acu/adr/` 与相关代码；归档及遗留 `acu/specs/` 只读作背景，不合并、不改写。
 4. 需要理解的现有代码、界面与用户提到的材料（只读）。
 
 `acu/GLOSSARY.md` 与 `acu/adr/` 不存在时静默继续，不要主动创建；读取规则见 `acu/agents/domain.md`。

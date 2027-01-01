@@ -78,7 +78,7 @@ describe('/acu-implement 测试先行的实现技能', () => {
     assert.ok(body.trimEnd().split(/\r?\n/).length <= 500, '正文应不超过 500 行');
   });
 
-  it('按固定章节组织，并要求从磁盘读取已确认的规范、设计、任务清单或小改动提案', () => {
+  it('按固定章节组织，并要求从磁盘读取本次 Spec、可选设计与任务清单', () => {
     const source = readBody(readSkill());
     const headings = ['## 适用条件', '## 必读文件', '## 步骤', '## 产物模板与引用', '## 阶段闸门摘要'];
     const positions = headings.map((heading) => source.indexOf(heading));
@@ -95,7 +95,7 @@ describe('/acu-implement 测试先行的实现技能', () => {
       '已确认',
       'proposal.md',
       'design.md',
-      '规范增量',
+      '行为契约',
       'tasks.md',
       'acu/changes/',
       'acu/config.yaml',
@@ -111,7 +111,8 @@ describe('/acu-implement 测试先行的实现技能', () => {
     ]) {
       assert.ok(source.includes(phrase), `正文应明确包含“${phrase}”`);
     }
-    assert.match(source, /小改动[\s\S]{0,120}预期结果/, '小改动路径必须以提案中的预期结果为准');
+    assert.match(source, /每次变更都必须有独立 Spec 与任务/, '不得存在按规模跳过 Spec 或任务的路径');
+    assert.match(source, /覆盖率门槛[\s\S]{0,120}变异测试/, '实现必须落实覆盖率门槛与变异测试要求');
     assert.match(source, /多个活跃变更[\s\S]{0,160}(?:选择|确认)/, '多个活跃变更时必须先让用户选择');
   });
 

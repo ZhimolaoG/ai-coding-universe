@@ -45,13 +45,15 @@ function needsList(job) {
 const manifest = JSON.parse(read('package.json'));
 
 describe('发布配置：GitHub Actions CI', () => {
-  it('在 push 与 pull_request 时运行，并可被发布工作流复用', () => {
+  it('只在 main 推送、pull_request 与可复用调用时运行，避免发布分支和标签重复跑 CI', () => {
     const { workflow } = readWorkflow('ci.yml');
     const triggers = workflow.on;
     assert.ok(triggers, 'ci.yml 应声明 on');
     for (const event of ['push', 'pull_request', 'workflow_call']) {
       assert.ok(event in triggers, `ci.yml 应响应 ${event}`);
     }
+    assert.deepEqual(triggers.push.branches, ['main'], '分支 push 只应覆盖 main，避免 PR 与发布分支重复');
+    assert.equal(triggers.push.tags, undefined, '发布标签由发布工作流调用 verify，不应再触发独立 CI');
   });
 
   it('覆盖 Ubuntu 与 Windows，以及 Node.js 20 与当前 LTS', () => {
@@ -222,7 +224,7 @@ describe('发布配置：npm 包清单与发布说明', () => {
     assert.deepEqual(manifest.files, ['dist', 'skills', 'README.md', 'LICENSE']);
     assert.deepEqual(manifest.dependencies ?? {}, {});
     assert.equal(manifest.name, 'ai-coding-universe');
-    assert.equal(manifest.version, '0.1.3');
+    assert.equal(manifest.version, '0.1.4');
     assert.equal(manifest.bin?.acu, 'dist/cli.js');
     assert.equal(manifest.engines?.node, '>=20');
     assert.equal(manifest.homepage, undefined, '当前没有真实 homepage，不应虚构');
@@ -245,7 +247,7 @@ describe('发布配置：npm 包清单与发布说明', () => {
     ]) {
       assert.ok(releasing.includes(phrase), `发布说明应包含「${phrase}」`);
     }
-    for (const phrase of ['Settings → Pages', 'GitHub Actions', 'DOCS_BASE', 'v0.1.3']) {
+    for (const phrase of ['Settings → Pages', 'GitHub Actions', 'DOCS_BASE', 'v0.1.4']) {
       assert.ok(releasing.includes(phrase), `发布说明应包含「${phrase}」`);
     }
   });
@@ -269,7 +271,7 @@ describe('发布配置：npm 包清单与发布说明', () => {
   });
 });
 
-describe('发布配置：十一个入口技能契约覆盖', () => {
+describe('发布配置：十二个入口技能契约覆盖', () => {
   const contracts = {
     'acu-init': 'init-install.test.mjs',
     'acu-discuss': 'skills-contract.test.mjs',
@@ -277,6 +279,7 @@ describe('发布配置：十一个入口技能契约覆盖', () => {
     'acu-prototype': 'prototype-skill.test.mjs',
     'acu-tasks': 'tasks-skill.test.mjs',
     'acu-implement': 'implement-skill.test.mjs',
+    'acu-implement-with-test': 'implement-with-test-skill.test.mjs',
     'acu-bugfix': 'bugfix-skill.test.mjs',
     'acu-review': 'review-skill.test.mjs',
     'acu-commit': 'commit-skill.test.mjs',
@@ -284,7 +287,7 @@ describe('发布配置：十一个入口技能契约覆盖', () => {
     'acu-help': 'help-skill.test.mjs',
   };
 
-  it('每个入口技能都有契约测试，README 与文档站命令总览都列出全部十一个入口', () => {
+  it('每个入口技能都有契约测试，README 与文档站命令总览都列出全部十二个入口', () => {
     const readme = read('README.md');
     const commandIndex = read('site/reference/skills/index.md');
     for (const [skill, testFile] of Object.entries(contracts)) {
